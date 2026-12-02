@@ -5313,11 +5313,11 @@ function readAddressFile(dataDir2) {
 }
 
 // src/host/routes.js
-import { createHash as createHash6, randomUUID } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
 import { existsSync as existsSync7, readFileSync as readFileSync4 } from "node:fs";
-import { cp, mkdir as mkdir11, readFile as readFile10, readdir as readdir9, realpath as realpath2, rm as rm7, stat as stat12, writeFile as writeFile7 } from "node:fs/promises";
+import { cp, mkdir as mkdir12, readFile as readFile10, readdir as readdir9, realpath as realpath2, rm as rm7, stat as stat12, writeFile as writeFile8 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename11, dirname as dirname12, join as join16, resolve as resolve10 } from "node:path";
+import { basename as basename11, dirname as dirname12, extname as extname3, join as join17, resolve as resolve10 } from "node:path";
 
 // src/audio/fonts.js
 import { createHash as createHash2 } from "node:crypto";
@@ -28988,7 +28988,7 @@ var Vst3Process = class {
 };
 
 // src/host/clipbay-routes.js
-import { basename as basename10, join as join15, resolve as resolve9 } from "node:path";
+import { basename as basename10, join as join16, resolve as resolve9 } from "node:path";
 
 // src/project/paths.js
 import { isAbsolute as isAbsolute3, join as join12, normalize, resolve as resolve8, sep } from "node:path";
@@ -30391,6 +30391,196 @@ async function exportProjectMidi({ workspaceRoot, projectId }) {
   return { dir: scores.length > 0 ? outRoot : null, files, scores: scores.length, skipped };
 }
 
+// src/project/rpp-export.js
+import { randomUUID } from "node:crypto";
+import { mkdir as mkdir11, writeFile as writeFile7 } from "node:fs/promises";
+import { join as join15 } from "node:path";
+var RPP_DIR = "rpp";
+var REAPER_VERSION = '"7.56/win64"';
+var ASSUMED_VIEWPORT_PX = 3e3;
+function zoomForDuration(durationSec) {
+  const seconds = Number(durationSec);
+  const span = Math.max(Number.isFinite(seconds) && seconds > 0 ? seconds : 0, 20) * 1.08;
+  const zoom = ASSUMED_VIEWPORT_PX / span;
+  return Math.max(0.05, Math.min(200, Math.round(zoom * 1e6) / 1e6));
+}
+function projectDuration(project) {
+  let end = 0;
+  for (const track of project?.tracks ?? []) {
+    for (const clip2 of track?.items ?? []) {
+      const stop = (Number(clip2?.startSec) || 0) + Math.max(0, (Number(clip2?.outSec) || 0) - (Number(clip2?.inSec) || 0));
+      if (Number.isFinite(stop) && stop > end) end = stop;
+    }
+  }
+  return end;
+}
+function dbToGain2(db) {
+  const value = Number(db);
+  if (!Number.isFinite(value)) return 1;
+  return 10 ** (value / 20);
+}
+function sec(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return "0";
+  return String(Math.round(n * 1e6) / 1e6);
+}
+function rppString(value) {
+  const raw = String(value ?? "").replace(/[\r\n]/g, " ").trim();
+  if (!raw) return "";
+  return /\s/.test(raw) ? `"${raw.replace(/"/g, "'")}"` : raw;
+}
+function newGuid() {
+  return `{${randomUUID().toUpperCase()}}`;
+}
+function fadeLine(kind, seconds) {
+  const length = Number(seconds);
+  const value = Number.isFinite(length) && length > 0 ? length : 0;
+  return `      ${kind} 1 ${sec(value)} 0 1 0 0 0`;
+}
+function itemBlock(clip2, { file }) {
+  const position = Number(clip2?.startSec) || 0;
+  const inSec = Number(clip2?.inSec) || 0;
+  const outSec = Number(clip2?.outSec);
+  const length = Number.isFinite(outSec) && outSec > inSec ? outSec - inSec : 0;
+  const gain = dbToGain2(clip2?.gainDb);
+  const pan = Math.max(-1, Math.min(1, Number(clip2?.pan) || 0));
+  const lines = [
+    "    <ITEM",
+    `      POSITION ${sec(position)}`,
+    "      SNAPOFFS 0",
+    `      LENGTH ${sec(length)}`,
+    "      LOOP 0",
+    "      ALLTAKES 0",
+    fadeLine("FADEIN", clip2?.fadeInSec),
+    fadeLine("FADEOUT", clip2?.fadeOutSec),
+    `      MUTE ${clip2?.muted ? 1 : 0} 0`,
+    "      SEL 0",
+    `      IGUID ${newGuid()}`,
+    "      IID 1"
+  ];
+  const name = rppString(clip2?.label);
+  if (name) lines.push(`      NAME ${name}`);
+  lines.push(
+    `      VOLPAN ${gain} ${pan} 1 -1`,
+    `      SOFFS ${sec(inSec)}`,
+    "      PLAYRATE 1 1 0 -1 0 0.0025",
+    "      CHANMODE 0",
+    `      GUID ${newGuid()}`,
+    "      <SOURCE WAVE",
+    // Relative to the .rpp file, which lives one level below the project folder.
+    `        FILE "../${file}"`,
+    "      >",
+    "    >"
+  );
+  return lines;
+}
+function trackBlock(track, { fileFor }) {
+  const guid = newGuid();
+  const lines = [
+    `  <TRACK ${guid}`,
+    `    NAME ${rppString(track?.name) || "Track"}`,
+    "    PEAKCOL 16576",
+    "    BEAT -1",
+    "    AUTOMODE 0",
+    `    VOLPAN 1 0 -1 -1 1`,
+    `    MUTESOLO ${track?.muted ? 1 : 0} ${track?.solo ? 1 : 0} 0`,
+    "    IPHASE 0",
+    "    PLAYOFFS 0 1",
+    "    ISBUS 0 0",
+    "    BUSCOMP 0 0 0 0 0",
+    // No FREEMODE, no FIXEDLANES, no ITEMLANES, no YPOS on the items: that
+    // whole family is REAPER 7's fixed item lanes, and a track without those
+    // lines is an ordinary single-lane track that plays one item after another
+    // — which is exactly what the clip bay is.
+    "    SEL 0",
+    "    REC 0 0 0 0 0 0 0 0",
+    "    TRACKHEIGHT 86 0 1 0 0 0 0",
+    "    NCHAN 2",
+    "    FX 1",
+    `    TRACKID ${guid}`,
+    "    PERF 0",
+    "    MIDIOUT -1",
+    "    MAINSEND 1 0"
+  ];
+  for (const clip2 of track?.items ?? []) {
+    const file = fileFor(clip2);
+    if (!file) continue;
+    lines.push(...itemBlock(clip2, { file }));
+  }
+  lines.push("  >");
+  return lines;
+}
+function buildRpp(project, { lookup, sampleRate }) {
+  const stamp = Math.floor(Date.now() / 1e3);
+  const duration = projectDuration(project);
+  const lines = [
+    `<REAPER_PROJECT 0.1 ${REAPER_VERSION} ${stamp} 0`,
+    "  <NOTES 0 2",
+    "  >",
+    "  RIPPLE 0 0",
+    "  GROUPOVERRIDE 0 0 0 0",
+    "  AUTOXFADE 129",
+    "  ENVATTACH 3",
+    "  POOLEDENVATTACH 0",
+    "  PEAKGAIN 1",
+    "  FEEDBACK 0",
+    "  PANLAW 1",
+    "  PROJOFFS 0 0 0",
+    "  MAXPROJLEN 0 600",
+    "  TIMEMODE 0 5 0 30 0 0 0 0",
+    "  PANMODE 3",
+    "  CURSOR 0",
+    `  ZOOM ${zoomForDuration(duration)} 0 0`,
+    "  VZOOMEX 6 0",
+    "  USE_REC_CFG 0",
+    "  RECMODE 1",
+    "  LOOP 1",
+    "  LOOPGRAN 0 4",
+    '  RECORD_PATH "Media" "Record"',
+    '  RENDER_FILE ""',
+    '  RENDER_PATTERN ""',
+    "  RENDER_FMT 0 2 0",
+    "  RENDER_1X 0",
+    "  RENDER_RANGE 1 0 0 18 1000",
+    "  RENDER_RESAMPLE 3 0 1",
+    "  RENDER_ADDTOPROJ 0",
+    "  RENDER_STEMS 0",
+    "  RENDER_DITHER 0",
+    "  TIMELOCKMODE 0",
+    "  TEMPOENVLOCKMODE 0",
+    "  ITEMMIX 1",
+    "  DEFPITCHMODE 589824 0",
+    "  TAKELANE 1",
+    `  SAMPLERATE ${Number(sampleRate) || 48e3} 1 0`,
+    "  INTMIXMODE 1",
+    "  LOCK 1",
+    "  <METRONOME 6 2",
+    "    VOL 0.25 0.125",
+    "    BEATLEN 4",
+    "    FREQ 800 1600 1",
+    '    SAMPLES "" ""',
+    "  >"
+  ];
+  for (const track of project?.tracks ?? []) {
+    lines.push(...trackBlock(track, { fileFor: (clip2) => lookup(clip2?.material) }));
+  }
+  lines.push(">", "");
+  return lines.join("\n");
+}
+async function exportProjectRpp({ workspaceRoot, projectId, project, lookup }) {
+  const dir = join15(projectDir(workspaceRoot, projectId), RPP_DIR);
+  const title = safeName(String(project?.name ?? "").trim(), "project");
+  const text3 = buildRpp(project, { lookup, sampleRate: project?.sampleRate });
+  await mkdir11(dir, { recursive: true });
+  const file = join15(dir, `${title}.rpp`);
+  await writeFile7(file, text3, "utf8");
+  return {
+    file: `${RPP_DIR}/${title}.rpp`.replace(/\\/g, "/"),
+    dir,
+    bytes: Buffer.byteLength(text3)
+  };
+}
+
 // src/host/http.js
 import { createReadStream as createReadStream3 } from "node:fs";
 import { stat as stat11 } from "node:fs/promises";
@@ -30720,7 +30910,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
       workspaceRoot: root2,
       project,
       format,
-      outputPath: join15(outputDir(root2), basename10(outputName)),
+      outputPath: join16(outputDir(root2), basename10(outputName)),
       // Off unless the caller asks: re-normalising on every export would undo the
       // volume changes the person made (spec §10.2).
       normalize: body?.normalize === true
@@ -30733,6 +30923,17 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
     const projectId = projectIdOf(url, "project");
     await requireProject(root2, projectId);
     const result = await exportProjectMidi({ workspaceRoot: root2, projectId });
+    return json(res, 200, { ok: true, ...result });
+  }
+  if (path6 === "/clipbay/rpp") {
+    if (method !== "POST") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const project = await readProject(root2, projectId);
+    const index = await readMaterialIndex(root2, projectId);
+    const lookup = (materialId) => findMaterial(index, materialId)?.file ?? null;
+    const result = await exportProjectRpp({ workspaceRoot: root2, projectId, project, lookup });
     return json(res, 200, { ok: true, ...result });
   }
   if (path6 === "/clipbay/render/cancel") {
@@ -30755,7 +30956,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   throw new RouteError(404, `unknown clip bay route ${path6}`);
 }
 function needsClientHeader(path6) {
-  return path6 === "/clipbay/projects" || path6 === "/clipbay/project" || path6 === "/clipbay/draft" || path6 === "/clipbay/render" || path6 === "/clipbay/render/cancel" || path6 === "/clipbay/midi" || path6 === "/clipbay/material";
+  return path6 === "/clipbay/projects" || path6 === "/clipbay/project" || path6 === "/clipbay/draft" || path6 === "/clipbay/render" || path6 === "/clipbay/render/cancel" || path6 === "/clipbay/midi" || path6 === "/clipbay/rpp" || path6 === "/clipbay/material";
 }
 async function handleClipBay(req, res, { url, method, path: path6, ctx }) {
   try {
@@ -30795,7 +30996,7 @@ function getVst3Process() {
 }
 async function readVst3ModuleJson(packagePath) {
   try {
-    const text3 = await readFile10(join16(packagePath, "Contents", "Resources", "moduleinfo.json"), "utf8");
+    const text3 = await readFile10(join17(packagePath, "Contents", "Resources", "moduleinfo.json"), "utf8");
     return JSON.parse(text3.replace(/,\s*([}\]])/g, "$1"));
   } catch {
     return null;
@@ -30825,7 +31026,7 @@ async function scanVst3Packages(root2) {
       return;
     }
     for (const entry of entries) {
-      const full = join16(dir, entry.name);
+      const full = join17(dir, entry.name);
       const isVst3 = entry.name.toLowerCase().endsWith(".vst3");
       if (entry.isDirectory()) {
         if (isVst3) {
@@ -30834,7 +31035,7 @@ async function scanVst3Packages(root2) {
           seen.add(key2);
           let hasInnerDll = false;
           try {
-            const inner = await readdir9(join16(full, "Contents", "x86_64-win"), { withFileTypes: true });
+            const inner = await readdir9(join17(full, "Contents", "x86_64-win"), { withFileTypes: true });
             hasInnerDll = inner.some((item) => item.isFile() && item.name.toLowerCase().endsWith(".vst3"));
           } catch {
             hasInnerDll = false;
@@ -30892,7 +31093,7 @@ function publicJob(job) {
   };
 }
 function startJob(kind, runner, label = "") {
-  const id = randomUUID();
+  const id = randomUUID2();
   const job = { id, kind, label, status: "running", received: 0, total: 0, message: "", startedAt: Date.now(), abort: new AbortController() };
   jobs.set(id, job);
   runner(job).then((result) => {
@@ -31007,9 +31208,17 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       }
     }
     if (!deepseekConfigured && process.env.DEEPSEEK_API_KEY) deepseekConfigured = true;
+    let settingsEntry = "none";
+    try {
+      const caps = ctx.get("hostCapabilities");
+      if (caps?.settingsEntry === "page") settingsEntry = "page";
+    } catch {
+      settingsEntry = "none";
+    }
     return {
       ok: true,
       version: VERSION,
+      settingsEntry,
       config,
       configPath: configPath(),
       fonts,
@@ -31187,7 +31396,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     return { ok: true, path: path6, removed: removeFile, defaultCleared: clearsDefault, note: note2, ...result };
   }
   function rememberAudio(buffer, meta) {
-    const id = randomUUID();
+    const id = randomUUID2();
     const item = { buffer, ...meta, createdAt: Date.now() };
     audios.set(id, item);
     setTimeout(() => audios.delete(id), 10 * 60 * 1e3).unref?.();
@@ -31464,8 +31673,8 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       }));
       duration = 2.8;
     }
-    const out = scratchPath(workspaceRoot, `vst3-preview-${randomUUID()}.wav`);
-    await mkdir11(dirname12(out), { recursive: true });
+    const out = scratchPath(workspaceRoot, `vst3-preview-${randomUUID2()}.wav`);
+    await mkdir12(dirname12(out), { recursive: true });
     let result;
     let buffer;
     try {
@@ -31584,15 +31793,15 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
         warnings.push(...scanned.warnings);
         generated = true;
       }
-      const target = join16(userSfxDir(), manifest.id);
+      const target = join17(userSfxDir(), manifest.id);
       if (resolve10(target) === source) {
         current.message = "already there";
         return { ok: true, id: manifest.id, installed: true, alreadyThere: true, count: manifest.sounds.length, generated, warnings };
       }
-      await mkdir11(userSfxDir(), { recursive: true });
+      await mkdir12(userSfxDir(), { recursive: true });
       await rm7(target, { recursive: true, force: true });
       await cp(source, target, { recursive: true });
-      if (generated) await writeFile7(join16(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
+      if (generated) await writeFile8(join17(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
 `, "utf8");
       current.message = generated ? "installed (manifest generated)" : "installed";
       return { ok: true, id: manifest.id, installed: true, count: manifest.sounds.length, dir: target, generated, warnings };
@@ -31602,8 +31811,8 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
   async function sfxPackRemove(body) {
     const packId = String(body.id ?? "").trim();
     if (!packId) throw new Error("id is required");
-    const target = join16(userSfxDir(), packId);
-    if (resolve10(target) !== join16(resolve10(userSfxDir()), packId) || packId.includes("/") || packId.includes("\\")) {
+    const target = join17(userSfxDir(), packId);
+    if (resolve10(target) !== join17(resolve10(userSfxDir()), packId) || packId.includes("/") || packId.includes("\\")) {
       throw new Error(`"${packId}" is not a pack id`);
     }
     await rm7(target, { recursive: true, force: true });
@@ -31644,19 +31853,45 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     res.writeHead(200, { "content-type": "audio/wav", "content-length": item.buffer.length, "cache-control": "no-store" });
     res.end(item.buffer);
   }
+  const ASSET_TYPES = /* @__PURE__ */ new Map([
+    [".webp", "image/webp"],
+    [".png", "image/png"],
+    [".svg", "image/svg+xml"],
+    [".jpg", "image/jpeg"],
+    [".jpeg", "image/jpeg"]
+  ]);
+  const ASSET_DIRS = [
+    new URL("../client/assets/", import.meta.url),
+    new URL("../../src/client/assets/", import.meta.url)
+  ];
+  async function readAsset(name) {
+    for (const dir of ASSET_DIRS) {
+      try {
+        return await readFile10(new URL(name, dir));
+      } catch {
+      }
+    }
+    return null;
+  }
   async function assetRoute(res, name) {
-    try {
-      const buffer = await readFile10(new URL(`../client/assets/${name}`, import.meta.url));
-      res.writeHead(200, {
-        "content-type": "image/webp",
-        "content-length": buffer.length,
-        "cache-control": "public, max-age=86400"
-      });
-      res.end(buffer);
-    } catch {
+    const type = ASSET_TYPES.get(extname3(name).toLowerCase());
+    if (!type || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(name)) {
       res.writeHead(404, { "content-type": "text/plain" });
       res.end("asset not found");
+      return;
     }
+    const buffer = await readAsset(name);
+    if (!buffer) {
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("asset not found");
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": type,
+      "content-length": buffer.length,
+      "cache-control": "public, max-age=86400"
+    });
+    res.end(buffer);
   }
   async function route(req, res) {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -31670,8 +31905,8 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       await audioRoute(res, url.searchParams.get("id"));
       return;
     }
-    if (method === "GET" && path6 === `${PREFIX}/assets/hero.webp`) {
-      await assetRoute(res, "hero.webp");
+    if (method === "GET" && path6.startsWith(`${PREFIX}/assets/`)) {
+      await assetRoute(res, path6.slice(`${PREFIX}/assets/`.length));
       return;
     }
     if (path6.startsWith(`${PREFIX}/clipbay/`)) {
@@ -31816,7 +32051,7 @@ function registerAnyAudioRoutes(ctx, { log, workspaceRoot = process.cwd() } = {}
 }
 
 // workbuddy/credentials.mjs
-import { mkdir as mkdir12, readFile as readFile11, rename as rename7, writeFile as writeFile8 } from "node:fs/promises";
+import { mkdir as mkdir13, readFile as readFile11, rename as rename7, writeFile as writeFile9 } from "node:fs/promises";
 import { dirname as dirname13 } from "node:path";
 
 // src/file-lock.js
@@ -31864,15 +32099,15 @@ async function readAll() {
 }
 async function writeAll(values) {
   const file = credentialsPath();
-  await mkdir12(dirname13(file), { recursive: true });
+  await mkdir13(dirname13(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile8(tmp, `${JSON.stringify(values, null, 2)}
+  await writeFile9(tmp, `${JSON.stringify(values, null, 2)}
 `, { encoding: "utf8", mode: 384 });
   await rename7(tmp, file);
 }
 async function mutate(mutateValues) {
   const file = credentialsPath();
-  await mkdir12(dirname13(file), { recursive: true });
+  await mkdir13(dirname13(file), { recursive: true });
   return withFileLock(file, async () => {
     const values = await readAll();
     const next = await mutateValues(values);
@@ -31909,7 +32144,9 @@ async function unsetCredential(ref) {
 
 // workbuddy/capabilities.mjs
 var HOST_CAPABILITIES = {
-  ttsProviders: ["edge", "mimo"]
+  ttsProviders: ["edge", "mimo"],
+  // 设置页是这个服务下的 /settings，剪辑台顶栏可以给一个直达入口。
+  settingsEntry: "page"
 };
 
 // workbuddy/bridge/host-ctx.mjs

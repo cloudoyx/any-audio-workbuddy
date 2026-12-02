@@ -8292,7 +8292,7 @@ function readAddressFile(dataDir) {
 
 // workbuddy/mcp/bridge-control.mjs
 var HERE = path3.dirname(fileURLToPath2(import.meta.url));
-var BRIDGE_CANDIDATES = [path3.join(HERE, "..", "bridge", "main.mjs"), path3.join(HERE, "..", "bridge", "bridge-bundle.mjs")];
+var BRIDGE_CANDIDATES = [path3.join(HERE, "..", "bridge", "bridge-bundle.mjs"), path3.join(HERE, "..", "bridge", "main.mjs")];
 var BRIDGE_MAIN = BRIDGE_CANDIDATES.find((file) => existsSync4(file)) ?? BRIDGE_CANDIDATES[0];
 var LOCK_NAME = "start.lock";
 var LAUNCHER_LOG = "launcher.log";
@@ -9342,7 +9342,9 @@ async function markNotified(key) {
 
 // workbuddy/capabilities.mjs
 var HOST_CAPABILITIES = {
-  ttsProviders: ["edge", "mimo"]
+  ttsProviders: ["edge", "mimo"],
+  // 设置页是这个服务下的 /settings，剪辑台顶栏可以给一个直达入口。
+  settingsEntry: "page"
 };
 
 // workbuddy/mcp/readiness.mjs
@@ -9390,8 +9392,8 @@ async function probes() {
   const value = {
     fonts: Array.isArray(fonts) ? fonts : [],
     packs: Array.isArray(packs) ? packs : [],
-    singingInstalled: Boolean(singing?.installed),
-    vst3Installed: Boolean(vst3?.runtime?.installed)
+    singingInstalled: Boolean(singing?.ready),
+    vst3Installed: Boolean(vst3?.ready)
   };
   probeCache = { at: Date.now(), value };
   return value;

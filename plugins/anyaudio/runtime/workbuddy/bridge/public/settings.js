@@ -15178,6 +15178,15 @@
     "表情在剪辑台里听不听得到，取决于这一轨的音源：SoundFont 能听到，VST3 音源要看它自己支不支持；MIDI 文件里一定带着。": "Whether you hear the expression here depends on the track’s source: SoundFonts always play it, VST3 plugins only if they support it. The MIDI file always carries it.",
     "已取消。": "Cancelled.",
     "帮助": "Help",
+    "赞助": "Sponsored",
+    "设置": "Settings",
+    "在新标签页打开设置页，剪辑台保持不动。": "Opens Settings in a new tab and leaves the clip bay where it is.",
+    "导出工程": "Export project",
+    "导出工程失败": "Project export failed",
+    "已导出 1 个 RPP 文件 → {0}": "Exported 1 RPP file → {0}",
+    "，可以用 REAPER 打开。": " — you can open it in REAPER.",
+    "把当前编排导出成 REAPER 工程文件，落在工程的 rpp/ 下。": "Writes the current arrangement as a REAPER project into the project’s rpp/ folder.",
+    "「导出工程」把当前编排存成 REAPER 工程文件，落在工程的 rpp/ 下。轨道、片段位置、音量、声像、淡入淡出都在，音源和效果器不跟过去——进了 REAPER 自己挂。": "“Export project” writes the current arrangement as a REAPER project into the project’s rpp/ folder. Tracks, clip positions, volume, pan and fades come along; instruments and effects do not — load your own once you are in REAPER.",
     "剪辑台使用说明": "DAW guide",
     "一句话": "The short version",
     "Agent 负责生成素材和批量修改；你负责试听、微调和拍板。": "The Agent generates material and makes bulk changes; you listen, fine-tune and decide.",
@@ -15412,6 +15421,35 @@
 
   // src/client/settings.js
   var GITHUB_URL = "https://github.com/cloudoyx/any-audio";
+  var SPONSORS = [
+    { id: "x6", label: "X6.AI", logo: "sponsor-x6ai.png", url: "https://console.x6.ai/register?code=8QcbHz4B" }
+  ];
+  function SponsorStrip() {
+    return h(
+      "div",
+      { style: { display: "flex", alignItems: "center", gap: 8 } },
+      h("span", { style: { ...S.desc, fontSize: 11 } }, t("赞助")),
+      ...SPONSORS.map((item) => h("button", {
+        key: item.id,
+        type: "button",
+        title: item.label,
+        onClick: () => window.open(item.url, "_blank", "noopener,noreferrer"),
+        style: {
+          display: "inline-flex",
+          alignItems: "center",
+          padding: 0,
+          border: "none",
+          background: "transparent",
+          cursor: "pointer",
+          lineHeight: 0
+        }
+      }, h("img", {
+        src: `${API}/assets/${item.logo}`,
+        alt: item.label,
+        style: { height: 28, width: "auto", display: "block" }
+      })))
+    );
+  }
   function kindBadge(kind) {
     const vst3 = kind === "vst3";
     return h("span", {
@@ -16993,7 +17031,9 @@
         "div",
         { style: { ...S.row, gap: 8 } },
         h(Btn, { onClick: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer") }, "GitHub"),
-        h("span", { style: S.desc }, t("喜欢的话给个 Star ⭐"))
+        h("span", { style: S.desc }, t("喜欢的话给个 Star ⭐")),
+        h("span", { style: { flex: 1 } }),
+        h(SponsorStrip)
       ),
       h("div", { style: S.tabs }, tabs.map((item) => h("button", { key: item.id, type: "button", onClick: () => setTab(item.id), style: S.tab(item.id === tab) }, item.label))),
       active.render(),
