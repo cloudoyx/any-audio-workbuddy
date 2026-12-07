@@ -25342,6 +25342,13 @@ import { basename as basename3, dirname as dirname2, join as join4 } from "node:
 var CONFIG_VERSION = 1;
 var DEFAULTS = {
   version: CONFIG_VERSION,
+  tools: {
+    music: true,
+    sfx: true,
+    tts: true,
+    sing: true,
+    sources: true
+  },
   ui: {
     language: "auto",
     onboardedVersion: 0
@@ -25407,6 +25414,7 @@ var DEFAULTS = {
 var PROVIDERS = ["edge", "mimo", "deepseek"];
 var UI_LANGUAGES = ["auto", "zh", "en"];
 var SINGING_DEVICES = ["auto", "cpu", "cuda"];
+var TOOL_IDS = ["music", "sfx", "tts", "sing", "sources"];
 function configPath() {
   const override = process.env.ANYAUDIO_CONFIG;
   if (override && override.trim()) return join4(override.trim());
@@ -25454,6 +25462,19 @@ function normalizeConfig(input) {
   const issues = [];
   const raw = isPlainObject(input) ? input : {};
   if (!isPlainObject(input)) issues.push("config is not a JSON object; defaults are used");
+  const toolsRaw = isPlainObject(raw.tools) ? raw.tools : {};
+  const tools = {};
+  for (const id of TOOL_IDS) {
+    const value = toolsRaw[id];
+    if (value === void 0) {
+      tools[id] = true;
+    } else if (typeof value === "boolean") {
+      tools[id] = value;
+    } else {
+      issues.push(`tools.${id} must be a boolean; using true`);
+      tools[id] = true;
+    }
+  }
   const uiRaw = isPlainObject(raw.ui) ? raw.ui : {};
   const language = UI_LANGUAGES.includes(uiRaw.language) ? uiRaw.language : DEFAULTS.ui.language;
   if (uiRaw.language !== void 0 && language !== uiRaw.language) issues.push(`ui.language "${String(uiRaw.language)}" is unknown; using "${language}"`);
@@ -25546,6 +25567,7 @@ function normalizeConfig(input) {
     issues,
     config: {
       version: CONFIG_VERSION,
+      tools,
       ui: {
         language,
         onboardedVersion

@@ -49,587 +49,26 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// src/project/schema.js
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function fail(message) {
-  throw new ProjectSchemaError(message);
-}
-function text(value, path6, { allowEmpty = false, max = 200 } = {}) {
-  if (typeof value !== "string") fail(`${path6} must be a string`);
-  const trimmed = value.trim();
-  if (!allowEmpty && !trimmed) fail(`${path6} must not be empty`);
-  if (trimmed.length > max) fail(`${path6} is longer than ${max} characters`);
-  return trimmed;
-}
-function number(value, path6, { min = -Infinity, max = Infinity } = {}) {
-  if (typeof value !== "number" || !Number.isFinite(value)) fail(`${path6} must be a finite number`);
-  if (value < min || value > max) fail(`${path6} must be between ${min} and ${max}, got ${value}`);
-  return value;
-}
-function flag(value, path6) {
-  if (typeof value !== "boolean") fail(`${path6} must be a boolean`);
-  return value;
-}
-function choice(value, path6, allowed) {
-  if (!allowed.includes(value)) fail(`${path6} must be one of ${allowed.join(" | ")}, got ${String(value)}`);
-  return value;
-}
-function assertRelativePath(value, path6) {
-  const raw = text(value, path6, { max: 400 });
-  if (raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:/.test(raw)) {
-    fail(`${path6} must be relative to the project folder, got "${raw}"`);
+// src/storage.js
+import { homedir } from "node:os";
+import { join } from "node:path";
+function storageRoot() {
+  if (root) return root;
+  const fromEnv = process.env.ANYAUDIO_HOME;
+  if (fromEnv && fromEnv.trim()) {
+    root = fromEnv.trim();
+    return root;
   }
-  const segments = raw.split(/[\\/]+/);
-  if (segments.some((segment) => segment === "..")) fail(`${path6} must not escape the project folder, got "${raw}"`);
-  return raw.replace(/\\/g, "/");
+  root = join(homedir(), ".dsh", "anyaudio");
+  return root;
 }
-function timestamp(value, path6) {
-  if (typeof value !== "string" || !ISO.test(value)) fail(`${path6} must be an ISO-8601 UTC timestamp`);
-  return value;
+function storagePath(...segments) {
+  return join(storageRoot(), ...segments);
 }
-function nowIso() {
-  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
-}
-function defaultTrack(id, name = id) {
-  return {
-    id,
-    name,
-    category: "other",
-    muted: false,
-    solo: false,
-    items: []
-  };
-}
-function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}) {
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    id,
-    name,
-    sampleRate,
-    durationSec: 0,
-    normalizeGainDb: 0,
-    masterFaderDb: 0,
-    // The bus chain: applied after normalizeGainDb + masterFaderDb, never before
-    // (see render.js — a limiter that ran first would be undone by the fader).
-    masterFx: [],
-    createdAt,
-    modifiedAt: createdAt,
-    history: [{ at: createdAt, by: "agent", note: "created" }],
-    video: null,
-    tracks: []
-  };
-}
-function migrate(raw) {
-  if (!isPlainObject(raw)) fail("project file is not a JSON object");
-  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 1;
-  if (version < 1) fail(`project schemaVersion ${version} is not valid`);
-  if (version > SCHEMA_VERSION) {
-    fail(`project schemaVersion ${version} is newer than this plugin understands (${SCHEMA_VERSION})`);
-  }
-  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : nowIso();
-  const project = {
-    ...emptyProject({ id: raw.id, name: raw.name ?? "untitled", sampleRate: raw.sampleRate ?? 48e3, createdAt }),
-    ...raw,
-    schemaVersion: SCHEMA_VERSION,
-    history: Array.isArray(raw.history) ? raw.history : [],
-    tracks: Array.isArray(raw.tracks) ? raw.tracks : [],
-    video: raw.video === void 0 ? null : raw.video
-  };
-  project.tracks = project.tracks.map((track) => ({
-    ...defaultTrack(track?.id, track?.name),
-    ...track,
-    items: Array.isArray(track?.items) ? track.items : []
-  }));
-  return project;
-}
-function contentEndSec(project) {
-  let end = 0;
-  for (const track of project?.tracks ?? []) {
-    for (const item of track?.items ?? []) {
-      const length = Math.max(0, Number(item?.outSec) - Number(item?.inSec));
-      const start = Number(item?.startSec);
-      if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
-    }
-  }
-  const video = Number(project?.video?.durationSec);
-  if (Number.isFinite(video)) end = Math.max(end, video);
-  return Number(end.toFixed(6));
-}
-function validateFxChain(chain, path6) {
-  if (chain === void 0 || chain === null) return [];
-  if (!Array.isArray(chain)) fail(`${path6} must be an array of effects`);
-  if (chain.length > MAX_FX_PER_CHAIN) {
-    fail(`${path6} holds ${chain.length} effects; the limit is ${MAX_FX_PER_CHAIN}`);
-  }
-  chain.forEach((fx, index) => {
-    const at = `${path6}[${index}]`;
-    if (!isPlainObject(fx)) fail(`${at} must be an object`);
-    choice(fx.type, `${at}.type`, FX_TYPES);
-    if (fx.type === "eq") {
-      if (!Array.isArray(fx.bands) || fx.bands.length === 0) fail(`${at}.bands must be a non-empty array`);
-      if (fx.bands.length > MAX_EQ_BANDS) fail(`${at}.bands holds ${fx.bands.length} bands; the limit is ${MAX_EQ_BANDS}`);
-      fx.bands.forEach((band, bandIndex) => {
-        const bandPath = `${at}.bands[${bandIndex}]`;
-        if (!isPlainObject(band)) fail(`${bandPath} must be an object`);
-        choice(band.type, `${bandPath}.type`, EQ_BAND_TYPES);
-        number(band.freqHz, `${bandPath}.freqHz`, { min: EQ_RANGE.freqHz[0], max: EQ_RANGE.freqHz[1] });
-        number(band.gainDb, `${bandPath}.gainDb`, { min: EQ_RANGE.gainDb[0], max: EQ_RANGE.gainDb[1] });
-        if (band.q !== void 0) number(band.q, `${bandPath}.q`, { min: EQ_RANGE.q[0], max: EQ_RANGE.q[1] });
-      });
-      return;
-    }
-    if (fx.type === "duck") {
-      if (typeof fx.sourceTrackId !== "string") fail(`${at}.sourceTrackId must be a string (the track whose level drives the ducking)`);
-    }
-    if (fx.type === "delay" && fx.pingPong !== void 0) flag(fx.pingPong, `${at}.pingPong`);
-    if (fx.type === "pitch" && fx.preservePitch !== void 0) flag(fx.preservePitch, `${at}.preservePitch`);
-    for (const [field, [min, max]] of Object.entries(FX_RANGES[fx.type] ?? {})) {
-      if (fx[field] === void 0) continue;
-      number(fx[field], `${at}.${field}`, { min, max });
-    }
-  });
-  return chain;
-}
-function validateProject(project) {
-  if (!isPlainObject(project)) fail("project must be an object");
-  if (project.schemaVersion !== SCHEMA_VERSION) {
-    fail(`project.schemaVersion must be ${SCHEMA_VERSION}, got ${String(project.schemaVersion)}`);
-  }
-  const id = text(project.id, "project.id", { max: 120 });
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
-  text(project.name, "project.name");
-  number(project.sampleRate, "project.sampleRate", { min: 8e3, max: 192e3 });
-  if (!Number.isInteger(project.sampleRate)) fail("project.sampleRate must be an integer");
-  number(project.normalizeGainDb, "project.normalizeGainDb", { min: -120, max: 120 });
-  number(project.masterFaderDb, "project.masterFaderDb", { min: -120, max: 120 });
-  timestamp(project.createdAt, "project.createdAt");
-  timestamp(project.modifiedAt, "project.modifiedAt");
-  if (!Array.isArray(project.history)) fail("project.history must be an array");
-  project.history.forEach((entry, index) => {
-    const path6 = `project.history[${index}]`;
-    if (!isPlainObject(entry)) fail(`${path6} must be an object`);
-    timestamp(entry.at, `${path6}.at`);
-    choice(entry.by, `${path6}.by`, ["user", "agent"]);
-    text(entry.note, `${path6}.note`, { max: 500 });
-  });
-  if (project.video !== null && project.video !== void 0) {
-    const video = project.video;
-    if (!isPlainObject(video)) fail("project.video must be an object or null");
-    assertRelativePath(video.path, "project.video.path");
-    number(video.durationSec, "project.video.durationSec", { min: 0 });
-    flag(video.locked, "project.video.locked");
-  }
-  validateFxChain(project.masterFx, "project.masterFx");
-  if (!Array.isArray(project.tracks)) fail("project.tracks must be an array");
-  if (project.tracks.length > LIMITS.tracks) {
-    fail(`a project may hold at most ${LIMITS.tracks} tracks, this one has ${project.tracks.length}`);
-  }
-  const trackIds = /* @__PURE__ */ new Set();
-  const itemIds = /* @__PURE__ */ new Set();
-  project.tracks.forEach((track, trackIndex) => {
-    const base = `project.tracks[${trackIndex}]`;
-    if (!isPlainObject(track)) fail(`${base} must be an object`);
-    const trackId = text(track.id, `${base}.id`, { max: 120 });
-    if (trackIds.has(trackId)) fail(`${base}.id "${trackId}" is used by another track`);
-    trackIds.add(trackId);
-    text(track.name, `${base}.name`);
-    choice(track.category, `${base}.category`, TRACK_CATEGORIES);
-    flag(track.muted, `${base}.muted`);
-    flag(track.solo, `${base}.solo`);
-    if (!Array.isArray(track.items)) fail(`${base}.items must be an array`);
-    track.items.forEach((item, itemIndex) => {
-      const at = `${base}.items[${itemIndex}]`;
-      if (!isPlainObject(item)) fail(`${at} must be an object`);
-      const itemId = text(item.id, `${at}.id`, { max: 120 });
-      if (itemIds.has(itemId)) fail(`${at}.id "${itemId}" is used by another item`);
-      itemIds.add(itemId);
-      text(item.material, `${at}.material`, { max: 120 });
-      number(item.startSec, `${at}.startSec`, { min: 0 });
-      number(item.inSec, `${at}.inSec`, { min: 0 });
-      number(item.outSec, `${at}.outSec`, { min: 0 });
-      if (item.outSec <= item.inSec) fail(`${at}.outSec must be greater than inSec`);
-      number(item.gainDb, `${at}.gainDb`, { min: -120, max: 24 });
-      number(item.pan, `${at}.pan`, { min: -1, max: 1 });
-      number(item.fadeInSec, `${at}.fadeInSec`, { min: 0 });
-      number(item.fadeOutSec, `${at}.fadeOutSec`, { min: 0 });
-      flag(item.muted, `${at}.muted`);
-      if (typeof item.label !== "string") fail(`${at}.label must be a string`);
-      validateFxChain(item.fx, `${at}.fx`);
-    });
-  });
-  const duration = contentEndSec(project);
-  if (duration > LIMITS.durationSec) {
-    fail(`a project may last at most ${LIMITS.durationSec / 60} minutes, this one ends at ${duration.toFixed(1)}s`);
-  }
-  return project;
-}
-function stampForSave(project, { by = "user", note: note2 = "" } = {}) {
-  const stamped = { ...project, modifiedAt: nowIso(), durationSec: contentEndSec(project) };
-  if (note2) stamped.history = [...project.history ?? [], { at: stamped.modifiedAt, by, note: note2 }];
-  return stamped;
-}
-var SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
-var init_schema = __esm({
-  "src/project/schema.js"() {
-    SCHEMA_VERSION = 1;
-    LIMITS = { durationSec: 15 * 60, tracks: 20 };
-    TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
-    MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
-    FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
-    MAX_FX_PER_CHAIN = 8;
-    MAX_EQ_BANDS = 6;
-    EQ_BAND_TYPES = ["peaking", "lowshelf", "highshelf"];
-    EQ_RANGE = { freqHz: [20, 2e4], gainDb: [-24, 24], q: [0.1, 18] };
-    FX_RANGES = {
-      compressor: {
-        thresholdDb: [-60, 0],
-        ratio: [1, 20],
-        attackSec: [1e-3, 1],
-        releaseSec: [0.01, 2],
-        kneeDb: [0, 40],
-        makeupDb: [-24, 24]
-      },
-      limiter: { ceilingDb: [-12, 0], releaseSec: [0.01, 2] },
-      reverb: { roomSize: [0, 1], damping: [0, 1], wet: [0, 1], dry: [0, 1], width: [0, 1] },
-      delay: { timeSec: [0.01, 2], feedback: [0, 0.95], wet: [0, 1], dry: [0, 1] },
-      duck: { targetDb: [-40, 0], thresholdDb: [-60, 0], attackSec: [1e-3, 1], releaseSec: [0.01, 2] },
-      pitch: { rate: [0.25, 4], pitchSemitones: [-12, 12] }
-    };
-    ProjectSchemaError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectSchemaError";
-      }
-    };
-    ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
-  }
-});
-
-// src/project/paths.js
-import { randomBytes } from "node:crypto";
-import { isAbsolute, join, normalize, resolve, sep } from "node:path";
-function projectsRoot(workspaceRoot) {
-  return join(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
-}
-function projectDir(workspaceRoot, projectId) {
-  return join(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
-}
-function projectFile(workspaceRoot, projectId) {
-  return join(projectDir(workspaceRoot, projectId), PROJECT_FILE);
-}
-function materialsDir(workspaceRoot, projectId) {
-  return join(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
-}
-function sourcesDir(workspaceRoot, projectId) {
-  return join(projectDir(workspaceRoot, projectId), SOURCES_DIR);
-}
-function assertId(value, what = "id") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
-  }
-  return raw;
-}
-function resolveInside(projectDirPath, relativePath, what = "path") {
-  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
-    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
-  }
-  const segments = raw.replace(/\\/g, "/").split("/");
-  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
-  const base = resolve(projectDirPath);
-  const target = resolve(base, normalize(raw));
-  if (target !== base && !target.startsWith(base + sep)) {
-    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
-  }
-  return target;
-}
-function token(length) {
-  const bytes = randomBytes(length);
-  let out = "";
-  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
-  return out;
-}
-function newProjectId(prefix = "prj") {
-  return `${prefix}_${token(8)}`;
-}
-function newMaterialId() {
-  return `mat_${token(8)}`;
-}
-function newTrackId() {
-  return `trk_${token(6)}`;
-}
-function newItemId() {
-  return `itm_${token(6)}`;
-}
-function safeName(value, fallback = "project") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
-  return cleaned ? cleaned.slice(0, 80) : fallback;
-}
-var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
-var init_paths = __esm({
-  "src/project/paths.js"() {
-    PROJECTS_DIRNAME = ".anyaudio";
-    PROJECTS_SUBDIR = "projects";
-    PROJECT_FILE = "project.json";
-    MATERIALS_DIR = "materials";
-    SOURCES_DIR = "sources";
-    VIDEO_DIR = "video";
-    MATERIAL_INDEX = "materials/index.json";
-    ProjectPathError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectPathError";
-      }
-    };
-    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
-  }
-});
-
-// src/project/store.js
-var store_exports = {};
-__export(store_exports, {
-  ProjectSchemaError: () => ProjectSchemaError,
-  ProjectStoreError: () => ProjectStoreError,
-  atomicWriteJson: () => atomicWriteJson,
-  createProject: () => createProject,
-  deleteDraft: () => deleteDraft,
-  draftFile: () => draftFile,
-  emptyMaterialIndex: () => emptyMaterialIndex,
-  listProjects: () => listProjects,
-  projectExists: () => projectExists,
-  readDraft: () => readDraft,
-  readMaterialIndex: () => readMaterialIndex,
-  readProject: () => readProject,
-  saveProject: () => saveProject,
-  writeDraft: () => writeDraft,
-  writeMaterialIndex: () => writeMaterialIndex
-});
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { dirname, join as join2 } from "node:path";
-async function atomicWriteJson(path6, value) {
-  await mkdir(dirname(path6), { recursive: true });
-  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    await writeFile(temporary, `${JSON.stringify(value, null, 2)}
-`, "utf8");
-    await rename(temporary, path6);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {
-    });
-    throw error;
-  }
-}
-async function readJson(path6) {
-  const text4 = await readFile(path6, "utf8");
-  try {
-    return JSON.parse(text4);
-  } catch (error) {
-    throw new ProjectStoreError(`${path6} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-function emptyMaterialIndex() {
-  return { materials: [] };
-}
-async function createProject(workspaceRoot, { name, id, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
-  if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
-  const projectId = id ? safeName(id, "prj") : newProjectId();
-  const dir = projectDir(workspaceRoot, projectId);
-  if (existsSync(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
-  const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
-  const project = emptyProject({ id: projectId, name: title, sampleRate });
-  project.history = [{ at: project.createdAt, by, note: note2 }];
-  validateProject(project);
-  await mkdir(materialsDir(workspaceRoot, projectId), { recursive: true });
-  await mkdir(sourcesDir(workspaceRoot, projectId), { recursive: true });
-  await atomicWriteJson(projectFile(workspaceRoot, projectId), project);
-  await atomicWriteJson(join2(dir, MATERIAL_INDEX), emptyMaterialIndex());
-  return project;
-}
-async function readProject(workspaceRoot, projectId) {
-  const path6 = projectFile(workspaceRoot, projectId);
-  let raw;
-  try {
-    raw = await readJson(path6);
-  } catch (error) {
-    if (error instanceof ProjectStoreError) throw error;
-    throw new ProjectStoreError(`cannot read project "${projectId}": ${error.code === "ENOENT" ? "no such project" : error.message}`);
-  }
-  const migrated = migrate(raw);
-  return validateProject(migrated);
-}
-function withoutEmptyChains(project) {
-  const clean = { ...project };
-  if (Array.isArray(clean.masterFx) && clean.masterFx.length === 0) delete clean.masterFx;
-  clean.tracks = (project.tracks ?? []).map((track) => {
-    const next = { ...track };
-    if (Array.isArray(next.fx) && next.fx.length === 0) delete next.fx;
-    next.items = (track.items ?? []).map((item) => {
-      const copy = { ...item };
-      if (Array.isArray(copy.fx) && copy.fx.length === 0) delete copy.fx;
-      return copy;
-    });
-    return next;
-  });
-  return clean;
-}
-async function saveProject(workspaceRoot, project, { by = "user", note: note2 = "" } = {}) {
-  const stamped = stampForSave(project, { by, note: note2 });
-  validateProject(stamped);
-  await atomicWriteJson(projectFile(workspaceRoot, stamped.id), withoutEmptyChains(stamped));
-  return stamped;
-}
-function draftFile(workspaceRoot, projectId) {
-  return join2(projectDir(workspaceRoot, projectId), "project.draft.json");
-}
-async function readDraft(workspaceRoot, projectId) {
-  try {
-    const raw = await readJson(draftFile(workspaceRoot, projectId));
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
-  } catch {
-    return null;
-  }
-}
-async function writeDraft(workspaceRoot, projectId, project) {
-  await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
-}
-async function deleteDraft(workspaceRoot, projectId) {
-  await rm(draftFile(workspaceRoot, projectId), { force: true });
-}
-async function readMaterialIndex(workspaceRoot, projectId) {
-  const path6 = join2(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
-  try {
-    const raw = await readJson(path6);
-    return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
-  } catch (error) {
-    if (error instanceof ProjectStoreError) throw error;
-    if (error.code === "ENOENT") return emptyMaterialIndex();
-    throw error;
-  }
-}
-async function writeMaterialIndex(workspaceRoot, projectId, index) {
-  const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
-  await atomicWriteJson(join2(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
-  return value;
-}
-async function listProjects(workspaceRoot) {
-  const root2 = projectsRoot(workspaceRoot);
-  let entries;
-  try {
-    entries = await readdir(root2, { withFileTypes: true });
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-  const rows = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    try {
-      const project = await readProject(workspaceRoot, entry.name);
-      const info = await stat(projectFile(workspaceRoot, entry.name));
-      let materialCount = 0;
-      try {
-        const index = await readMaterialIndex(workspaceRoot, entry.name);
-        materialCount = (index.materials ?? []).length;
-      } catch {
-      }
-      let hasDraft = false;
-      try {
-        await stat(draftFile(workspaceRoot, entry.name));
-        hasDraft = true;
-      } catch {
-      }
-      rows.push({
-        id: project.id,
-        name: project.name,
-        durationSec: project.durationSec,
-        trackCount: project.tracks.length,
-        materialCount,
-        hasVideo: Boolean(project.video),
-        hasDraft,
-        modifiedAt: project.modifiedAt,
-        mtimeMs: info.mtimeMs
-      });
-    } catch {
-    }
-  }
-  return rows.sort((a, b) => b.mtimeMs - a.mtimeMs);
-}
-async function projectExists(workspaceRoot, projectId) {
-  try {
-    const info = await stat(projectFile(workspaceRoot, projectId));
-    return info.isFile();
-  } catch {
-    return false;
-  }
-}
-var ProjectStoreError;
-var init_store = __esm({
-  "src/project/store.js"() {
-    init_schema();
-    init_paths();
-    ProjectStoreError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectStoreError";
-      }
-    };
-  }
-});
-
-// src/audio/peaks.js
-import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
-function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER_SECOND } = {}) {
-  const frames = channels?.[0]?.length ?? 0;
-  if (!frames) throw new Error("computePeaks needs at least one non-empty channel");
-  const total = Math.max(1, Math.ceil((Number(durationSec) || frames / 48e3) * bucketsPerSecond));
-  const framesPerBucket = frames / total;
-  const min = new Array(total);
-  const max = new Array(total);
-  let peak = 0;
-  let squares = 0;
-  let samples = 0;
-  for (let bucket = 0; bucket < total; bucket++) {
-    const start = Math.floor(bucket * framesPerBucket);
-    const end = bucket === total - 1 ? frames : Math.min(frames, Math.floor((bucket + 1) * framesPerBucket));
-    let low = 0;
-    let high = 0;
-    for (let i = start; i < end; i++) {
-      for (const channel of channels) {
-        const value = channel[i];
-        if (value < low) low = value;
-        if (value > high) high = value;
-        const magnitude = value < 0 ? -value : value;
-        if (magnitude > peak) peak = magnitude;
-        squares += value * value;
-        samples++;
-      }
-    }
-    min[bucket] = Number(low.toFixed(4));
-    max[bucket] = Number(high.toFixed(4));
-  }
-  const rms = samples > 0 ? Math.sqrt(squares / samples) : 0;
-  return {
-    peaks: { bucketsPerSecond, buckets: total, durationSec: Number(durationSec), min, max },
-    peakDb: peak > 0 ? Number((20 * Math.log10(peak)).toFixed(2)) : null,
-    rmsDb: rms > 0 ? Number((20 * Math.log10(rms)).toFixed(3)) : null
-  };
-}
-async function writePeaks(path6, series) {
-  await writeFile2(path6, `${JSON.stringify(series)}
-`, "utf8");
-  return series;
-}
-var BUCKETS_PER_SECOND;
-var init_peaks = __esm({
-  "src/audio/peaks.js"() {
-    BUCKETS_PER_SECOND = 50;
+var root;
+var init_storage = __esm({
+  "src/storage.js"() {
+    root = null;
   }
 });
 
@@ -740,7 +179,7 @@ function parseWav(buffer) {
     const base = data.offset + i * frameSize;
     for (let ch = 0; ch < fmt.channels; ch++) {
       const p = base + ch * bytesPerSample;
-      channels[ch][i] = readSample(buffer, p, fmt);
+      channels[ch][i] = readSample2(buffer, p, fmt);
     }
   }
   return {
@@ -770,7 +209,7 @@ function readFormat(buffer, body, size) {
   }
   return { format: effective, channels, sampleRate, bitsPerSample };
 }
-function readSample(buffer, p, fmt) {
+function readSample2(buffer, p, fmt) {
   if (fmt.format === FORMAT_FLOAT) {
     return fmt.bitsPerSample === 32 ? buffer.readFloatLE(p) : buffer.readDoubleLE(p);
   }
@@ -914,9 +353,608 @@ var init_wav = __esm({
   }
 });
 
+// src/project/schema.js
+function isPlainObject2(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function fail(message) {
+  throw new ProjectSchemaError(message);
+}
+function text2(value, path6, { allowEmpty = false, max = 200 } = {}) {
+  if (typeof value !== "string") fail(`${path6} must be a string`);
+  const trimmed = value.trim();
+  if (!allowEmpty && !trimmed) fail(`${path6} must not be empty`);
+  if (trimmed.length > max) fail(`${path6} is longer than ${max} characters`);
+  return trimmed;
+}
+function number2(value, path6, { min = -Infinity, max = Infinity } = {}) {
+  if (typeof value !== "number" || !Number.isFinite(value)) fail(`${path6} must be a finite number`);
+  if (value < min || value > max) fail(`${path6} must be between ${min} and ${max}, got ${value}`);
+  return value;
+}
+function flag(value, path6) {
+  if (typeof value !== "boolean") fail(`${path6} must be a boolean`);
+  return value;
+}
+function choice(value, path6, allowed) {
+  if (!allowed.includes(value)) fail(`${path6} must be one of ${allowed.join(" | ")}, got ${String(value)}`);
+  return value;
+}
+function assertRelativePath(value, path6) {
+  const raw = text2(value, path6, { max: 400 });
+  if (raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:/.test(raw)) {
+    fail(`${path6} must be relative to the project folder, got "${raw}"`);
+  }
+  const segments = raw.split(/[\\/]+/);
+  if (segments.some((segment) => segment === "..")) fail(`${path6} must not escape the project folder, got "${raw}"`);
+  return raw.replace(/\\/g, "/");
+}
+function timestamp(value, path6) {
+  if (typeof value !== "string" || !ISO.test(value)) fail(`${path6} must be an ISO-8601 UTC timestamp`);
+  return value;
+}
+function nowIso() {
+  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+function defaultTrack(id, name = id) {
+  return {
+    id,
+    name,
+    category: "other",
+    muted: false,
+    solo: false,
+    items: []
+  };
+}
+function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    name,
+    sampleRate,
+    durationSec: 0,
+    normalizeGainDb: 0,
+    masterFaderDb: 0,
+    // The bus chain: applied after normalizeGainDb + masterFaderDb, never before
+    // (see render.js — a limiter that ran first would be undone by the fader).
+    masterFx: [],
+    createdAt,
+    modifiedAt: createdAt,
+    history: [{ at: createdAt, by: "agent", note: "created" }],
+    video: null,
+    tracks: []
+  };
+}
+function migrate(raw) {
+  if (!isPlainObject2(raw)) fail("project file is not a JSON object");
+  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 1;
+  if (version < 1) fail(`project schemaVersion ${version} is not valid`);
+  if (version > SCHEMA_VERSION) {
+    fail(`project schemaVersion ${version} is newer than this plugin understands (${SCHEMA_VERSION})`);
+  }
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : nowIso();
+  const project = {
+    ...emptyProject({ id: raw.id, name: raw.name ?? "untitled", sampleRate: raw.sampleRate ?? 48e3, createdAt }),
+    ...raw,
+    schemaVersion: SCHEMA_VERSION,
+    history: Array.isArray(raw.history) ? raw.history : [],
+    tracks: Array.isArray(raw.tracks) ? raw.tracks : [],
+    video: raw.video === void 0 ? null : raw.video
+  };
+  project.tracks = project.tracks.map((track) => ({
+    ...defaultTrack(track?.id, track?.name),
+    ...track,
+    items: Array.isArray(track?.items) ? track.items : []
+  }));
+  return project;
+}
+function contentEndSec(project) {
+  let end = 0;
+  for (const track of project?.tracks ?? []) {
+    for (const item of track?.items ?? []) {
+      const length = Math.max(0, Number(item?.outSec) - Number(item?.inSec));
+      const start = Number(item?.startSec);
+      if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
+    }
+  }
+  const video = Number(project?.video?.durationSec);
+  if (Number.isFinite(video)) end = Math.max(end, video);
+  return Number(end.toFixed(6));
+}
+function validateFxChain(chain, path6) {
+  if (chain === void 0 || chain === null) return [];
+  if (!Array.isArray(chain)) fail(`${path6} must be an array of effects`);
+  if (chain.length > MAX_FX_PER_CHAIN) {
+    fail(`${path6} holds ${chain.length} effects; the limit is ${MAX_FX_PER_CHAIN}`);
+  }
+  chain.forEach((fx, index) => {
+    const at = `${path6}[${index}]`;
+    if (!isPlainObject2(fx)) fail(`${at} must be an object`);
+    choice(fx.type, `${at}.type`, FX_TYPES);
+    if (fx.type === "eq") {
+      if (!Array.isArray(fx.bands) || fx.bands.length === 0) fail(`${at}.bands must be a non-empty array`);
+      if (fx.bands.length > MAX_EQ_BANDS) fail(`${at}.bands holds ${fx.bands.length} bands; the limit is ${MAX_EQ_BANDS}`);
+      fx.bands.forEach((band, bandIndex) => {
+        const bandPath = `${at}.bands[${bandIndex}]`;
+        if (!isPlainObject2(band)) fail(`${bandPath} must be an object`);
+        choice(band.type, `${bandPath}.type`, EQ_BAND_TYPES);
+        number2(band.freqHz, `${bandPath}.freqHz`, { min: EQ_RANGE.freqHz[0], max: EQ_RANGE.freqHz[1] });
+        number2(band.gainDb, `${bandPath}.gainDb`, { min: EQ_RANGE.gainDb[0], max: EQ_RANGE.gainDb[1] });
+        if (band.q !== void 0) number2(band.q, `${bandPath}.q`, { min: EQ_RANGE.q[0], max: EQ_RANGE.q[1] });
+      });
+      return;
+    }
+    if (fx.type === "duck") {
+      if (typeof fx.sourceTrackId !== "string") fail(`${at}.sourceTrackId must be a string (the track whose level drives the ducking)`);
+    }
+    if (fx.type === "delay" && fx.pingPong !== void 0) flag(fx.pingPong, `${at}.pingPong`);
+    if (fx.type === "pitch" && fx.preservePitch !== void 0) flag(fx.preservePitch, `${at}.preservePitch`);
+    for (const [field, [min, max]] of Object.entries(FX_RANGES[fx.type] ?? {})) {
+      if (fx[field] === void 0) continue;
+      number2(fx[field], `${at}.${field}`, { min, max });
+    }
+  });
+  return chain;
+}
+function validateProject(project) {
+  if (!isPlainObject2(project)) fail("project must be an object");
+  if (project.schemaVersion !== SCHEMA_VERSION) {
+    fail(`project.schemaVersion must be ${SCHEMA_VERSION}, got ${String(project.schemaVersion)}`);
+  }
+  const id = text2(project.id, "project.id", { max: 120 });
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
+  text2(project.name, "project.name");
+  number2(project.sampleRate, "project.sampleRate", { min: 8e3, max: 192e3 });
+  if (!Number.isInteger(project.sampleRate)) fail("project.sampleRate must be an integer");
+  number2(project.normalizeGainDb, "project.normalizeGainDb", { min: -120, max: 120 });
+  number2(project.masterFaderDb, "project.masterFaderDb", { min: -120, max: 120 });
+  timestamp(project.createdAt, "project.createdAt");
+  timestamp(project.modifiedAt, "project.modifiedAt");
+  if (!Array.isArray(project.history)) fail("project.history must be an array");
+  project.history.forEach((entry, index) => {
+    const path6 = `project.history[${index}]`;
+    if (!isPlainObject2(entry)) fail(`${path6} must be an object`);
+    timestamp(entry.at, `${path6}.at`);
+    choice(entry.by, `${path6}.by`, ["user", "agent"]);
+    text2(entry.note, `${path6}.note`, { max: 500 });
+  });
+  if (project.video !== null && project.video !== void 0) {
+    const video = project.video;
+    if (!isPlainObject2(video)) fail("project.video must be an object or null");
+    assertRelativePath(video.path, "project.video.path");
+    number2(video.durationSec, "project.video.durationSec", { min: 0 });
+    flag(video.locked, "project.video.locked");
+  }
+  validateFxChain(project.masterFx, "project.masterFx");
+  if (!Array.isArray(project.tracks)) fail("project.tracks must be an array");
+  if (project.tracks.length > LIMITS.tracks) {
+    fail(`a project may hold at most ${LIMITS.tracks} tracks, this one has ${project.tracks.length}`);
+  }
+  const trackIds = /* @__PURE__ */ new Set();
+  const itemIds = /* @__PURE__ */ new Set();
+  project.tracks.forEach((track, trackIndex) => {
+    const base = `project.tracks[${trackIndex}]`;
+    if (!isPlainObject2(track)) fail(`${base} must be an object`);
+    const trackId = text2(track.id, `${base}.id`, { max: 120 });
+    if (trackIds.has(trackId)) fail(`${base}.id "${trackId}" is used by another track`);
+    trackIds.add(trackId);
+    text2(track.name, `${base}.name`);
+    choice(track.category, `${base}.category`, TRACK_CATEGORIES);
+    flag(track.muted, `${base}.muted`);
+    flag(track.solo, `${base}.solo`);
+    if (!Array.isArray(track.items)) fail(`${base}.items must be an array`);
+    track.items.forEach((item, itemIndex) => {
+      const at = `${base}.items[${itemIndex}]`;
+      if (!isPlainObject2(item)) fail(`${at} must be an object`);
+      const itemId = text2(item.id, `${at}.id`, { max: 120 });
+      if (itemIds.has(itemId)) fail(`${at}.id "${itemId}" is used by another item`);
+      itemIds.add(itemId);
+      text2(item.material, `${at}.material`, { max: 120 });
+      number2(item.startSec, `${at}.startSec`, { min: 0 });
+      number2(item.inSec, `${at}.inSec`, { min: 0 });
+      number2(item.outSec, `${at}.outSec`, { min: 0 });
+      if (item.outSec <= item.inSec) fail(`${at}.outSec must be greater than inSec`);
+      number2(item.gainDb, `${at}.gainDb`, { min: -120, max: 24 });
+      number2(item.pan, `${at}.pan`, { min: -1, max: 1 });
+      number2(item.fadeInSec, `${at}.fadeInSec`, { min: 0 });
+      number2(item.fadeOutSec, `${at}.fadeOutSec`, { min: 0 });
+      flag(item.muted, `${at}.muted`);
+      if (typeof item.label !== "string") fail(`${at}.label must be a string`);
+      validateFxChain(item.fx, `${at}.fx`);
+    });
+  });
+  const duration = contentEndSec(project);
+  if (duration > LIMITS.durationSec) {
+    fail(`a project may last at most ${LIMITS.durationSec / 60} minutes, this one ends at ${duration.toFixed(1)}s`);
+  }
+  return project;
+}
+function stampForSave(project, { by = "user", note: note2 = "" } = {}) {
+  const stamped = { ...project, modifiedAt: nowIso(), durationSec: contentEndSec(project) };
+  if (note2) stamped.history = [...project.history ?? [], { at: stamped.modifiedAt, by, note: note2 }];
+  return stamped;
+}
+var SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
+var init_schema = __esm({
+  "src/project/schema.js"() {
+    SCHEMA_VERSION = 1;
+    LIMITS = { durationSec: 15 * 60, tracks: 20 };
+    TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
+    MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
+    FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
+    MAX_FX_PER_CHAIN = 8;
+    MAX_EQ_BANDS = 6;
+    EQ_BAND_TYPES = ["peaking", "lowshelf", "highshelf"];
+    EQ_RANGE = { freqHz: [20, 2e4], gainDb: [-24, 24], q: [0.1, 18] };
+    FX_RANGES = {
+      compressor: {
+        thresholdDb: [-60, 0],
+        ratio: [1, 20],
+        attackSec: [1e-3, 1],
+        releaseSec: [0.01, 2],
+        kneeDb: [0, 40],
+        makeupDb: [-24, 24]
+      },
+      limiter: { ceilingDb: [-12, 0], releaseSec: [0.01, 2] },
+      reverb: { roomSize: [0, 1], damping: [0, 1], wet: [0, 1], dry: [0, 1], width: [0, 1] },
+      delay: { timeSec: [0.01, 2], feedback: [0, 0.95], wet: [0, 1], dry: [0, 1] },
+      duck: { targetDb: [-40, 0], thresholdDb: [-60, 0], attackSec: [1e-3, 1], releaseSec: [0.01, 2] },
+      pitch: { rate: [0.25, 4], pitchSemitones: [-12, 12] }
+    };
+    ProjectSchemaError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectSchemaError";
+      }
+    };
+    ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+  }
+});
+
+// src/project/paths.js
+import { randomBytes } from "node:crypto";
+import { isAbsolute, join as join8, normalize, resolve as resolve6, sep } from "node:path";
+function projectsRoot(workspaceRoot) {
+  return join8(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
+}
+function projectDir(workspaceRoot, projectId) {
+  return join8(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
+}
+function projectFile(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), PROJECT_FILE);
+}
+function materialsDir(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
+}
+function sourcesDir(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), SOURCES_DIR);
+}
+function assertId(value, what = "id") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
+    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
+  }
+  return raw;
+}
+function resolveInside(projectDirPath, relativePath, what = "path") {
+  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
+    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
+  }
+  const segments = raw.replace(/\\/g, "/").split("/");
+  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
+  const base = resolve6(projectDirPath);
+  const target = resolve6(base, normalize(raw));
+  if (target !== base && !target.startsWith(base + sep)) {
+    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
+  }
+  return target;
+}
+function token(length) {
+  const bytes = randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
+  return out;
+}
+function newProjectId(prefix = "prj") {
+  return `${prefix}_${token(8)}`;
+}
+function newMaterialId() {
+  return `mat_${token(8)}`;
+}
+function newTrackId() {
+  return `trk_${token(6)}`;
+}
+function newItemId() {
+  return `itm_${token(6)}`;
+}
+function safeName(value, fallback = "project") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 80) : fallback;
+}
+var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
+var init_paths = __esm({
+  "src/project/paths.js"() {
+    PROJECTS_DIRNAME = ".anyaudio";
+    PROJECTS_SUBDIR = "projects";
+    PROJECT_FILE = "project.json";
+    MATERIALS_DIR = "materials";
+    SOURCES_DIR = "sources";
+    VIDEO_DIR = "video";
+    MATERIAL_INDEX = "materials/index.json";
+    ProjectPathError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectPathError";
+      }
+    };
+    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  }
+});
+
+// src/project/store.js
+var store_exports = {};
+__export(store_exports, {
+  ProjectSchemaError: () => ProjectSchemaError,
+  ProjectStoreError: () => ProjectStoreError,
+  atomicWriteJson: () => atomicWriteJson,
+  createProject: () => createProject,
+  deleteDraft: () => deleteDraft,
+  draftFile: () => draftFile,
+  emptyMaterialIndex: () => emptyMaterialIndex,
+  listProjects: () => listProjects,
+  projectExists: () => projectExists,
+  readDraft: () => readDraft,
+  readMaterialIndex: () => readMaterialIndex,
+  readProject: () => readProject,
+  saveProject: () => saveProject,
+  writeDraft: () => writeDraft,
+  writeMaterialIndex: () => writeMaterialIndex
+});
+import { mkdir as mkdir6, readFile as readFile7, readdir as readdir5, rename as rename6, rm as rm2, stat as stat7, writeFile as writeFile5 } from "node:fs/promises";
+import { existsSync as existsSync5 } from "node:fs";
+import { dirname as dirname7, join as join9 } from "node:path";
+async function atomicWriteJson(path6, value) {
+  await mkdir6(dirname7(path6), { recursive: true });
+  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    await writeFile5(temporary, `${JSON.stringify(value, null, 2)}
+`, "utf8");
+    await rename6(temporary, path6);
+  } catch (error) {
+    await rm2(temporary, { force: true }).catch(() => {
+    });
+    throw error;
+  }
+}
+async function readJson(path6) {
+  const text4 = await readFile7(path6, "utf8");
+  try {
+    return JSON.parse(text4);
+  } catch (error) {
+    throw new ProjectStoreError(`${path6} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+function emptyMaterialIndex() {
+  return { materials: [] };
+}
+async function createProject(workspaceRoot, { name, id, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
+  if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
+  const projectId = id ? safeName(id, "prj") : newProjectId();
+  const dir = projectDir(workspaceRoot, projectId);
+  if (existsSync5(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
+  const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
+  const project = emptyProject({ id: projectId, name: title, sampleRate });
+  project.history = [{ at: project.createdAt, by, note: note2 }];
+  validateProject(project);
+  await mkdir6(materialsDir(workspaceRoot, projectId), { recursive: true });
+  await mkdir6(sourcesDir(workspaceRoot, projectId), { recursive: true });
+  await atomicWriteJson(projectFile(workspaceRoot, projectId), project);
+  await atomicWriteJson(join9(dir, MATERIAL_INDEX), emptyMaterialIndex());
+  return project;
+}
+async function readProject(workspaceRoot, projectId) {
+  const path6 = projectFile(workspaceRoot, projectId);
+  let raw;
+  try {
+    raw = await readJson(path6);
+  } catch (error) {
+    if (error instanceof ProjectStoreError) throw error;
+    throw new ProjectStoreError(`cannot read project "${projectId}": ${error.code === "ENOENT" ? "no such project" : error.message}`);
+  }
+  const migrated = migrate(raw);
+  return validateProject(migrated);
+}
+function withoutEmptyChains(project) {
+  const clean = { ...project };
+  if (Array.isArray(clean.masterFx) && clean.masterFx.length === 0) delete clean.masterFx;
+  clean.tracks = (project.tracks ?? []).map((track) => {
+    const next = { ...track };
+    if (Array.isArray(next.fx) && next.fx.length === 0) delete next.fx;
+    next.items = (track.items ?? []).map((item) => {
+      const copy = { ...item };
+      if (Array.isArray(copy.fx) && copy.fx.length === 0) delete copy.fx;
+      return copy;
+    });
+    return next;
+  });
+  return clean;
+}
+async function saveProject(workspaceRoot, project, { by = "user", note: note2 = "" } = {}) {
+  const stamped = stampForSave(project, { by, note: note2 });
+  validateProject(stamped);
+  await atomicWriteJson(projectFile(workspaceRoot, stamped.id), withoutEmptyChains(stamped));
+  return stamped;
+}
+function draftFile(workspaceRoot, projectId) {
+  return join9(projectDir(workspaceRoot, projectId), "project.draft.json");
+}
+async function readDraft(workspaceRoot, projectId) {
+  try {
+    const raw = await readJson(draftFile(workspaceRoot, projectId));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+async function writeDraft(workspaceRoot, projectId, project) {
+  await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
+}
+async function deleteDraft(workspaceRoot, projectId) {
+  await rm2(draftFile(workspaceRoot, projectId), { force: true });
+}
+async function readMaterialIndex(workspaceRoot, projectId) {
+  const path6 = join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
+  try {
+    const raw = await readJson(path6);
+    return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
+  } catch (error) {
+    if (error instanceof ProjectStoreError) throw error;
+    if (error.code === "ENOENT") return emptyMaterialIndex();
+    throw error;
+  }
+}
+async function writeMaterialIndex(workspaceRoot, projectId, index) {
+  const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
+  await atomicWriteJson(join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
+  return value;
+}
+async function listProjects(workspaceRoot) {
+  const root2 = projectsRoot(workspaceRoot);
+  let entries;
+  try {
+    entries = await readdir5(root2, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const rows = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    try {
+      const project = await readProject(workspaceRoot, entry.name);
+      const info = await stat7(projectFile(workspaceRoot, entry.name));
+      let materialCount = 0;
+      try {
+        const index = await readMaterialIndex(workspaceRoot, entry.name);
+        materialCount = (index.materials ?? []).length;
+      } catch {
+      }
+      let hasDraft = false;
+      try {
+        await stat7(draftFile(workspaceRoot, entry.name));
+        hasDraft = true;
+      } catch {
+      }
+      rows.push({
+        id: project.id,
+        name: project.name,
+        durationSec: project.durationSec,
+        trackCount: project.tracks.length,
+        materialCount,
+        hasVideo: Boolean(project.video),
+        hasDraft,
+        modifiedAt: project.modifiedAt,
+        mtimeMs: info.mtimeMs
+      });
+    } catch {
+    }
+  }
+  return rows.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+async function projectExists(workspaceRoot, projectId) {
+  try {
+    const info = await stat7(projectFile(workspaceRoot, projectId));
+    return info.isFile();
+  } catch {
+    return false;
+  }
+}
+var ProjectStoreError;
+var init_store = __esm({
+  "src/project/store.js"() {
+    init_schema();
+    init_paths();
+    ProjectStoreError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectStoreError";
+      }
+    };
+  }
+});
+
+// src/audio/peaks.js
+import { readFile as readFile8, writeFile as writeFile6 } from "node:fs/promises";
+function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER_SECOND } = {}) {
+  const frames = channels?.[0]?.length ?? 0;
+  if (!frames) throw new Error("computePeaks needs at least one non-empty channel");
+  const total = Math.max(1, Math.ceil((Number(durationSec) || frames / 48e3) * bucketsPerSecond));
+  const framesPerBucket = frames / total;
+  const min = new Array(total);
+  const max = new Array(total);
+  let peak = 0;
+  let squares = 0;
+  let samples = 0;
+  for (let bucket = 0; bucket < total; bucket++) {
+    const start = Math.floor(bucket * framesPerBucket);
+    const end = bucket === total - 1 ? frames : Math.min(frames, Math.floor((bucket + 1) * framesPerBucket));
+    let low = 0;
+    let high = 0;
+    for (let i = start; i < end; i++) {
+      for (const channel of channels) {
+        const value = channel[i];
+        if (value < low) low = value;
+        if (value > high) high = value;
+        const magnitude = value < 0 ? -value : value;
+        if (magnitude > peak) peak = magnitude;
+        squares += value * value;
+        samples++;
+      }
+    }
+    min[bucket] = Number(low.toFixed(4));
+    max[bucket] = Number(high.toFixed(4));
+  }
+  const rms = samples > 0 ? Math.sqrt(squares / samples) : 0;
+  return {
+    peaks: { bucketsPerSecond, buckets: total, durationSec: Number(durationSec), min, max },
+    peakDb: peak > 0 ? Number((20 * Math.log10(peak)).toFixed(2)) : null,
+    rmsDb: rms > 0 ? Number((20 * Math.log10(rms)).toFixed(3)) : null
+  };
+}
+async function writePeaks(path6, series) {
+  await writeFile6(path6, `${JSON.stringify(series)}
+`, "utf8");
+  return series;
+}
+var BUCKETS_PER_SECOND;
+var init_peaks = __esm({
+  "src/audio/peaks.js"() {
+    BUCKETS_PER_SECOND = 50;
+  }
+});
+
 // src/project/materials.js
-import { existsSync as existsSync2 } from "node:fs";
-import { readFile as readFile3, readdir as readdir2, rm as rm2, stat as stat2 } from "node:fs/promises";
+var materials_exports = {};
+__export(materials_exports, {
+  MaterialError: () => MaterialError,
+  SOURCES_DIR: () => SOURCES_DIR,
+  deleteMaterial: () => deleteMaterial,
+  ensureMaterialLevels: () => ensureMaterialLevels,
+  findMaterial: () => findMaterial,
+  materialPath: () => materialPath,
+  materialsDir: () => materialsDir,
+  referencesFor: () => referencesFor,
+  registerMaterial: () => registerMaterial,
+  removeMaterialRecord: () => removeMaterialRecord,
+  updateMaterial: () => updateMaterial,
+  validateMaterial: () => validateMaterial
+});
+import { existsSync as existsSync6 } from "node:fs";
+import { readFile as readFile9, readdir as readdir6, rm as rm3, stat as stat8 } from "node:fs/promises";
 function findMaterial(index, materialId) {
   return (index?.materials ?? []).find((entry) => entry.id === materialId) ?? null;
 }
@@ -961,6 +999,15 @@ async function registerMaterial(workspaceRoot, projectId, entry) {
   await writeMaterialIndex(workspaceRoot, projectId, index);
   return record;
 }
+async function updateMaterial(workspaceRoot, projectId, materialId, patch) {
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const existing = findMaterial(index, materialId);
+  if (!existing) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
+  const merged = validateMaterial({ ...existing, ...patch, id: existing.id });
+  index.materials = index.materials.map((row) => row.id === materialId ? merged : row);
+  await writeMaterialIndex(workspaceRoot, projectId, index);
+  return merged;
+}
 async function removeMaterialRecord(workspaceRoot, projectId, materialId) {
   const index = await readMaterialIndex(workspaceRoot, projectId);
   const next = index.materials.filter((row) => row.id !== materialId);
@@ -994,12 +1041,12 @@ async function deleteMaterial(workspaceRoot, projectId, materialId, { deleteFile
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   if (deleteFiles) {
     const dir = projectDir(workspaceRoot, projectId);
-    await rm2(resolveInside(dir, entry.file), { force: true });
-    await rm2(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
+    await rm3(resolveInside(dir, entry.file), { force: true });
+    await rm3(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
     const sources = resolveInside(dir, SOURCES_DIR);
-    if (existsSync2(sources)) {
-      for (const name of await readdir2(sources)) {
-        if (name.startsWith(`${materialId}.`)) await rm2(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
+    if (existsSync6(sources)) {
+      for (const name of await readdir6(sources)) {
+        if (name.startsWith(`${materialId}.`)) await rm3(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
       }
     }
   }
@@ -1016,7 +1063,7 @@ async function ensureMaterialLevels(workspaceRoot, projectId, index) {
     let channels;
     let durationSec;
     try {
-      const wav = parseWav(await readFile3(resolveInside(dir, material.file)));
+      const wav = parseWav(await readFile9(resolveInside(dir, material.file)));
       channels = conformChannels(wav.channels, 2);
       durationSec = channels[0].length / wav.sampleRate;
     } catch {
@@ -1029,6 +1076,14 @@ async function ensureMaterialLevels(workspaceRoot, projectId, index) {
   }
   if (changed) await writeMaterialIndex(workspaceRoot, projectId, rows);
   return rows;
+}
+async function materialPath(workspaceRoot, projectId, materialId) {
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const entry = findMaterial(index, materialId);
+  if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
+  const path6 = resolveInside(projectDir(workspaceRoot, projectId), entry.file);
+  await stat8(path6);
+  return path6;
 }
 var MaterialError;
 var init_materials = __esm({
@@ -1048,24 +1103,24 @@ var init_materials = __esm({
 });
 
 // src/project/import.js
-import { spawn } from "node:child_process";
-import { copyFile, mkdir as mkdir2, readFile as readFile4, rename as rename2, stat as stat3, writeFile as writeFile3 } from "node:fs/promises";
-import { basename, extname, isAbsolute as isAbsolute2, resolve as resolve2 } from "node:path";
+import { spawn as spawn5 } from "node:child_process";
+import { copyFile as copyFile2, mkdir as mkdir7, readFile as readFile10, rename as rename7, stat as stat9, writeFile as writeFile7 } from "node:fs/promises";
+import { basename as basename8, extname as extname4, isAbsolute as isAbsolute2, resolve as resolve7 } from "node:path";
 function kindOfFile(path6) {
-  const ext = extname(String(path6)).toLowerCase();
+  const ext = extname4(String(path6)).toLowerCase();
   if (VIDEO_EXTENSIONS.has(ext)) return "video";
   if (AUDIO_EXTENSIONS.has(ext)) return "audio";
   return null;
 }
 async function readWavChannels(path6) {
-  const wav = parseWav(await readFile4(path6));
+  const wav = parseWav(await readFile10(path6));
   let channels = conformChannels(wav.channels, IMPORT_CHANNELS);
   if (wav.sampleRate !== IMPORT_SAMPLE_RATE) channels = resample(channels, wav.sampleRate, IMPORT_SAMPLE_RATE);
   return { channels, durationSec: channels[0].length / IMPORT_SAMPLE_RATE };
 }
 function run(command, args, { signal } = {}) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, { windowsHide: true, signal });
+    const child = spawn5(command, args, { windowsHide: true, signal });
     let stderr = "";
     child.stderr?.on("data", (chunk2) => {
       stderr += chunk2;
@@ -1081,7 +1136,7 @@ function probeMediaDuration(command, file, { signal } = {}) {
   return new Promise((resolvePromise) => {
     let child;
     try {
-      child = spawn(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal });
+      child = spawn5(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal });
     } catch {
       resolvePromise(null);
       return;
@@ -1102,7 +1157,7 @@ function probeMediaDuration(command, file, { signal } = {}) {
 async function assertReadableFile(path6) {
   let info;
   try {
-    info = await stat3(path6);
+    info = await stat9(path6);
   } catch {
     throw new ImportError(`cannot import "${path6}": no such file`);
   }
@@ -1111,7 +1166,7 @@ async function assertReadableFile(path6) {
   return info;
 }
 async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { signal } = {}) {
-  await mkdir2(resolve2(targetPath, ".."), { recursive: true });
+  await mkdir7(resolve7(targetPath, ".."), { recursive: true });
   try {
     await run(ffmpegCommand, [
       "-y",
@@ -1131,14 +1186,14 @@ async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { 
     ], { signal });
   } catch (error) {
     throw new ImportError(
-      `converting "${basename(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
+      `converting "${basename8(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
       { stderr: error.stderr ?? "" }
     );
   }
 }
 async function isAlreadyInternalFormat(path6) {
   try {
-    const wav = parseWav(await readFile4(path6));
+    const wav = parseWav(await readFile10(path6));
     return wav.sampleRate === IMPORT_SAMPLE_RATE && wav.channels.length === IMPORT_CHANNELS;
   } catch {
     return false;
@@ -1146,7 +1201,7 @@ async function isAlreadyInternalFormat(path6) {
 }
 async function pathExists(path6) {
   try {
-    await stat3(path6);
+    await stat9(path6);
     return true;
   } catch {
     return false;
@@ -1156,30 +1211,30 @@ async function readAudioForPeaks(path6) {
   try {
     return await readWavChannels(path6);
   } catch (error) {
-    throw new ImportError(`the internal copy ${basename(path6)} is not a readable WAV: ${error.message}`);
+    throw new ImportError(`the internal copy ${basename8(path6)} is not a readable WAV: ${error.message}`);
   }
 }
 async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: findFfmpeg2, signal } = {}) {
   const project = await readProject(workspaceRoot, projectId);
   const dir = projectDir(workspaceRoot, projectId);
-  const from = isAbsolute2(sourcePath) ? sourcePath : resolve2(workspaceRoot, sourcePath);
+  const from = isAbsolute2(sourcePath) ? sourcePath : resolve7(workspaceRoot, sourcePath);
   await assertReadableFile(from);
   const role = kindOfFile(from);
-  if (!role) throw new ImportError(`unsupported file type "${extname(from) || "(no extension)"}" for ${basename(from)}`);
+  if (!role) throw new ImportError(`unsupported file type "${extname4(from) || "(no extension)"}" for ${basename8(from)}`);
   const ffmpeg = findFfmpeg2?.() ?? null;
   const id = newMaterialId();
-  const ext = extname(from).toLowerCase().replace(/^\./, "") || "bin";
+  const ext = extname4(from).toLowerCase().replace(/^\./, "") || "bin";
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
-  await mkdir2(resolve2(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir2(resolve2(dir, SOURCES_DIR), { recursive: true });
-  await copyFile(from, resolveInside(dir, `${SOURCES_DIR}/${id}.orig.${ext}`));
+  await mkdir7(resolve7(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir7(resolve7(dir, SOURCES_DIR), { recursive: true });
+  await copyFile2(from, resolveInside(dir, `${SOURCES_DIR}/${id}.orig.${ext}`));
   if (role === "video") {
     if (!ffmpeg) throw new ImportError("ffmpeg not found; importing a video needs it to read its duration and sound track (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
     const videoName = `${id}.${ext}`;
     const videoCopy = resolveInside(dir, `${VIDEO_DIR}/${videoName}`);
-    await mkdir2(resolve2(dir, VIDEO_DIR), { recursive: true });
-    await copyFile(from, videoCopy);
+    await mkdir7(resolve7(dir, VIDEO_DIR), { recursive: true });
+    await copyFile2(from, videoCopy);
     try {
       const remux = `${videoCopy}.faststart.mp4`;
       await run(ffmpeg.command, [
@@ -1197,11 +1252,11 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         "+faststart",
         remux
       ], { signal });
-      await rename2(remux, videoCopy);
+      await rename7(remux, videoCopy);
     } catch {
     }
     const durationSec = await probeMediaDuration(ffmpeg.command, videoCopy, { signal });
-    if (!durationSec) throw new ImportError(`could not read the duration of "${basename(from)}"`);
+    if (!durationSec) throw new ImportError(`could not read the duration of "${basename8(from)}"`);
     let material2 = null;
     let peaksRelPath = null;
     try {
@@ -1221,12 +1276,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         sampleRate: IMPORT_SAMPLE_RATE,
         channels: IMPORT_CHANNELS,
         kind: "video-audio",
-        bytes: (await stat3(materialCopy)).size,
+        bytes: (await stat9(materialCopy)).size,
         peakDb: analysis2.peakDb,
         rmsDb: analysis2.rmsDb,
         source: {
           kind: "imported",
-          originalName: basename(from),
+          originalName: basename8(from),
           originalFormat: ext,
           importedAt: nowIso(),
           original: `${SOURCES_DIR}/${id}.orig.${ext}`,
@@ -1235,15 +1290,15 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
       });
     }
     const updated = { ...project, video: { path: `${VIDEO_DIR}/${videoName}`, durationSec, locked: true } };
-    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename(from)}` });
+    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename8(from)}` });
     return { material: material2, video: updated.video, peaks: peaksRelPath, silent: material2 === null };
   }
   const canCopy = ext === "wav" && await isAlreadyInternalFormat(from);
   if (canCopy) {
-    await copyFile(from, materialCopy);
+    await copyFile2(from, materialCopy);
   } else {
     if (!ffmpeg) {
-      throw new ImportError(`ffmpeg not found; importing ${basename(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
+      throw new ImportError(`ffmpeg not found; importing ${basename8(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
     }
     await convertToInternalFormat(ffmpeg.command, from, materialCopy, { signal });
   }
@@ -1257,12 +1312,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind: "imported",
-    bytes: (await stat3(materialCopy)).size,
+    bytes: (await stat9(materialCopy)).size,
     peakDb: analysis.peakDb,
     rmsDb: analysis.rmsDb,
     source: {
       kind: "imported",
-      originalName: basename(from),
+      originalName: basename8(from),
       originalFormat: ext,
       importedAt: nowIso(),
       original: `${SOURCES_DIR}/${id}.orig.${ext}`
@@ -1284,9 +1339,9 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
   await assertReadableFile(sourcePath);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir2(resolve2(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir2(resolve2(dir, SOURCES_DIR), { recursive: true });
-  await copyFile(sourcePath, materialCopy);
+  await mkdir7(resolve7(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir7(resolve7(dir, SOURCES_DIR), { recursive: true });
+  await copyFile2(sourcePath, materialCopy);
   const decoded = await readAudioForPeaks(materialCopy);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
   const analysis = analyzeChannels(decoded.channels, decoded.durationSec);
@@ -1294,7 +1349,7 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
   let snapshotRel = null;
   if (snapshot && snapshotKind) {
     snapshotRel = `${SOURCES_DIR}/${id}.${snapshotKind}.json`;
-    await writeFile3(resolveInside(dir, snapshotRel), `${JSON.stringify(snapshot, null, 2)}
+    await writeFile7(resolveInside(dir, snapshotRel), `${JSON.stringify(snapshot, null, 2)}
 `, "utf8");
   }
   const material = await registerMaterial(workspaceRoot, projectId, {
@@ -1304,7 +1359,7 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind,
-    bytes: (await stat3(materialCopy)).size,
+    bytes: (await stat9(materialCopy)).size,
     // A caller that already walked these samples hands its numbers over; the
     // import measures only when it was given none (improvement plan 03, I-36).
     peakDb: peakDb === void 0 ? analysis.peakDb : peakDb,
@@ -1336,32 +1391,9 @@ var init_import = __esm({
   }
 });
 
-// src/storage.js
-import { homedir } from "node:os";
-import { join as join3 } from "node:path";
-function storageRoot() {
-  if (root) return root;
-  const fromEnv = process.env.ANYAUDIO_HOME;
-  if (fromEnv && fromEnv.trim()) {
-    root = fromEnv.trim();
-    return root;
-  }
-  root = join3(homedir(), ".dsh", "anyaudio");
-  return root;
-}
-function storagePath(...segments) {
-  return join3(storageRoot(), ...segments);
-}
-var root;
-var init_storage = __esm({
-  "src/storage.js"() {
-    root = null;
-  }
-});
-
 // src/audio/freesound.js
-import { mkdir as mkdir3, readFile as readFile5, rename as rename3, rm as rm3, stat as stat4, writeFile as writeFile4 } from "node:fs/promises";
-import { join as join4, resolve as resolve3 } from "node:path";
+import { mkdir as mkdir8, readFile as readFile11, rename as rename8, rm as rm4, stat as stat10, writeFile as writeFile8 } from "node:fs/promises";
+import { join as join10, resolve as resolve8 } from "node:path";
 function freesoundBaseUrl() {
   const override = process.env.ANYAUDIO_FREESOUND_BASE;
   if (override && override.trim()) return override.trim().replace(/\/+$/, "");
@@ -1369,7 +1401,7 @@ function freesoundBaseUrl() {
 }
 function remoteCacheDir() {
   const override = process.env.ANYAUDIO_SFX_REMOTE_DIR;
-  if (override && override.trim()) return resolve3(override.trim());
+  if (override && override.trim()) return resolve8(override.trim());
   return storagePath("sfx-remote");
 }
 function decodeEntities(text4) {
@@ -1453,17 +1485,17 @@ async function searchFreesound(query, { limit = 10, signal, fetchImpl = fetch } 
   };
 }
 function cachePath(soundId) {
-  return join4(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
+  return join10(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
 }
 async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   const soundId = Number(sound?.soundId);
   if (!Number.isFinite(soundId) || soundId <= 0) throw new FreesoundError("a sound id is required");
   const target = cachePath(soundId);
-  const existing = await stat4(target).catch(() => null);
+  const existing = await stat10(target).catch(() => null);
   if (existing?.isFile() && existing.size > 0) return { path: target, cached: true };
   const url = String(sound.previewUrl ?? "");
   if (!url) throw new FreesoundError(`sound ${soundId} has no preview url`);
-  await mkdir3(join4(remoteCacheDir(), String(soundId)), { recursive: true });
+  await mkdir8(join10(remoteCacheDir(), String(soundId)), { recursive: true });
   const partial = `${target}.part`;
   let response;
   try {
@@ -1474,8 +1506,8 @@ async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   if (!response.ok) throw new FreesoundError(`the preview for sound ${soundId} answered ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length === 0) throw new FreesoundError(`the preview for sound ${soundId} was empty`);
-  await writeFile4(partial, bytes);
-  await rename3(partial, target);
+  await writeFile8(partial, bytes);
+  await rename8(partial, target);
   return { path: target, cached: false, bytes: bytes.length };
 }
 function remoteSource(sound, { fetchedAt = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
@@ -1508,14 +1540,14 @@ var init_freesound = __esm({
 var library_import_exports = {};
 __export(library_import_exports, {
   LibraryImportError: () => LibraryImportError,
-  basename: () => basename2,
+  basename: () => basename9,
   findLibraryMaterial: () => findLibraryMaterial,
   importLibraryMaterial: () => importLibraryMaterial,
   importRemoteMaterial: () => importRemoteMaterial,
   probeMediaDuration: () => probeMediaDuration
 });
-import { mkdir as mkdir4, readFile as readFile6, stat as stat5 } from "node:fs/promises";
-import { basename as basename2, join as join5 } from "node:path";
+import { mkdir as mkdir9, readFile as readFile12, stat as stat11 } from "node:fs/promises";
+import { basename as basename9, join as join11 } from "node:path";
 function run2(command, args, { signal } = {}) {
   return new Promise((resolvePromise, reject) => {
     import("node:child_process").then(({ spawn: spawn10 }) => {
@@ -1541,10 +1573,10 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const index = await readMaterialIndex(workspaceRoot, projectId);
   const existing = findLibraryMaterial(index, sound.packId, sound.name);
   if (existing) return { material: existing, reused: true };
-  const sourcePath = join5(packDir, sound.file);
+  const sourcePath = join11(packDir, sound.file);
   let info;
   try {
-    info = await stat5(sourcePath);
+    info = await stat11(sourcePath);
   } catch {
     throw new LibraryImportError(
       `the library file for "${sound.packId}/${sound.name}" is missing (${sound.file}); reinstall the pack`
@@ -1562,7 +1594,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir4(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir9(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -1581,7 +1613,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile6(materialCopy));
+    const wav = parseWav(await readFile12(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -1626,7 +1658,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir4(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir9(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -1645,7 +1677,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile6(materialCopy));
+    const wav = parseWav(await readFile12(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -7061,1222 +7093,15 @@ if (!process.env.ANYAUDIO_HOME) {
 import { createInterface } from "node:readline";
 
 // workbuddy/mcp/tools.mjs
-init_attach();
-
-// src/audio/tts-providers.js
-import { spawn as spawn3, spawnSync as spawnSync2 } from "node:child_process";
-var import_node_edge_tts = __toESM(require_edge_tts(), 1);
-var import_https_proxy_agent = __toESM(require_dist2(), 1);
-init_wav();
-import { mkdir as mkdir6, readFile as readFile8, unlink } from "node:fs/promises";
-import http from "node:http";
-import https from "node:https";
-import { dirname as dirname3, join as join7 } from "node:path";
-import { fileURLToPath } from "node:url";
-
-// src/tools/shared.js
-init_wav();
-import { spawn as spawn2, spawnSync } from "node:child_process";
-import { existsSync as existsSync3 } from "node:fs";
-import { copyFile as copyFile2, mkdir as mkdir5, readFile as readFile7, stat as stat6, writeFile as writeFile5 } from "node:fs/promises";
-import { basename as basename3, dirname as dirname2, isAbsolute as isAbsolute3, join as join6, relative, resolve as resolve4 } from "node:path";
-var workingDirectoryService;
-async function workspaceRootOf(exec) {
-  const agent = exec?.agent;
-  if (workingDirectoryService && agent) {
-    try {
-      const cwd = await workingDirectoryService.ensure(agent, exec.signal);
-      if (typeof cwd === "string" && cwd.trim()) return resolve4(cwd);
-    } catch {
-    }
-  }
-  const candidates = [
-    agent?.session?.header?.cwd,
-    agent?.workspaceRoot,
-    agent?.session?.workspaceRoot,
-    agent?.session?.workspace?.path,
-    agent?.workspace?.path,
-    process.env.DSH_WORKSPACE,
-    process.env.DSH_WORKSPACE_ROOT
-  ];
-  for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.trim()) return resolve4(candidate);
-  }
-  return null;
-}
-function outputDir(workspaceRoot) {
-  return join6(workspaceRoot, ".anyaudio", "out");
-}
-function scratchDir(workspaceRoot) {
-  return join6(workspaceRoot, ".anyaudio", "tmp");
-}
-function scratchPath(workspaceRoot, defaultName) {
-  return join6(scratchDir(workspaceRoot), defaultName);
-}
-function deliveryPath({ workspaceRoot, outputDir: configuredDir, requested, stagedPath }) {
-  if (typeof requested === "string" && requested.trim()) {
-    return isAbsolute3(requested) ? requested : resolve4(workspaceRoot, requested);
-  }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve4(workspaceRoot, String(configuredDir).trim()) : null;
-  if (!base) return null;
-  return join6(base, basename3(stagedPath));
-}
-async function deliverCopy(from, to) {
-  if (!to) return null;
-  if (resolve4(from) === resolve4(to)) return to;
-  await mkdir5(dirname2(to), { recursive: true });
-  await copyFile2(from, to);
-  return to;
-}
-function requireProjectId(args, toolName) {
-  const projectId = typeof args?.projectId === "string" ? args.projectId.trim() : "";
-  if (projectId) return projectId;
-  throw new Error(
-    `${toolName} writes into a clip bay project: pass "projectId". Run anyaudio_project mode:"create" first when this task has no project yet, then pass the id it returns \u2014 the result has to be something the person can open and adjust.`
-  );
-}
-function relativeToWorkspace(workspaceRoot, path6) {
-  if (!workspaceRoot) return path6;
-  const rel = relative(workspaceRoot, path6);
-  return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : path6;
-}
-function resolveOutputPath({ workspaceRoot, outputDir: configuredDir, requested, defaultName }) {
-  if (typeof requested === "string" && requested.trim()) {
-    if (isAbsolute3(requested)) return requested;
-    if (!workspaceRoot) {
-      throw new Error(`cannot resolve relative output "${requested}" without a workspace folder; pass an absolute path`);
-    }
-    return resolve4(workspaceRoot, requested);
-  }
-  if (!workspaceRoot) {
-    throw new Error(`cannot determine this session's workspace folder; pass "output" as an absolute path (for example <project>/.anyaudio/out/${defaultName})`);
-  }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve4(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
-  return join6(base, defaultName);
-}
-async function writeWavFile(path6, channels, sampleRate, bitDepth = 16) {
-  await mkdir5(dirname2(path6), { recursive: true });
-  const buffer = encodeWav({ sampleRate, channels, bitDepth });
-  await writeFile5(path6, buffer);
-  const info = await stat6(path6);
-  return { path: path6, bytes: info.size };
-}
-async function readJsonParam(value, what, { workspaceRoot } = {}) {
-  if (value && typeof value === "object") return value;
-  if (typeof value === "string") {
-    if (value.trim().startsWith("{") || value.trim().startsWith("[")) {
-      try {
-        return JSON.parse(value);
-      } catch (error) {
-        throw new Error(`${what} is not parseable JSON: ${error.message}`);
-      }
-    }
-    const file = isAbsolute3(value) ? value : resolve4(workspaceRoot ?? process.cwd(), value);
-    let text4;
-    try {
-      text4 = await readFile7(file, "utf8");
-    } catch (error) {
-      throw new Error(`${what} must be a JSON object or a readable .json file; could not read ${file}: ${error.message}`);
-    }
-    try {
-      return JSON.parse(text4);
-    } catch (error) {
-      throw new Error(`${what} file ${file} is not parseable JSON: ${error.message}`);
-    }
-  }
-  throw new Error(`${what} is required`);
-}
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes)) return "unknown size";
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
-}
-function seconds(value, fallback) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-}
-var ffmpegCache;
-function probeBinary(command) {
-  try {
-    const result = spawnSync(command, ["-hide_banner", "-version"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
-    if (result.status === 0) {
-      const version = String(result.stdout ?? "").split("\n")[0]?.trim() ?? "ffmpeg";
-      return { command, version };
-    }
-  } catch {
-  }
-  return null;
-}
-function probePythonFfmpeg() {
-  for (const python of ["python", "python3", "py"]) {
-    try {
-      const result = spawnSync(python, ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
-      if (result.status !== 0) continue;
-      const candidate = String(result.stdout ?? "").trim().split("\n")[0];
-      if (candidate && existsSync3(candidate)) {
-        const probe2 = probeBinary(candidate);
-        if (probe2) return probe2;
-      }
-    } catch {
-    }
-  }
-  return null;
-}
-function findFfmpeg() {
-  if (ffmpegCache !== void 0) return ffmpegCache;
-  const candidates = [process.env.ANYAUDIO_FFMPEG, process.env.FFMPEG_PATH, "ffmpeg"].filter(Boolean);
-  for (const command of candidates) {
-    const probe2 = probeBinary(command);
-    if (probe2) {
-      ffmpegCache = probe2;
-      return ffmpegCache;
-    }
-  }
-  ffmpegCache = probePythonFfmpeg();
-  return ffmpegCache;
-}
-function abortError() {
-  const error = new Error("the media process was cancelled");
-  error.name = "AbortError";
-  return error;
-}
-function killTree(child) {
-  if (!child?.pid) return;
-  if (process.platform === "win32") {
-    try {
-      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-      return;
-    } catch {
-    }
-  }
-  try {
-    child.kill("SIGKILL");
-  } catch {
-  }
-}
-function runFfmpeg(command, args, { timeoutMs = 6e5, signal } = {}) {
-  return new Promise((resolvePromise, reject) => {
-    if (signal?.aborted) {
-      reject(abortError());
-      return;
-    }
-    const child = spawn2(command, args, { windowsHide: true });
-    let stderr = "";
-    let stdout = "";
-    let settled = false;
-    const settle = (run3) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      run3();
-    };
-    const onAbort = () => {
-      killTree(child);
-      settle(() => reject(abortError()));
-    };
-    const timer = setTimeout(() => {
-      killTree(child);
-      settle(() => reject(new Error(`ffmpeg timed out after ${Math.round(timeoutMs / 1e3)}s`)));
-    }, timeoutMs);
-    signal?.addEventListener("abort", onAbort, { once: true });
-    child.stdout?.on("data", (chunk2) => {
-      stdout += chunk2;
-    });
-    child.stderr?.on("data", (chunk2) => {
-      stderr += chunk2;
-    });
-    child.on("error", (error) => {
-      settle(() => reject(error));
-    });
-    child.on("close", (code) => {
-      if (code === 0) settle(() => resolvePromise({ stdout, stderr }));
-      else settle(() => reject(new Error(`ffmpeg exited with code ${code}: ${stderr.trim().split("\n").slice(-3).join(" ")}`)));
-    });
-  });
-}
-function nowStamp() {
-  const now = /* @__PURE__ */ new Date();
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-}
-var textBlocks = (text4) => [{ type: "text", text: text4 }];
-var textRenderer = (summarize) => (args, value) => textBlocks(summarize(args, value));
-function jsonSafe(value) {
-  if (Array.isArray(value)) return value.map(jsonSafe);
-  if (value !== null && typeof value === "object") {
-    const out = {};
-    for (const [key, item] of Object.entries(value)) {
-      if (item === void 0 || typeof item === "function") continue;
-      out[key] = jsonSafe(item);
-    }
-    return out;
-  }
-  if (typeof value === "number") return Number.isFinite(value) ? value : -120;
-  return value;
-}
-function finalizeTool(definition) {
-  const execute = definition.execute;
-  return {
-    ...definition,
-    execute: async (args, exec) => jsonSafe(await execute(args, exec))
-  };
-}
-
-// src/audio/tts-providers.js
-var EDGE_VOICES = [
-  "zh-CN-XiaoxiaoNeural",
-  "zh-CN-YunxiNeural",
-  "zh-CN-YunjianNeural",
-  "zh-CN-XiaoyiNeural",
-  "zh-CN-YunyangNeural",
-  "zh-CN-liaoning-XiaobeiNeural",
-  "zh-CN-shaanxi-XiaoniNeural",
-  "en-US-AriaNeural",
-  "en-US-JennyNeural",
-  "en-US-GuyNeural",
-  "ja-JP-NanamiNeural"
-];
-var MIMO_VOICES = ["mimo_default", "\u51B0\u7CD6", "\u8309\u8389", "\u82CF\u6253", "\u767D\u6866", "Mia", "Chloe", "Milo", "Dean"];
-var DEEPSEEK_VOICES = ["stella", "tide"];
-var VOICE_DISPLAY_NAMES = {
-  "zh-CN-XiaoxiaoNeural": "\u6653\u6653",
-  "zh-CN-YunxiNeural": "\u4E91\u5E0C",
-  "zh-CN-YunjianNeural": "\u4E91\u5065",
-  "zh-CN-XiaoyiNeural": "\u6653\u4F0A",
-  "zh-CN-YunyangNeural": "\u4E91\u626C",
-  "zh-CN-liaoning-XiaobeiNeural": "\u6653\u5317",
-  "zh-CN-shaanxi-XiaoniNeural": "\u6653\u59AE",
-  "en-US-AriaNeural": "Aria",
-  "en-US-JennyNeural": "Jenny",
-  "en-US-GuyNeural": "Guy",
-  "ja-JP-NanamiNeural": "Nanami",
-  mimo_default: "\u9ED8\u8BA4",
-  stella: "\u6D77\u661F",
-  tide: "\u6697\u6F6E"
-};
-function voiceDisplayName(voice) {
-  const name = typeof voice === "string" ? voice.trim() : "";
-  if (!name) return null;
-  return VOICE_DISPLAY_NAMES[name] ?? name;
-}
-var TTS_PROVIDERS = {
-  edge: {
-    id: "edge",
-    label: "Edge TTS",
-    requiresKey: false,
-    default: true,
-    voiceLabel: "Edge \u8BED\u97F3",
-    note: "\u975E\u5B98\u65B9\u63A5\u53E3\uFF0C\u9700\u8981\u7F51\u7EDC\uFF1B\u4E2D\u6587\u65C1\u767D\u63A8\u8350\u3002MP3 \u9700 ffmpeg \u8F6C WAV\u3002",
-    voices: EDGE_VOICES
-  },
-  mimo: {
-    id: "mimo",
-    label: "MiMo-V2.5-TTS",
-    requiresKey: true,
-    credentialRef: "MIMO_API_KEY",
-    voiceLabel: "MiMo \u97F3\u8272",
-    note: "\u5C0F\u7C73\u5F00\u653E\u5E73\u53F0\u666E\u901A API Key\uFF08Open Platform Key\uFF09\uFF0C\u4E0D\u662F Token Plan\u3002\u9ED8\u8BA4\u97F3\u8272 mimo_default \u7531\u670D\u52A1\u7AEF\u96C6\u7FA4\u51B3\u5B9A\uFF0C\u4E0D\u540C\u96C6\u7FA4\u53EF\u80FD\u4E0D\u540C\u3002\u9650\u65F6\u514D\u8D39\uFF0C\u968F\u65F6\u53EF\u80FD\u8C03\u6574\u3002",
-    voices: MIMO_VOICES
-  },
-  deepseek: {
-    id: "deepseek",
-    label: "DeepSeek TTS",
-    requiresKey: true,
-    credentialRef: "DEEPSEEK_API_KEY",
-    // The key is the one DSH itself signs in with, so the settings page shows a
-    // readiness line instead of an input: a person who is logged in already has
-    // it, and deleting it would break DSH's own model access.
-    keyIsAmbient: true,
-    voiceLabel: "DeepSeek \u97F3\u8272",
-    note: "\u7528\u672C\u673A DSH \u767B\u5F55\u7684 DeepSeek \u8D26\u53F7\uFF0C\u65E0\u9700\u53E6\u914D Key\u3002\u53EA\u6709\u4E24\u4E2A\u97F3\u8272\uFF0C\u4E0D\u80FD\u8C03\u8BED\u901F\u3001\u97F3\u9AD8\u3001\u97F3\u91CF\uFF1B\u6309\u5B57\u6570\u8BA1\u8D39\u3002",
-    voices: DEEPSEEK_VOICES
-  }
-};
-function providerInfo(id) {
-  return TTS_PROVIDERS[id] ?? null;
-}
-function providerForVoice(voice) {
-  const name = typeof voice === "string" ? voice.trim() : "";
-  if (!name) return null;
-  for (const provider of Object.values(TTS_PROVIDERS)) {
-    if (provider.voices?.includes(name)) return provider.id;
-  }
-  return null;
-}
-function voicesOf(providerId) {
-  return TTS_PROVIDERS[providerId]?.voices ?? [];
-}
-var VoiceProviderMismatch = class extends Error {
-};
-function resolveVoice({ provider, voice, explicitProvider = false, fallbackVoice }) {
-  const name = typeof voice === "string" ? voice.trim() : "";
-  if (!name) return { provider, voice: fallbackVoice, switched: false };
-  const owner = providerForVoice(name);
-  if (!owner || owner === provider) return { provider, voice: name, switched: false };
-  if (explicitProvider) {
-    throw new VoiceProviderMismatch(
-      `Voice "${name}" belongs to ${TTS_PROVIDERS[owner]?.label ?? owner}, not ${TTS_PROVIDERS[provider]?.label ?? provider}: voice names are per engine. Either pass provider "${owner}", or pick one of these ${TTS_PROVIDERS[provider]?.label ?? provider} voices: ${voicesOf(provider).join(", ")}.`
-    );
-  }
-  return { provider: owner, voice: name, switched: true };
-}
-function percent(value, fallback) {
-  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}%`;
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return fallback;
-  return /^[+-]/.test(raw) ? raw : `+${raw}`;
-}
-function hertz(value, fallback) {
-  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}Hz`;
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return fallback;
-  if (/[a-z]/i.test(raw)) return raw;
-  return `${Number(raw) >= 0 ? "+" : ""}${raw}Hz`;
-}
-var EDGE_TIMEOUT_MS = 45e3;
-function withTimeout(promise, ms, message) {
-  let timer;
-  return new Promise((resolvePromise, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-    timer.unref?.();
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolvePromise(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      }
-    );
-  });
-}
-var EDGE_WORKER = fileURLToPath(new URL("./edge-worker.mjs", import.meta.url));
-var WORKER_TIMEOUT_MS = 15e4;
-var nodeRuntime;
-function probeNode(command) {
-  const result = spawnSync2(command, ["-e", "process.stdout.write(process.version)"], {
-    timeout: 8e3,
-    windowsHide: true,
-    encoding: "utf8"
-  });
-  return result.status === 0 && /^v\d+/.test(result.stdout ?? "");
-}
-function findNodeRuntime() {
-  if (nodeRuntime !== void 0) return nodeRuntime;
-  const candidates = [];
-  if (process.env.ANYAUDIO_NODE) candidates.push(process.env.ANYAUDIO_NODE);
-  if (process.env.DSH_DESKTOP_NODE_EXECUTABLE) candidates.push(process.env.DSH_DESKTOP_NODE_EXECUTABLE);
-  if (process.execPath) {
-    candidates.push(join7(
-      dirname3(process.execPath),
-      "resources",
-      "runtime",
-      "primary-runtime",
-      "dependencies",
-      "node",
-      "bin",
-      process.platform === "win32" ? "node.exe" : "node"
-    ));
-  }
-  candidates.push(process.platform === "win32" ? "node.exe" : "node");
-  nodeRuntime = candidates.find(probeNode) ?? null;
-  return nodeRuntime;
-}
-function runEdgeWorker(payload, output) {
-  const runtime = findNodeRuntime();
-  if (!runtime) {
-    return Promise.reject(new Error("Edge TTS inside the desktop app needs a plain Node runtime. Set ANYAUDIO_NODE to a node executable and retry, or switch the narration engine to MiMo in Settings -> AnyAudio."));
-  }
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn3(runtime, [EDGE_WORKER], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-    let stderr = "";
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      child.kill();
-      reject(new Error(`Edge TTS stopped answering (the worker returned nothing within ${Math.round(WORKER_TIMEOUT_MS / 1e3)}s).`));
-    }, WORKER_TIMEOUT_MS);
-    timer.unref?.();
-    const finish = (error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error);
-      else resolvePromise();
-    };
-    child.stderr.on("data", (chunk2) => {
-      if (stderr.length < 4e3) stderr += String(chunk2);
-    });
-    child.on("error", (error) => finish(error));
-    child.on("close", (code) => {
-      if (code === 0) finish();
-      else finish(new Error(stderr.trim() || `Edge TTS worker exited with code ${code}`));
-    });
-    child.stdin.on("error", () => {
-    });
-    child.stdin.end(JSON.stringify({ ...payload, output }));
-  });
-}
-function describeEdgeError(error) {
-  const message = String(error?.message ?? error);
-  if (/429|too many requests|rate limit/i.test(message)) {
-    return new Error('Edge TTS is rate limiting this machine right now (HTTP 429). Wait a minute and retry, or pass provider:"mimo" to switch engines (the user needs a MiMo key configured for that).');
-  }
-  if (/unexpected server response:?\s*200|http\s*200/i.test(message)) {
-    return new Error("Edge TTS was refused by the service (its WebSocket handshake returned HTTP 200, usually a network filter or throttling). Retry later, set a proxy in Settings -> AnyAudio, or switch the narration engine to MiMo.");
-  }
-  if (/did not answer within|stopped answering/i.test(message)) {
-    return new Error("Edge TTS stopped answering in time. The unofficial endpoint may be throttling this network; retry later, set a proxy, or switch the narration engine to MiMo in Settings -> AnyAudio.");
-  }
-  return error instanceof Error ? error : new Error(message);
-}
-async function edgeInProcess(payload, output, signal) {
-  const tts = new import_node_edge_tts.EdgeTTS({
-    voice: payload.voice,
-    rate: payload.rate,
-    pitch: payload.pitch,
-    volume: payload.volume,
-    proxy: payload.proxy,
-    timeout: 6e4
-  });
-  let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      await withTimeout(
-        tts.ttsPromise(payload.text, output),
-        EDGE_TIMEOUT_MS,
-        `Edge TTS did not answer within ${Math.round(EDGE_TIMEOUT_MS / 1e3)}s`
-      );
-      return;
-    } catch (error) {
-      lastError = error;
-      if (signal?.aborted) throw error;
-      const message = String(error?.message ?? error);
-      const retryable = /429|too many requests|rate limit|unexpected server response|econnreset|econnrefused|etimedout|timed? ?out|network|socket/i.test(message);
-      if (!retryable) break;
-      if (attempt < 2) await new Promise((resolvePromise) => setTimeout(resolvePromise, 1200 * (attempt + 1)));
-    }
-  }
-  throw lastError;
-}
-async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, sampleRate, signal }) {
-  const ffmpeg = findFfmpeg();
-  if (!ffmpeg) {
-    throw new Error("Edge TTS produces MP3 and needs ffmpeg to convert it to WAV. Install ffmpeg or set ANYAUDIO_FFMPEG / FFMPEG_PATH.");
-  }
-  const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
-  const temporaryDir = join7(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
-  await mkdir6(temporaryDir, { recursive: true });
-  const stamp = `${process.pid}-${Date.now()}`;
-  const mp3 = join7(temporaryDir, `edge-${stamp}.mp3`);
-  const wav = join7(temporaryDir, `edge-${stamp}.wav`);
-  const spokenVoice = voice ?? "zh-CN-YunjianNeural";
-  const payload = {
-    text: text4,
-    voice: spokenVoice,
-    rate: percent(rate, "+0%"),
-    pitch: hertz(pitch, "+0Hz"),
-    volume: percent(volume, "+0%"),
-    proxy: proxy || void 0,
-    timeout: 12e4
-  };
-  let usedWorker = false;
-  try {
-    if (process.versions.electron) {
-      await runEdgeWorker(payload, mp3).catch((error) => {
-        throw describeEdgeError(error);
-      });
-      usedWorker = true;
-    } else {
-      try {
-        await edgeInProcess(payload, mp3, signal);
-      } catch (error) {
-        if (/unexpected server response:?\s*200/i.test(String(error?.message ?? error)) && findNodeRuntime()) {
-          await runEdgeWorker(payload, mp3).catch((workerError) => {
-            throw describeEdgeError(workerError);
-          });
-          usedWorker = true;
-        } else {
-          throw describeEdgeError(error);
-        }
-      }
-    }
-    if (signal?.aborted) throw new Error("aborted");
-    await runFfmpeg(ffmpeg.command, ["-y", "-hide_banner", "-loglevel", "error", "-i", mp3, "-ac", "1", "-c:a", "pcm_s16le", wav], { timeoutMs: 18e4 });
-    const parsed = parseWav(await readFile8(wav));
-    if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
-      throw new Error("Edge TTS returned an empty audio stream. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
-    }
-    const mono = resample([parsed.channels[0]], parsed.sampleRate, targetRate)[0];
-    if (!mono?.length) throw new Error("Edge TTS returned silence after resampling. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
-    return { channels: [mono], sampleRate: targetRate, producedAt: parsed.sampleRate, provider: "edge", voice: spokenVoice, usedWorker };
-  } finally {
-    await unlink(mp3).catch(() => {
-    });
-    await unlink(wav).catch(() => {
-    });
-  }
-}
-function buildMimoRequest({ text: text4, voice, model, style, format = "wav" }) {
-  const messages = [];
-  if (style && style.trim()) messages.push({ role: "user", content: style.trim() });
-  messages.push({ role: "assistant", content: text4 });
-  return {
-    model: model ?? "mimo-v2.5-tts",
-    messages,
-    audio: { format, voice: voice ?? "mimo_default" },
-    stream: false
-  };
-}
-function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
-  const target = new URL(url);
-  const secure = target.protocol === "https:";
-  const transport = secure ? https : http;
-  const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
-  const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve13, reject) => {
-    const request = transport.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (secure ? 443 : 80),
-        path: `${target.pathname}${target.search}`,
-        method: "POST",
-        agent,
-        headers: {
-          "content-type": "application/json",
-          "content-length": payload.length,
-          "api-key": apiKey
-        },
-        timeout: timeoutMs
-      },
-      (response) => {
-        const chunks = [];
-        response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve13({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
-        response.on("error", reject);
-      }
-    );
-    request.on("timeout", () => request.destroy(new Error(`MiMo TTS timed out after ${Math.round(timeoutMs / 1e3)}s`)));
-    request.on("error", reject);
-    if (signal) {
-      if (signal.aborted) {
-        request.destroy(new Error("aborted"));
-        return;
-      }
-      signal.addEventListener("abort", () => request.destroy(new Error("aborted")), { once: true });
-    }
-    request.end(payload);
-  });
-}
-function parseMimoResponse(json) {
-  const data = json?.choices?.[0]?.message?.audio?.data;
-  if (typeof data !== "string" || !data) {
-    const reason = json?.error?.message ?? json?.message ?? "response has no audio data";
-    throw new Error(`MiMo TTS returned no audio: ${reason}`);
-  }
-  return Buffer.from(data, "base64");
-}
-async function synthesizeMimo({ text: text4, voice, model, style, baseUrl, apiKey, proxy, timeoutSec, sampleRate, signal, fetchImpl }) {
-  if (!apiKey) {
-    throw new Error("MiMo TTS needs an API key. Save one in Settings \u2192 AnyAudio (stored in the DSH credential store) or set MIMO_API_KEY.");
-  }
-  const url = `${(baseUrl ?? "https://api.xiaomimimo.com/v1").replace(/\/+$/, "")}/chat/completions`;
-  const timeoutMs = Math.max(10, timeoutSec ?? 120) * 1e3;
-  const body = buildMimoRequest({ text: text4, voice, model, style });
-  let status = 0;
-  let raw = "";
-  try {
-    if (fetchImpl) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(new Error("MiMo TTS timed out")), timeoutMs);
-      const onAbort = () => controller.abort(signal?.reason);
-      signal?.addEventListener("abort", onAbort, { once: true });
-      try {
-        const response = await fetchImpl(url, {
-          method: "POST",
-          headers: { "content-type": "application/json", "api-key": apiKey },
-          body: JSON.stringify(body),
-          signal: controller.signal
-        });
-        status = response.status;
-        raw = await response.text();
-      } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-      }
-    } else {
-      const response = await requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy: proxy || void 0 });
-      status = response.status;
-      raw = response.text;
-    }
-  } catch (error) {
-    throw new Error(`MiMo TTS request failed: ${error instanceof Error ? error.message : String(error)}. Check the network and the API base URL.`);
-  }
-  let json;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    json = null;
-  }
-  if (status < 200 || status >= 300) {
-    const message = json?.error?.message ?? json?.message ?? raw.slice(0, 300);
-    const param = json?.error?.param ?? json?.param ?? "";
-    if (status === 401 || status === 403) {
-      throw new Error(`MiMo rejected the API key (HTTP ${status}). Use a normal Open Platform API key; Token Plan keys are not supported. ${message}`);
-    }
-    if (status === 429) throw new Error(`MiMo rate limit reached (HTTP 429). Wait a moment and retry. ${message}`);
-    if (/unknown voice/i.test(param)) {
-      throw new Error(
-        `MiMo does not have a voice called "${voice ?? MIMO_VOICES[0]}" (HTTP 400). ${param}. A voice name belongs to one engine only \u2014 pass the voice of the engine you selected, or set "provider" to the engine that owns this voice.`
-      );
-    }
-    if (status === 400 && param) {
-      throw new Error(`MiMo TTS rejected "${param}" (HTTP 400): ${message}`);
-    }
-    if (status === 400 && /param/i.test(message)) {
-      throw new Error(
-        `MiMo TTS failed with HTTP 400: ${message}. The service did not say which parameter is wrong, so it may also be the network path rewriting the request (a proxy, DNS hijack or TLS interception). Check the proxy/VPN in use, or set a proxy for MiMo in Settings -> AnyAudio.`
-      );
-    }
-    throw new Error(`MiMo TTS failed with HTTP ${status}: ${message}`);
-  }
-  const audio = parseMimoResponse(json);
-  const parsed = parseWav(audio);
-  if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
-    throw new Error("MiMo TTS returned an empty audio stream. Retry, or switch the narration engine to Edge in Settings -> AnyAudio.");
-  }
-  const mono = resample([parsed.channels[0]], parsed.sampleRate, Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3)[0];
-  if (!mono?.length) throw new Error("MiMo TTS returned silence after resampling. Retry, or switch the narration engine to Edge in Settings -> AnyAudio.");
-  return { channels: [mono], sampleRate: Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3, producedAt: parsed.sampleRate, provider: "mimo", voice: voice ?? "mimo_default" };
-}
-function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) {
-  const target = new URL(url);
-  const secure = target.protocol === "https:";
-  const transport = secure ? https : http;
-  const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
-  const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve13, reject) => {
-    const request = transport.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (secure ? 443 : 80),
-        path: `${target.pathname}${target.search}`,
-        method: "POST",
-        agent,
-        headers: {
-          "content-type": "application/json",
-          "content-length": payload.length,
-          authorization: `Bearer ${apiKey}`
-        },
-        timeout: timeoutMs
-      },
-      (response) => {
-        const chunks = [];
-        response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve13({
-          status: response.statusCode ?? 0,
-          type: String(response.headers["content-type"] ?? ""),
-          body: Buffer.concat(chunks)
-        }));
-        response.on("error", reject);
-      }
-    );
-    request.on("timeout", () => request.destroy(new Error(`DeepSeek TTS timed out after ${Math.round(timeoutMs / 1e3)}s`)));
-    request.on("error", reject);
-    if (signal) {
-      if (signal.aborted) {
-        request.destroy(new Error("aborted"));
-        return;
-      }
-      signal.addEventListener("abort", () => request.destroy(new Error("aborted")), { once: true });
-    }
-    request.end(payload);
-  });
-}
-function buildDeepSeekRequest({ text: text4, voice, format = "wav" }) {
-  return { text: text4, voice_id: voice ?? "stella", format };
-}
-async function synthesizeDeepSeek({ text: text4, voice, baseUrl, apiKey, proxy, timeoutSec, sampleRate, signal }) {
-  if (!apiKey) {
-    throw new Error("DeepSeek TTS uses the DeepSeek account DSH signs in with, and none was found on this machine. Sign in to DSH with a DeepSeek account, or set DEEPSEEK_API_KEY.");
-  }
-  const url = `${(baseUrl ?? "https://api.deepseek.com").replace(/\/+$/, "")}/v1/tools/tts`;
-  const timeoutMs = Math.max(10, timeoutSec ?? 120) * 1e3;
-  const spokenVoice = voice ?? "stella";
-  const body = buildDeepSeekRequest({ text: text4, voice: spokenVoice });
-  let response;
-  try {
-    response = await requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy: proxy || void 0 });
-  } catch (error) {
-    throw new Error(`DeepSeek TTS request failed: ${error instanceof Error ? error.message : String(error)}. Check the network and the API base URL.`);
-  }
-  const { status, type, body: bytes } = response;
-  if (status < 200 || status >= 300) {
-    let message = bytes.toString("utf8").slice(0, 300);
-    try {
-      const json = JSON.parse(bytes.toString("utf8"));
-      message = json?.error?.message ?? message;
-    } catch {
-    }
-    if (status === 401 || status === 403) {
-      throw new Error(`DeepSeek rejected the account (HTTP ${status}). Sign in again in DSH, or check that the DeepSeek account has credit. ${message}`);
-    }
-    if (status === 429) throw new Error(`DeepSeek TTS is rate limiting this account (HTTP 429, at most 50 concurrent requests). Wait a moment and retry. ${message}`);
-    if (status === 503 || status === 504) throw new Error(`DeepSeek TTS is busy right now (HTTP ${status}). Retry in a moment. ${message}`);
-    if (status === 400) throw new Error(`DeepSeek TTS rejected the request (HTTP 400): ${message}`);
-    throw new Error(`DeepSeek TTS failed with HTTP ${status}: ${message}`);
-  }
-  if (!type.includes("audio") && !type.includes("wav")) {
-    throw new Error(`DeepSeek TTS answered with ${type || "no content type"} instead of audio. Retry; if it keeps happening the endpoint may have changed.`);
-  }
-  const parsed = parseWav(bytes);
-  if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
-    throw new Error("DeepSeek TTS returned an empty audio stream. Retry, or switch the narration engine in Settings -> AnyAudio.");
-  }
-  const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
-  const mono = resample([parsed.channels[0]], parsed.sampleRate, targetRate)[0];
-  if (!mono?.length) throw new Error("DeepSeek TTS returned silence after resampling. Retry, or switch the narration engine in Settings -> AnyAudio.");
-  return { channels: [mono], sampleRate: targetRate, producedAt: parsed.sampleRate, provider: "deepseek", voice: spokenVoice };
-}
-async function synthesizeSpeech(options) {
-  const provider = options.provider ?? "edge";
-  if (provider === "edge") return synthesizeEdge(options);
-  if (provider === "mimo") return synthesizeMimo(options);
-  if (provider === "deepseek") return synthesizeDeepSeek(options);
-  throw new Error(`unknown TTS provider "${provider}"; use ${Object.keys(TTS_PROVIDERS).join(" or ")}`);
-}
-
-// workbuddy/mcp/tools.mjs
-init_wav();
-
-// src/config.js
-import { mkdir as mkdir7, readFile as readFile9, rename as rename4, stat as stat7, writeFile as writeFile6 } from "node:fs/promises";
-init_storage();
-import { basename as basename4, dirname as dirname4, join as join8 } from "node:path";
-var CONFIG_VERSION = 1;
-var DEFAULTS = {
-  version: CONFIG_VERSION,
-  ui: {
-    language: "auto",
-    onboardedVersion: 0
-  },
-  tts: {
-    provider: "edge",
-    previewText: "\u592A\u884C\u3001\u738B\u5C4B\u4E8C\u5C71\uFF0C\u65B9\u4E03\u767E\u91CC\uFF0C\u9AD8\u4E07\u4EDE\u3002",
-    edge: {
-      voice: "zh-CN-YunjianNeural",
-      rate: "+0%",
-      pitch: "+0Hz",
-      volume: "+0%",
-      proxy: ""
-    },
-    mimo: {
-      baseUrl: "https://api.xiaomimimo.com/v1",
-      model: "mimo-v2.5-tts",
-      voice: "mimo_default",
-      proxy: "",
-      timeoutSec: 120
-    },
-    deepseek: {
-      baseUrl: "https://api.deepseek.com",
-      voice: "stella",
-      proxy: "",
-      timeoutSec: 120
-    }
-  },
-  singing: {
-    // Kept in step with DEFAULT_VOICEBANK_DIR in audio/singing-install.js (M4).
-    voicebank: "Qixuan_v2.7.0_DiffSinger_OpenUtau",
-    device: "auto",
-    idleSec: 60
-  },
-  music: {
-    font: "",
-    peakDb: -3,
-    sampleRate: 48e3,
-    tailSec: 2
-  },
-  vst3: {
-    // Plugins the person added through the settings page. `path` is the unique
-    // key; the built-in catalog is separate and always available.
-    plugins: [],
-    // 从列表里移除的内置插件路径：文件不动，只是不再出现在音源页。
-    hidden: [],
-    // 厂商预设扫描结果，按插件路径分组：[{ path, timbres: [{ id, name, category, type, statePath }] }]。
-    // 由 audio/vst3-presets.js 写入；数组整体替换，重复扫描不会累积。
-    timbres: []
-  },
-  sfx: {
-    sampleRate: 48e3,
-    packs: {}
-  },
-  output: {
-    dir: ""
-  },
-  sources: {
-    extraDirs: [],
-    scores: {}
-  }
-};
-var PROVIDERS = ["edge", "mimo", "deepseek"];
-var UI_LANGUAGES = ["auto", "zh", "en"];
-var SINGING_DEVICES = ["auto", "cpu", "cuda"];
-function configPath() {
-  const override = process.env.ANYAUDIO_CONFIG;
-  if (override && override.trim()) return join8(override.trim());
-  return storagePath("config.json");
-}
-function isPlainObject2(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function merge(base, patch) {
-  if (!isPlainObject2(patch)) return base;
-  const result = Array.isArray(base) ? [...base] : { ...base };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === void 0) continue;
-    if (isPlainObject2(value) && isPlainObject2(result[key])) result[key] = merge(result[key], value);
-    else result[key] = value;
-  }
-  return result;
-}
-function clampNumber(value, min, max, fallback) {
-  const number3 = Number(value);
-  if (!Number.isFinite(number3)) return fallback;
-  return Math.min(max, Math.max(min, number3));
-}
-function text2(value, fallback, maxLength = 400) {
-  if (typeof value !== "string") return fallback;
-  const trimmed = value.trim();
-  if (!trimmed) return fallback;
-  return trimmed.slice(0, maxLength);
-}
-function normalizePackPriorities(value, issues) {
-  if (value === void 0) return {};
-  if (!isPlainObject2(value)) {
-    issues.push('sfx.packs must be an object of packId \u2192 "priority" | "normal"; it was ignored');
-    return {};
-  }
-  const out = {};
-  for (const [packId, state] of Object.entries(value)) {
-    if (!packId.trim()) continue;
-    if (state === "priority" || state === "normal") out[packId] = state;
-    else issues.push(`sfx.packs["${packId}"] is "${String(state)}"; expected "priority" or "normal"`);
-  }
-  return out;
-}
-function normalizeConfig(input) {
-  const issues = [];
-  const raw = isPlainObject2(input) ? input : {};
-  if (!isPlainObject2(input)) issues.push("config is not a JSON object; defaults are used");
-  const uiRaw = isPlainObject2(raw.ui) ? raw.ui : {};
-  const language = UI_LANGUAGES.includes(uiRaw.language) ? uiRaw.language : DEFAULTS.ui.language;
-  if (uiRaw.language !== void 0 && language !== uiRaw.language) issues.push(`ui.language "${String(uiRaw.language)}" is unknown; using "${language}"`);
-  const onboardedVersion = Math.round(clampNumber(uiRaw.onboardedVersion, 0, 999, DEFAULTS.ui.onboardedVersion));
-  const ttsRaw = isPlainObject2(raw.tts) ? raw.tts : {};
-  const provider = PROVIDERS.includes(ttsRaw.provider) ? ttsRaw.provider : DEFAULTS.tts.provider;
-  if (ttsRaw.provider !== void 0 && provider !== ttsRaw.provider) issues.push(`tts.provider "${String(ttsRaw.provider)}" is unknown; using "${provider}"`);
-  const edgeRaw = isPlainObject2(ttsRaw.edge) ? ttsRaw.edge : {};
-  const mimoRaw = isPlainObject2(ttsRaw.mimo) ? ttsRaw.mimo : {};
-  const deepseekRaw = isPlainObject2(ttsRaw.deepseek) ? ttsRaw.deepseek : {};
-  const singingRaw = isPlainObject2(raw.singing) ? raw.singing : {};
-  const singingDevice = SINGING_DEVICES.includes(singingRaw.device) ? singingRaw.device : DEFAULTS.singing.device;
-  if (singingRaw.device !== void 0 && singingDevice !== singingRaw.device) issues.push(`singing.device "${String(singingRaw.device)}" is unknown; using "${singingDevice}"`);
-  const musicRaw = isPlainObject2(raw.music) ? raw.music : {};
-  const music = {
-    font: typeof musicRaw.font === "string" ? musicRaw.font.trim() : DEFAULTS.music.font,
-    peakDb: musicRaw.peakDb === null ? null : clampNumber(musicRaw.peakDb, -60, 0, DEFAULTS.music.peakDb),
-    sampleRate: Math.round(clampNumber(musicRaw.sampleRate, 8e3, 192e3, DEFAULTS.music.sampleRate)),
-    tailSec: clampNumber(musicRaw.tailSec, 0, 60, DEFAULTS.music.tailSec)
-  };
-  const vst3Raw = isPlainObject2(raw.vst3) ? raw.vst3 : {};
-  const vst3Plugins = [];
-  const seenVst3Paths = /* @__PURE__ */ new Set();
-  if (Array.isArray(vst3Raw.plugins)) {
-    for (const [index, entry] of vst3Raw.plugins.entries()) {
-      if (!isPlainObject2(entry)) {
-        issues.push(`vst3.plugins[${index}] is not an object; it was ignored`);
-        continue;
-      }
-      const path6 = typeof entry.path === "string" ? entry.path.trim() : "";
-      if (!path6) {
-        issues.push(`vst3.plugins[${index}].path must be a non-empty string; it was ignored`);
-        continue;
-      }
-      const key = path6.toLowerCase();
-      if (seenVst3Paths.has(key)) {
-        issues.push(`vst3.plugins[${index}].path "${path6}" is a duplicate; it was ignored`);
-        continue;
-      }
-      seenVst3Paths.add(key);
-      const fallbackName = basename4(path6).replace(/\.vst3$/i, "") || path6;
-      const name = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : fallbackName;
-      if (typeof entry.name !== "string" || !entry.name.trim()) {
-        issues.push(`vst3.plugins[${index}].name is empty; using "${name}"`);
-      }
-      const vendor = typeof entry.vendor === "string" ? entry.vendor.trim() : "";
-      if (entry.vendor !== void 0 && typeof entry.vendor !== "string") {
-        issues.push(`vst3.plugins[${index}].vendor must be a string; using ""`);
-      }
-      vst3Plugins.push({ path: path6, name, vendor });
-    }
-  } else if (vst3Raw.plugins !== void 0) {
-    issues.push("vst3.plugins must be an array; it was ignored");
-  }
-  const vst3Hidden = [];
-  const seenHidden = /* @__PURE__ */ new Set();
-  if (Array.isArray(vst3Raw.hidden)) {
-    for (const [index, entry] of vst3Raw.hidden.entries()) {
-      const path6 = typeof entry === "string" ? entry.trim() : "";
-      if (!path6) {
-        issues.push(`vst3.hidden[${index}] must be a non-empty string; it was ignored`);
-        continue;
-      }
-      const key = path6.toLowerCase();
-      if (seenHidden.has(key)) continue;
-      seenHidden.add(key);
-      vst3Hidden.push(path6);
-    }
-  } else if (vst3Raw.hidden !== void 0) {
-    issues.push("vst3.hidden must be an array; it was ignored");
-  }
-  const vst3Timbres = normalizeVst3Timbres(vst3Raw.timbres, issues);
-  const sfxRaw = isPlainObject2(raw.sfx) ? raw.sfx : {};
-  const outputRaw = isPlainObject2(raw.output) ? raw.output : {};
-  const sourcesRaw = isPlainObject2(raw.sources) ? raw.sources : {};
-  const extraDirs = Array.isArray(sourcesRaw.extraDirs) ? sourcesRaw.extraDirs.filter((entry) => typeof entry === "string" && entry.trim()).map((entry) => entry.trim()) : [];
-  const scores = {};
-  if (isPlainObject2(sourcesRaw.scores)) {
-    for (const [id, families] of Object.entries(sourcesRaw.scores)) {
-      if (!isPlainObject2(families)) continue;
-      const clean = {};
-      for (const [family, score] of Object.entries(families)) {
-        const number3 = Number(score);
-        if (Number.isFinite(number3)) clean[family] = Math.min(10, Math.max(1, Math.round(number3)));
-      }
-      if (Object.keys(clean).length) scores[id] = clean;
-    }
-  }
-  return {
-    issues,
-    config: {
-      version: CONFIG_VERSION,
-      ui: {
-        language,
-        onboardedVersion
-      },
-      tts: {
-        provider,
-        previewText: text2(ttsRaw.previewText, DEFAULTS.tts.previewText, 2e3),
-        edge: {
-          voice: typeof edgeRaw.voice === "string" && edgeRaw.voice.trim() ? edgeRaw.voice.trim() : DEFAULTS.tts.edge.voice,
-          rate: normalizePercentText(edgeRaw.rate, DEFAULTS.tts.edge.rate),
-          pitch: normalizeHzText(edgeRaw.pitch, DEFAULTS.tts.edge.pitch),
-          volume: normalizePercentText(edgeRaw.volume, DEFAULTS.tts.edge.volume),
-          proxy: typeof edgeRaw.proxy === "string" ? edgeRaw.proxy.trim() : ""
-        },
-        mimo: {
-          baseUrl: text2(mimoRaw.baseUrl, DEFAULTS.tts.mimo.baseUrl, 300).replace(/\/+$/, ""),
-          model: text2(mimoRaw.model, DEFAULTS.tts.mimo.model, 120),
-          voice: text2(mimoRaw.voice, DEFAULTS.tts.mimo.voice, 120),
-          proxy: typeof mimoRaw.proxy === "string" ? mimoRaw.proxy.trim() : "",
-          timeoutSec: Math.round(clampNumber(mimoRaw.timeoutSec, 10, 600, DEFAULTS.tts.mimo.timeoutSec))
-        },
-        deepseek: {
-          baseUrl: text2(deepseekRaw.baseUrl, DEFAULTS.tts.deepseek.baseUrl, 300).replace(/\/+$/, ""),
-          voice: text2(deepseekRaw.voice, DEFAULTS.tts.deepseek.voice, 120),
-          proxy: typeof deepseekRaw.proxy === "string" ? deepseekRaw.proxy.trim() : "",
-          timeoutSec: Math.round(clampNumber(deepseekRaw.timeoutSec, 10, 600, DEFAULTS.tts.deepseek.timeoutSec))
-        }
-      },
-      singing: {
-        voicebank: typeof singingRaw.voicebank === "string" && singingRaw.voicebank.trim() ? singingRaw.voicebank.trim() : DEFAULTS.singing.voicebank,
-        device: singingDevice,
-        idleSec: Math.round(clampNumber(singingRaw.idleSec, 0, 3600, DEFAULTS.singing.idleSec))
-      },
-      music,
-      vst3: { plugins: vst3Plugins, hidden: vst3Hidden, timbres: vst3Timbres },
-      sfx: {
-        sampleRate: Math.round(clampNumber(sfxRaw.sampleRate, 8e3, 192e3, DEFAULTS.sfx.sampleRate)),
-        packs: normalizePackPriorities(sfxRaw.packs, issues)
-      },
-      output: {
-        dir: typeof outputRaw.dir === "string" ? outputRaw.dir.trim() : ""
-      },
-      sources: { extraDirs, scores }
-    }
-  };
-}
-function normalizeVst3Timbres(value, issues) {
-  if (value === void 0) return [];
-  if (!Array.isArray(value)) {
-    issues.push("vst3.timbres must be an array; it was ignored");
-    return [];
-  }
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const [index, entry] of value.entries()) {
-    if (!isPlainObject2(entry)) {
-      issues.push(`vst3.timbres[${index}] is not an object; it was ignored`);
-      continue;
-    }
-    const path6 = typeof entry.path === "string" ? entry.path.trim() : "";
-    if (!path6) {
-      issues.push(`vst3.timbres[${index}].path must be a non-empty string; it was ignored`);
-      continue;
-    }
-    const key = path6.toLowerCase();
-    if (seen.has(key)) {
-      issues.push(`vst3.timbres[${index}].path "${path6}" is a duplicate; it was ignored`);
-      continue;
-    }
-    seen.add(key);
-    const timbres = [];
-    for (const item of Array.isArray(entry.timbres) ? entry.timbres : []) {
-      if (!isPlainObject2(item)) continue;
-      const id = typeof item.id === "string" ? item.id.trim() : "";
-      const name = typeof item.name === "string" ? item.name.trim() : "";
-      if (!id || !name) continue;
-      const timbre = {
-        id,
-        name,
-        category: typeof item.category === "string" ? item.category.trim() : "",
-        type: typeof item.type === "string" ? item.type.trim() : ""
-      };
-      if (item.kind === "parameter") {
-        const parameter = typeof item.parameter === "string" ? item.parameter.trim() : "";
-        const value2 = typeof item.value === "string" ? item.value.trim() : "";
-        if (!parameter || !value2) continue;
-        timbres.push({ ...timbre, kind: "parameter", parameter, value: value2 });
-        continue;
-      }
-      timbres.push({ ...timbre, statePath: typeof item.statePath === "string" ? item.statePath.trim() : "" });
-    }
-    out.push({ path: path6, timbres });
-  }
-  return out;
-}
-function normalizePercentText(value, fallback) {
-  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}%`;
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return fallback;
-  return /^[+-]/.test(raw) ? raw : `+${raw}`;
-}
-function normalizeHzText(value, fallback) {
-  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}Hz`;
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return fallback;
-  if (/[a-z]/i.test(raw)) return raw;
-  return `${Number(raw) >= 0 ? "+" : ""}${raw}Hz`;
-}
-var cache = { path: null, mtimeMs: 0, size: 0, value: null };
-async function readConfig() {
-  const path6 = configPath();
-  let info = null;
-  try {
-    info = await stat7(path6);
-  } catch {
-    const normalized2 = normalizeConfig(DEFAULTS);
-    return { path: path6, config: normalized2.config, issues: [], exists: false, mtimeMs: 0 };
-  }
-  if (cache.path === path6 && cache.mtimeMs === info.mtimeMs && cache.size === info.size && cache.value) {
-    return { path: path6, config: cache.value.config, issues: cache.value.issues, exists: true, mtimeMs: info.mtimeMs };
-  }
-  let parsed;
-  let issues = [];
-  try {
-    parsed = JSON.parse(await readFile9(path6, "utf8"));
-  } catch (error) {
-    parsed = {};
-    issues.push(`existing config could not be parsed (${error instanceof Error ? error.message : String(error)}); defaults are used`);
-  }
-  const normalized = normalizeConfig(parsed);
-  issues = [...issues, ...normalized.issues];
-  cache = { path: path6, mtimeMs: info.mtimeMs, size: info.size, value: { config: normalized.config, issues } };
-  return { path: path6, config: normalized.config, issues, exists: true, mtimeMs: info.mtimeMs };
-}
-async function writeConfigFile(path6, config) {
-  await mkdir7(dirname4(path6), { recursive: true });
-  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
-  await writeFile6(temporary, `${JSON.stringify(config, null, 2)}
-`, { mode: 384 });
-  await rename4(temporary, path6);
-}
-async function updateConfig(patch) {
-  const current = await readConfig();
-  const merged = merge(current.config, patch);
-  const normalized = normalizeConfig(merged);
-  const path6 = configPath();
-  await writeConfigFile(path6, normalized.config);
-  cache = { path: path6, mtimeMs: 0, size: 0, value: null };
-  return { path: path6, config: normalized.config, issues: normalized.issues };
-}
-
-// workbuddy/credentials.mjs
-import { mkdir as mkdir8, readFile as readFile10, rename as rename5, writeFile as writeFile7 } from "node:fs/promises";
-init_storage();
-
-// src/file-lock.js
-import { closeSync, openSync, rmSync, statSync } from "node:fs";
-var sleep = (ms) => new Promise((resolve13) => setTimeout(resolve13, ms));
-async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
-  const lock = `${file}.lock`;
-  const deadline = Date.now() + timeoutMs;
-  let fd = null;
-  while (fd === null) {
-    try {
-      fd = openSync(lock, "wx");
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > staleMs) rmSync(lock, { force: true });
-      } catch {
-      }
-      if (Date.now() > deadline) throw new Error(`timed out waiting for lock: ${lock}`);
-      await sleep(25);
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    try {
-      closeSync(fd);
-    } catch {
-    }
-    rmSync(lock, { force: true });
-  }
-}
-
-// workbuddy/credentials.mjs
-function credentialsPath() {
-  return storagePath("credentials.json");
-}
-async function readAll() {
-  try {
-    const raw = JSON.parse(await readFile10(credentialsPath(), "utf8"));
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-async function getCredential(ref) {
-  const values = await readAll();
-  const value = values[ref];
-  return typeof value === "string" && value ? value : null;
-}
+import path4 from "node:path";
 
 // workbuddy/mcp/bridge-control.mjs
-import { spawn as spawn4 } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync as closeSync2, existsSync as existsSync4, mkdirSync as mkdirSync2, openSync as openSync2, readFileSync as readFileSync2, rmSync as rmSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync2, rmSync, statSync, writeFileSync as writeFileSync2 } from "node:fs";
 import os2 from "node:os";
 import path3 from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { fileURLToPath } from "node:url";
 
 // workbuddy/bridge/address.mjs
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -8291,15 +7116,15 @@ function readAddressFile(dataDir) {
 }
 
 // workbuddy/mcp/bridge-control.mjs
-var HERE = path3.dirname(fileURLToPath2(import.meta.url));
+var HERE = path3.dirname(fileURLToPath(import.meta.url));
 var BRIDGE_CANDIDATES = [path3.join(HERE, "..", "bridge", "bridge-bundle.mjs"), path3.join(HERE, "..", "bridge", "main.mjs")];
-var BRIDGE_MAIN = BRIDGE_CANDIDATES.find((file) => existsSync4(file)) ?? BRIDGE_CANDIDATES[0];
+var BRIDGE_MAIN = BRIDGE_CANDIDATES.find((file) => existsSync(file)) ?? BRIDGE_CANDIDATES[0];
 var LOCK_NAME = "start.lock";
 var LAUNCHER_LOG = "launcher.log";
 var LOCK_STALE_MS = 5e3;
 var START_TIMEOUT_MS = 25e3;
 var SHELL_WAIT_MS = 12e3;
-var sleep2 = (ms) => new Promise((resolve13) => setTimeout(resolve13, ms));
+var sleep = (ms) => new Promise((resolve13) => setTimeout(resolve13, ms));
 function pluginVersion() {
   const candidates = [
     path3.resolve(HERE, "../../../.codebuddy-plugin/plugin.json"),
@@ -8373,7 +7198,7 @@ async function reuse(dataDir, root2) {
   if (!health.matches) {
     note(dataDir, `stale bridge on ${address.url} app=${health.app} version=${health.version} want=${VERSION}`);
     killPid(address.pid, dataDir);
-    rmSync2(path3.join(dataDir, "bridge-address.json"), { force: true });
+    rmSync(path3.join(dataDir, "bridge-address.json"), { force: true });
     return null;
   }
   return { url: address.url, port: address.port, reused: true, key: workspaceKey(root2), dataDir, version: VERSION };
@@ -8381,9 +7206,9 @@ async function reuse(dataDir, root2) {
 function acquireLock(dir) {
   const lock = path3.join(dir, LOCK_NAME);
   try {
-    const fd = openSync2(lock, "wx");
+    const fd = openSync(lock, "wx");
     writeFileSync2(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-    closeSync2(fd);
+    closeSync(fd);
     return lock;
   } catch (error) {
     if (error.code === "EEXIST") return null;
@@ -8398,11 +7223,11 @@ function lockOwner(lock) {
   }
 }
 function releaseLock(lock) {
-  if (lockOwner(lock) === process.pid) rmSync2(lock, { force: true });
+  if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 function lockIsStale(lock) {
   try {
-    return Date.now() - statSync2(lock).mtimeMs > LOCK_STALE_MS;
+    return Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS;
   } catch {
     return true;
   }
@@ -8436,12 +7261,12 @@ function writeLauncher(dataDir, root2, portBase) {
   return vbsPath;
 }
 function launchViaShell(launcherPath, dataDir) {
-  const child = spawn4("explorer.exe", [launcherPath], { detached: true, stdio: "ignore", windowsHide: true });
+  const child = spawn("explorer.exe", [launcherPath], { detached: true, stdio: "ignore", windowsHide: true });
   child.on("error", (error) => note(dataDir, `explorer launch failed: ${error?.message ?? error}`));
   child.unref();
 }
 function launchDirect(dataDir, root2, portBase) {
-  const child = spawn4(process.execPath, [BRIDGE_MAIN], {
+  const child = spawn(process.execPath, [BRIDGE_MAIN], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
@@ -8470,9 +7295,9 @@ async function ensureBridge({ workspaceRoot }) {
     const lockPath = path3.join(dataDir, LOCK_NAME);
     if (lockIsStale(lockPath)) {
       note(dataDir, `removing stale lock pid=${lockOwner(lockPath)}`);
-      rmSync2(lockPath, { force: true });
+      rmSync(lockPath, { force: true });
     }
-    await sleep2(300);
+    await sleep(300);
     lock = acquireLock(dataDir);
   }
   if (!lock) {
@@ -8490,19 +7315,19 @@ async function ensureBridge({ workspaceRoot }) {
     let started = null;
     const shellDeadline = Math.min(deadline, Date.now() + SHELL_WAIT_MS);
     while (Date.now() < shellDeadline) {
-      await sleep2(300);
+      await sleep(300);
       started = await reuse(dataDir, root2);
       if (started) break;
     }
     if (!started) {
-      await sleep2(800);
+      await sleep(800);
       started = await reuse(dataDir, root2);
     }
     if (!started) {
       note(dataDir, "shell launch timed out, falling back to direct spawn");
       launchDirect(dataDir, root2, portBase);
       while (Date.now() < deadline) {
-        await sleep2(300);
+        await sleep(300);
         started = await reuse(dataDir, root2);
         if (started) break;
       }
@@ -8516,13 +7341,423 @@ async function ensureBridge({ workspaceRoot }) {
 }
 
 // workbuddy/mcp/readiness.mjs
-import { readFile as readFile13 } from "node:fs/promises";
+import { readFile as readFile5 } from "node:fs/promises";
+
+// src/config.js
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { readFileSync as readFileSync3, statSync as statSync2 } from "node:fs";
+init_storage();
+import { basename, dirname, join as join2 } from "node:path";
+var CONFIG_VERSION = 1;
+var DEFAULTS = {
+  version: CONFIG_VERSION,
+  tools: {
+    music: true,
+    sfx: true,
+    tts: true,
+    sing: true,
+    sources: true
+  },
+  ui: {
+    language: "auto",
+    onboardedVersion: 0
+  },
+  tts: {
+    provider: "edge",
+    previewText: "\u592A\u884C\u3001\u738B\u5C4B\u4E8C\u5C71\uFF0C\u65B9\u4E03\u767E\u91CC\uFF0C\u9AD8\u4E07\u4EDE\u3002",
+    edge: {
+      voice: "zh-CN-YunjianNeural",
+      rate: "+0%",
+      pitch: "+0Hz",
+      volume: "+0%",
+      proxy: ""
+    },
+    mimo: {
+      baseUrl: "https://api.xiaomimimo.com/v1",
+      model: "mimo-v2.5-tts",
+      voice: "mimo_default",
+      proxy: "",
+      timeoutSec: 120
+    },
+    deepseek: {
+      baseUrl: "https://api.deepseek.com",
+      voice: "stella",
+      proxy: "",
+      timeoutSec: 120
+    }
+  },
+  singing: {
+    // Kept in step with DEFAULT_VOICEBANK_DIR in audio/singing-install.js (M4).
+    voicebank: "Qixuan_v2.7.0_DiffSinger_OpenUtau",
+    device: "auto",
+    idleSec: 60
+  },
+  music: {
+    font: "",
+    peakDb: -3,
+    sampleRate: 48e3,
+    tailSec: 2
+  },
+  vst3: {
+    // Plugins the person added through the settings page. `path` is the unique
+    // key; the built-in catalog is separate and always available.
+    plugins: [],
+    // 从列表里移除的内置插件路径：文件不动，只是不再出现在音源页。
+    hidden: [],
+    // 厂商预设扫描结果，按插件路径分组：[{ path, timbres: [{ id, name, category, type, statePath }] }]。
+    // 由 audio/vst3-presets.js 写入；数组整体替换，重复扫描不会累积。
+    timbres: []
+  },
+  sfx: {
+    sampleRate: 48e3,
+    packs: {}
+  },
+  output: {
+    dir: ""
+  },
+  sources: {
+    extraDirs: [],
+    scores: {}
+  }
+};
+var PROVIDERS = ["edge", "mimo", "deepseek"];
+var UI_LANGUAGES = ["auto", "zh", "en"];
+var SINGING_DEVICES = ["auto", "cpu", "cuda"];
+var TOOL_IDS = ["music", "sfx", "tts", "sing", "sources"];
+function configPath() {
+  const override = process.env.ANYAUDIO_CONFIG;
+  if (override && override.trim()) return join2(override.trim());
+  return storagePath("config.json");
+}
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function merge(base, patch) {
+  if (!isPlainObject(patch)) return base;
+  const result = Array.isArray(base) ? [...base] : { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === void 0) continue;
+    if (isPlainObject(value) && isPlainObject(result[key])) result[key] = merge(result[key], value);
+    else result[key] = value;
+  }
+  return result;
+}
+function clampNumber(value, min, max, fallback) {
+  const number3 = Number(value);
+  if (!Number.isFinite(number3)) return fallback;
+  return Math.min(max, Math.max(min, number3));
+}
+function text(value, fallback, maxLength = 400) {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  return trimmed.slice(0, maxLength);
+}
+function normalizePackPriorities(value, issues) {
+  if (value === void 0) return {};
+  if (!isPlainObject(value)) {
+    issues.push('sfx.packs must be an object of packId \u2192 "priority" | "normal"; it was ignored');
+    return {};
+  }
+  const out = {};
+  for (const [packId, state] of Object.entries(value)) {
+    if (!packId.trim()) continue;
+    if (state === "priority" || state === "normal") out[packId] = state;
+    else issues.push(`sfx.packs["${packId}"] is "${String(state)}"; expected "priority" or "normal"`);
+  }
+  return out;
+}
+function normalizeConfig(input) {
+  const issues = [];
+  const raw = isPlainObject(input) ? input : {};
+  if (!isPlainObject(input)) issues.push("config is not a JSON object; defaults are used");
+  const toolsRaw = isPlainObject(raw.tools) ? raw.tools : {};
+  const tools = {};
+  for (const id of TOOL_IDS) {
+    const value = toolsRaw[id];
+    if (value === void 0) {
+      tools[id] = true;
+    } else if (typeof value === "boolean") {
+      tools[id] = value;
+    } else {
+      issues.push(`tools.${id} must be a boolean; using true`);
+      tools[id] = true;
+    }
+  }
+  const uiRaw = isPlainObject(raw.ui) ? raw.ui : {};
+  const language = UI_LANGUAGES.includes(uiRaw.language) ? uiRaw.language : DEFAULTS.ui.language;
+  if (uiRaw.language !== void 0 && language !== uiRaw.language) issues.push(`ui.language "${String(uiRaw.language)}" is unknown; using "${language}"`);
+  const onboardedVersion = Math.round(clampNumber(uiRaw.onboardedVersion, 0, 999, DEFAULTS.ui.onboardedVersion));
+  const ttsRaw = isPlainObject(raw.tts) ? raw.tts : {};
+  const provider = PROVIDERS.includes(ttsRaw.provider) ? ttsRaw.provider : DEFAULTS.tts.provider;
+  if (ttsRaw.provider !== void 0 && provider !== ttsRaw.provider) issues.push(`tts.provider "${String(ttsRaw.provider)}" is unknown; using "${provider}"`);
+  const edgeRaw = isPlainObject(ttsRaw.edge) ? ttsRaw.edge : {};
+  const mimoRaw = isPlainObject(ttsRaw.mimo) ? ttsRaw.mimo : {};
+  const deepseekRaw = isPlainObject(ttsRaw.deepseek) ? ttsRaw.deepseek : {};
+  const singingRaw = isPlainObject(raw.singing) ? raw.singing : {};
+  const singingDevice = SINGING_DEVICES.includes(singingRaw.device) ? singingRaw.device : DEFAULTS.singing.device;
+  if (singingRaw.device !== void 0 && singingDevice !== singingRaw.device) issues.push(`singing.device "${String(singingRaw.device)}" is unknown; using "${singingDevice}"`);
+  const musicRaw = isPlainObject(raw.music) ? raw.music : {};
+  const music = {
+    font: typeof musicRaw.font === "string" ? musicRaw.font.trim() : DEFAULTS.music.font,
+    peakDb: musicRaw.peakDb === null ? null : clampNumber(musicRaw.peakDb, -60, 0, DEFAULTS.music.peakDb),
+    sampleRate: Math.round(clampNumber(musicRaw.sampleRate, 8e3, 192e3, DEFAULTS.music.sampleRate)),
+    tailSec: clampNumber(musicRaw.tailSec, 0, 60, DEFAULTS.music.tailSec)
+  };
+  const vst3Raw = isPlainObject(raw.vst3) ? raw.vst3 : {};
+  const vst3Plugins = [];
+  const seenVst3Paths = /* @__PURE__ */ new Set();
+  if (Array.isArray(vst3Raw.plugins)) {
+    for (const [index, entry] of vst3Raw.plugins.entries()) {
+      if (!isPlainObject(entry)) {
+        issues.push(`vst3.plugins[${index}] is not an object; it was ignored`);
+        continue;
+      }
+      const path6 = typeof entry.path === "string" ? entry.path.trim() : "";
+      if (!path6) {
+        issues.push(`vst3.plugins[${index}].path must be a non-empty string; it was ignored`);
+        continue;
+      }
+      const key = path6.toLowerCase();
+      if (seenVst3Paths.has(key)) {
+        issues.push(`vst3.plugins[${index}].path "${path6}" is a duplicate; it was ignored`);
+        continue;
+      }
+      seenVst3Paths.add(key);
+      const fallbackName = basename(path6).replace(/\.vst3$/i, "") || path6;
+      const name = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : fallbackName;
+      if (typeof entry.name !== "string" || !entry.name.trim()) {
+        issues.push(`vst3.plugins[${index}].name is empty; using "${name}"`);
+      }
+      const vendor = typeof entry.vendor === "string" ? entry.vendor.trim() : "";
+      if (entry.vendor !== void 0 && typeof entry.vendor !== "string") {
+        issues.push(`vst3.plugins[${index}].vendor must be a string; using ""`);
+      }
+      vst3Plugins.push({ path: path6, name, vendor });
+    }
+  } else if (vst3Raw.plugins !== void 0) {
+    issues.push("vst3.plugins must be an array; it was ignored");
+  }
+  const vst3Hidden = [];
+  const seenHidden = /* @__PURE__ */ new Set();
+  if (Array.isArray(vst3Raw.hidden)) {
+    for (const [index, entry] of vst3Raw.hidden.entries()) {
+      const path6 = typeof entry === "string" ? entry.trim() : "";
+      if (!path6) {
+        issues.push(`vst3.hidden[${index}] must be a non-empty string; it was ignored`);
+        continue;
+      }
+      const key = path6.toLowerCase();
+      if (seenHidden.has(key)) continue;
+      seenHidden.add(key);
+      vst3Hidden.push(path6);
+    }
+  } else if (vst3Raw.hidden !== void 0) {
+    issues.push("vst3.hidden must be an array; it was ignored");
+  }
+  const vst3Timbres = normalizeVst3Timbres(vst3Raw.timbres, issues);
+  const sfxRaw = isPlainObject(raw.sfx) ? raw.sfx : {};
+  const outputRaw = isPlainObject(raw.output) ? raw.output : {};
+  const sourcesRaw = isPlainObject(raw.sources) ? raw.sources : {};
+  const extraDirs = Array.isArray(sourcesRaw.extraDirs) ? sourcesRaw.extraDirs.filter((entry) => typeof entry === "string" && entry.trim()).map((entry) => entry.trim()) : [];
+  const scores = {};
+  if (isPlainObject(sourcesRaw.scores)) {
+    for (const [id, families] of Object.entries(sourcesRaw.scores)) {
+      if (!isPlainObject(families)) continue;
+      const clean = {};
+      for (const [family, score] of Object.entries(families)) {
+        const number3 = Number(score);
+        if (Number.isFinite(number3)) clean[family] = Math.min(10, Math.max(1, Math.round(number3)));
+      }
+      if (Object.keys(clean).length) scores[id] = clean;
+    }
+  }
+  return {
+    issues,
+    config: {
+      version: CONFIG_VERSION,
+      tools,
+      ui: {
+        language,
+        onboardedVersion
+      },
+      tts: {
+        provider,
+        previewText: text(ttsRaw.previewText, DEFAULTS.tts.previewText, 2e3),
+        edge: {
+          voice: typeof edgeRaw.voice === "string" && edgeRaw.voice.trim() ? edgeRaw.voice.trim() : DEFAULTS.tts.edge.voice,
+          rate: normalizePercentText(edgeRaw.rate, DEFAULTS.tts.edge.rate),
+          pitch: normalizeHzText(edgeRaw.pitch, DEFAULTS.tts.edge.pitch),
+          volume: normalizePercentText(edgeRaw.volume, DEFAULTS.tts.edge.volume),
+          proxy: typeof edgeRaw.proxy === "string" ? edgeRaw.proxy.trim() : ""
+        },
+        mimo: {
+          baseUrl: text(mimoRaw.baseUrl, DEFAULTS.tts.mimo.baseUrl, 300).replace(/\/+$/, ""),
+          model: text(mimoRaw.model, DEFAULTS.tts.mimo.model, 120),
+          voice: text(mimoRaw.voice, DEFAULTS.tts.mimo.voice, 120),
+          proxy: typeof mimoRaw.proxy === "string" ? mimoRaw.proxy.trim() : "",
+          timeoutSec: Math.round(clampNumber(mimoRaw.timeoutSec, 10, 600, DEFAULTS.tts.mimo.timeoutSec))
+        },
+        deepseek: {
+          baseUrl: text(deepseekRaw.baseUrl, DEFAULTS.tts.deepseek.baseUrl, 300).replace(/\/+$/, ""),
+          voice: text(deepseekRaw.voice, DEFAULTS.tts.deepseek.voice, 120),
+          proxy: typeof deepseekRaw.proxy === "string" ? deepseekRaw.proxy.trim() : "",
+          timeoutSec: Math.round(clampNumber(deepseekRaw.timeoutSec, 10, 600, DEFAULTS.tts.deepseek.timeoutSec))
+        }
+      },
+      singing: {
+        voicebank: typeof singingRaw.voicebank === "string" && singingRaw.voicebank.trim() ? singingRaw.voicebank.trim() : DEFAULTS.singing.voicebank,
+        device: singingDevice,
+        idleSec: Math.round(clampNumber(singingRaw.idleSec, 0, 3600, DEFAULTS.singing.idleSec))
+      },
+      music,
+      vst3: { plugins: vst3Plugins, hidden: vst3Hidden, timbres: vst3Timbres },
+      sfx: {
+        sampleRate: Math.round(clampNumber(sfxRaw.sampleRate, 8e3, 192e3, DEFAULTS.sfx.sampleRate)),
+        packs: normalizePackPriorities(sfxRaw.packs, issues)
+      },
+      output: {
+        dir: typeof outputRaw.dir === "string" ? outputRaw.dir.trim() : ""
+      },
+      sources: { extraDirs, scores }
+    }
+  };
+}
+function normalizeVst3Timbres(value, issues) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value)) {
+    issues.push("vst3.timbres must be an array; it was ignored");
+    return [];
+  }
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [index, entry] of value.entries()) {
+    if (!isPlainObject(entry)) {
+      issues.push(`vst3.timbres[${index}] is not an object; it was ignored`);
+      continue;
+    }
+    const path6 = typeof entry.path === "string" ? entry.path.trim() : "";
+    if (!path6) {
+      issues.push(`vst3.timbres[${index}].path must be a non-empty string; it was ignored`);
+      continue;
+    }
+    const key = path6.toLowerCase();
+    if (seen.has(key)) {
+      issues.push(`vst3.timbres[${index}].path "${path6}" is a duplicate; it was ignored`);
+      continue;
+    }
+    seen.add(key);
+    const timbres = [];
+    for (const item of Array.isArray(entry.timbres) ? entry.timbres : []) {
+      if (!isPlainObject(item)) continue;
+      const id = typeof item.id === "string" ? item.id.trim() : "";
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      if (!id || !name) continue;
+      const timbre = {
+        id,
+        name,
+        category: typeof item.category === "string" ? item.category.trim() : "",
+        type: typeof item.type === "string" ? item.type.trim() : ""
+      };
+      if (item.kind === "parameter") {
+        const parameter = typeof item.parameter === "string" ? item.parameter.trim() : "";
+        const value2 = typeof item.value === "string" ? item.value.trim() : "";
+        if (!parameter || !value2) continue;
+        timbres.push({ ...timbre, kind: "parameter", parameter, value: value2 });
+        continue;
+      }
+      timbres.push({ ...timbre, statePath: typeof item.statePath === "string" ? item.statePath.trim() : "" });
+    }
+    out.push({ path: path6, timbres });
+  }
+  return out;
+}
+function normalizePercentText(value, fallback) {
+  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}%`;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return fallback;
+  return /^[+-]/.test(raw) ? raw : `+${raw}`;
+}
+function normalizeHzText(value, fallback) {
+  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}Hz`;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return fallback;
+  if (/[a-z]/i.test(raw)) return raw;
+  return `${Number(raw) >= 0 ? "+" : ""}${raw}Hz`;
+}
+var cache = { path: null, mtimeMs: 0, size: 0, value: null };
+async function readConfig() {
+  const path6 = configPath();
+  let info = null;
+  try {
+    info = await stat(path6);
+  } catch {
+    const normalized2 = normalizeConfig(DEFAULTS);
+    return { path: path6, config: normalized2.config, issues: [], exists: false, mtimeMs: 0 };
+  }
+  if (cache.path === path6 && cache.mtimeMs === info.mtimeMs && cache.size === info.size && cache.value) {
+    return { path: path6, config: cache.value.config, issues: cache.value.issues, exists: true, mtimeMs: info.mtimeMs };
+  }
+  let parsed;
+  let issues = [];
+  try {
+    parsed = JSON.parse(await readFile(path6, "utf8"));
+  } catch (error) {
+    parsed = {};
+    issues.push(`existing config could not be parsed (${error instanceof Error ? error.message : String(error)}); defaults are used`);
+  }
+  const normalized = normalizeConfig(parsed);
+  issues = [...issues, ...normalized.issues];
+  cache = { path: path6, mtimeMs: info.mtimeMs, size: info.size, value: { config: normalized.config, issues } };
+  return { path: path6, config: normalized.config, issues, exists: true, mtimeMs: info.mtimeMs };
+}
+function readConfigSync() {
+  const path6 = configPath();
+  let info = null;
+  try {
+    info = statSync2(path6);
+  } catch {
+    const normalized2 = normalizeConfig(DEFAULTS);
+    return { path: path6, config: normalized2.config, issues: [], exists: false, mtimeMs: 0 };
+  }
+  if (cache.path === path6 && cache.mtimeMs === info.mtimeMs && cache.size === info.size && cache.value) {
+    return { path: path6, config: cache.value.config, issues: cache.value.issues, exists: true, mtimeMs: info.mtimeMs };
+  }
+  let parsed;
+  let issues = [];
+  try {
+    parsed = JSON.parse(readFileSync3(path6, "utf8"));
+  } catch (error) {
+    parsed = {};
+    issues.push(`existing config could not be parsed (${error instanceof Error ? error.message : String(error)}); defaults are used`);
+  }
+  const normalized = normalizeConfig(parsed);
+  issues = [...issues, ...normalized.issues];
+  cache = { path: path6, mtimeMs: info.mtimeMs, size: info.size, value: { config: normalized.config, issues } };
+  return { path: path6, config: normalized.config, issues, exists: true, mtimeMs: info.mtimeMs };
+}
+async function writeConfigFile(path6, config) {
+  await mkdir(dirname(path6), { recursive: true });
+  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
+  await writeFile(temporary, `${JSON.stringify(config, null, 2)}
+`, { mode: 384 });
+  await rename(temporary, path6);
+}
+async function updateConfig(patch) {
+  const current = await readConfig();
+  const merged = merge(current.config, patch);
+  const normalized = normalizeConfig(merged);
+  const path6 = configPath();
+  await writeConfigFile(path6, normalized.config);
+  cache = { path: path6, mtimeMs: 0, size: 0, value: null };
+  return { path: path6, config: normalized.config, issues: normalized.issues };
+}
 
 // src/audio/fonts.js
 import { createHash as createHash2 } from "node:crypto";
-import { copyFile as copyFile3, mkdir as mkdir9, readdir as readdir3, rename as rename6, stat as stat8, writeFile as writeFile8, unlink as unlink2 } from "node:fs/promises";
+import { copyFile, mkdir as mkdir2, readdir, rename as rename2, stat as stat2, writeFile as writeFile2, unlink } from "node:fs/promises";
 init_storage();
-import { basename as basename5, delimiter, extname as extname2, join as join9, resolve as resolve5 } from "node:path";
+import { basename as basename2, delimiter, extname, join as join3, resolve } from "node:path";
 var FONT_EXTENSIONS = /* @__PURE__ */ new Set([".sf2", ".sf3", ".dls", ".sfogg"]);
 var RECOMMENDED_FONTS = [
   {
@@ -8610,20 +7845,20 @@ function findRecommended(id) {
   return RECOMMENDED_FONTS.find((font) => font.id === id) ?? null;
 }
 function findRecommendedByFile(fileName) {
-  const base = basename5(String(fileName ?? "")).toLowerCase();
+  const base = basename2(String(fileName ?? "")).toLowerCase();
   const normalize3 = (name) => name.replace(/[\s_-]+/g, "-");
   return RECOMMENDED_FONTS.find((font) => normalize3(font.file.toLowerCase()) === normalize3(base)) ?? null;
 }
 function userFontDir() {
   const override = process.env.ANYAUDIO_FONT_DIR;
-  if (override && override.trim()) return resolve5(override.trim());
+  if (override && override.trim()) return resolve(override.trim());
   return storagePath("fonts");
 }
 function fontSearchDirs() {
   const dirs = [];
   const envValue = process.env.ANYAUDIO_FONTS;
   if (envValue) {
-    for (const entry of envValue.split(delimiter)) if (entry.trim()) dirs.push(resolve5(entry.trim()));
+    for (const entry of envValue.split(delimiter)) if (entry.trim()) dirs.push(resolve(entry.trim()));
   }
   dirs.push(userFontDir());
   return dirs;
@@ -8632,15 +7867,15 @@ async function scanDir(dir, source) {
   const found = [];
   let entries;
   try {
-    entries = await readdir3(dir, { withFileTypes: true });
+    entries = await readdir(dir, { withFileTypes: true });
   } catch {
     return found;
   }
   for (const entry of entries) {
     if (!entry.isFile()) continue;
-    if (!FONT_EXTENSIONS.has(extname2(entry.name).toLowerCase())) continue;
-    const path6 = join9(dir, entry.name);
-    const info = await stat8(path6);
+    if (!FONT_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue;
+    const path6 = join3(dir, entry.name);
+    const info = await stat2(path6);
     found.push({ path: path6, name: entry.name, bytes: info.size, source });
   }
   return found;
@@ -8658,10 +7893,10 @@ async function listFonts() {
     }
   }
   if (process.env.ANYAUDIO_FONT) {
-    const explicit = resolve5(process.env.ANYAUDIO_FONT);
+    const explicit = resolve(process.env.ANYAUDIO_FONT);
     try {
-      const info = await stat8(explicit);
-      if (info.isFile() && !seen.has(explicit)) results.unshift({ path: explicit, name: basename5(explicit), bytes: info.size, source: "env-file" });
+      const info = await stat2(explicit);
+      if (info.isFile() && !seen.has(explicit)) results.unshift({ path: explicit, name: basename2(explicit), bytes: info.size, source: "env-file" });
     } catch {
     }
   }
@@ -8677,14 +7912,14 @@ async function defaultFontPath() {
 }
 async function resolveFont({ path: path6, workspaceRoot } = {}) {
   if (path6) {
-    const candidate = resolve5(workspaceRoot ?? process.cwd(), path6);
-    const info = await stat8(candidate).catch(() => null);
+    const candidate = resolve(workspaceRoot ?? process.cwd(), path6);
+    const info = await stat2(candidate).catch(() => null);
     if (!info || !info.isFile()) throw new Error(`soundfont not found: ${candidate}`);
     return candidate;
   }
   if (process.env.ANYAUDIO_FONT) {
-    const candidate = resolve5(process.env.ANYAUDIO_FONT);
-    const info = await stat8(candidate).catch(() => null);
+    const candidate = resolve(process.env.ANYAUDIO_FONT);
+    const info = await stat2(candidate).catch(() => null);
     if (info?.isFile()) return candidate;
   }
   const fallback = await defaultFontPath();
@@ -8728,13 +7963,13 @@ async function download(url, target, { onProgress, signal } = {}) {
       onProgress?.({ received, total });
     }
   } catch (error) {
-    await unlink2(temporary).catch(() => {
+    await unlink(temporary).catch(() => {
     });
     throw error;
   }
-  await writeFile8(temporary, Buffer.concat(chunks));
-  await rename6(temporary, target).catch(async (error) => {
-    await unlink2(temporary).catch(() => {
+  await writeFile2(temporary, Buffer.concat(chunks));
+  await rename2(temporary, target).catch(async (error) => {
+    await unlink(temporary).catch(() => {
     });
     throw error;
   });
@@ -8747,16 +7982,16 @@ async function installFont({ id = "generaluser", url, fromPath, workspaceRoot, o
     const targetUrl = url;
     if (!targetUrl && !fromPath) throw new Error(`unknown font "${id}"; known ids: ${known}. Pass url or fromPath for custom fonts.`);
     const directory2 = userFontDir();
-    await mkdir9(directory2, { recursive: true });
-    const fileName = fromPath ? basename5(fromPath) : basename5(new URL(targetUrl).pathname) || "font.sf2";
-    const path7 = join9(directory2, FONT_EXTENSIONS.has(extname2(fileName).toLowerCase()) ? fileName : `${fileName}.sf2`);
-    const bytes2 = fromPath ? (await copyFile3(resolve5(workspaceRoot ?? process.cwd(), fromPath), path7), (await stat8(path7)).size) : await download(targetUrl, path7, { onProgress, signal });
+    await mkdir2(directory2, { recursive: true });
+    const fileName = fromPath ? basename2(fromPath) : basename2(new URL(targetUrl).pathname) || "font.sf2";
+    const path7 = join3(directory2, FONT_EXTENSIONS.has(extname(fileName).toLowerCase()) ? fileName : `${fileName}.sf2`);
+    const bytes2 = fromPath ? (await copyFile(resolve(workspaceRoot ?? process.cwd(), fromPath), path7), (await stat2(path7)).size) : await download(targetUrl, path7, { onProgress, signal });
     return { path: path7, bytes: bytes2, sha256: await sha256File(path7), license: "custom font \u2014 check its license before redistributing" };
   }
   const directory = userFontDir();
-  await mkdir9(directory, { recursive: true });
-  const path6 = join9(directory, preset.file);
-  const existing = await stat8(path6).catch(() => null);
+  await mkdir2(directory, { recursive: true });
+  const path6 = join3(directory, preset.file);
+  const existing = await stat2(path6).catch(() => null);
   if (existing?.isFile()) {
     const digest2 = await sha256File(path6);
     if (!preset.sha256 || digest2 === preset.sha256) {
@@ -8772,7 +8007,7 @@ async function installFont({ id = "generaluser", url, fromPath, workspaceRoot, o
   const bytes = await download(preset.url, path6, { onProgress, signal });
   const digest = await sha256File(path6);
   if (preset.sha256 && digest !== preset.sha256) {
-    await unlink2(path6).catch(() => {
+    await unlink(path6).catch(() => {
     });
     throw new Error(`downloaded font checksum mismatch (expected ${preset.sha256}, got ${digest}); file removed`);
   }
@@ -8780,9 +8015,9 @@ async function installFont({ id = "generaluser", url, fromPath, workspaceRoot, o
 }
 
 // src/audio/sfx-library.js
-import { readFile as readFile11, readdir as readdir4, stat as stat9 } from "node:fs/promises";
+import { readFile as readFile2, readdir as readdir2, stat as stat3 } from "node:fs/promises";
 init_storage();
-import { join as join10, resolve as resolve6 } from "node:path";
+import { join as join4, resolve as resolve2 } from "node:path";
 
 // src/audio/sfx-manifest.js
 var SFX_MANIFEST_SCHEMA_VERSION = 1;
@@ -8905,14 +8140,14 @@ var SfxLibraryError = class extends Error {
 };
 function userSfxDir() {
   const override = process.env.ANYAUDIO_SFX_DIR;
-  if (override && override.trim()) return resolve6(override.trim());
+  if (override && override.trim()) return resolve2(override.trim());
   return storagePath("sfx");
 }
 async function readManifestFile(dir) {
-  const path6 = join10(dir, "manifest.json");
+  const path6 = join4(dir, "manifest.json");
   let text4;
   try {
-    text4 = await readFile11(path6, "utf8");
+    text4 = await readFile2(path6, "utf8");
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw new SfxManifestError(`manifest.json could not be read: ${error.message}`);
@@ -8934,14 +8169,14 @@ async function listPacks({ root: root2 = userSfxDir() } = {}) {
   const warnings = [];
   let entries;
   try {
-    entries = await readdir4(root2, { withFileTypes: true });
+    entries = await readdir2(root2, { withFileTypes: true });
   } catch (error) {
     if (error?.code === "ENOENT") return { root: root2, packs, warnings };
     throw new SfxLibraryError(`the sound library at ${root2} could not be listed: ${error.message}`);
   }
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const dir = join10(root2, entry.name);
+    const dir = join4(root2, entry.name);
     let pack;
     try {
       pack = await readPack(dir, { packId: entry.name });
@@ -9080,11 +8315,11 @@ function isPriorityPack(packsConfig, packId) {
 }
 
 // src/audio/singing-install.js
-import { createReadStream, createWriteStream, existsSync as existsSync5, readFileSync as readFileSync3 } from "node:fs";
-import { spawn as spawn5 } from "node:child_process";
+import { createReadStream, createWriteStream, existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
+import { spawn as spawn2 } from "node:child_process";
 init_storage();
 import { homedir as homedir2, platform, tmpdir } from "node:os";
-import { basename as basename6, dirname as dirname5, join as join11, resolve as resolve7 } from "node:path";
+import { basename as basename3, dirname as dirname2, join as join5, resolve as resolve3 } from "node:path";
 var GITHUB = "https://github.com";
 var PROXIES = ["https://gh-proxy.com/", "https://ghproxy.net/"];
 var PIP_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple/";
@@ -9134,35 +8369,35 @@ function defaultManifest() {
 function stagedVocoderPath(options = {}) {
   const root2 = singingRoot(options);
   const manifest = options.manifest ?? defaultManifest();
-  return join11(root2, "downloads", manifest.vocoder.file);
+  return join5(root2, "downloads", manifest.vocoder.file);
 }
 function singingRoot(options = {}) {
   const fromEnv = process.env.ANYAUDIO_SINGING_DIR;
   const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("singing");
-  return resolve7(root2);
+  return resolve3(root2);
 }
 function runtimeExe(root2) {
-  return join11(root2, "runtime", platform() === "win32" ? "python.exe" : "python");
+  return join5(root2, "runtime", platform() === "win32" ? "python.exe" : "python");
 }
 function voicebankDir(root2, name = DEFAULT_VOICEBANK_DIR) {
-  return join11(root2, "voicebank", name);
+  return join5(root2, "voicebank", name);
 }
 async function singingStatus(options = {}) {
   const root2 = singingRoot(options);
   const py = runtimeExe(root2);
   const bankName = options.voicebank ?? DEFAULT_VOICEBANK_DIR;
   const bank = voicebankDir(root2, bankName);
-  const vocoder = join11(bank, "dsvocoder", "vocoder.yaml");
+  const vocoder = join5(bank, "dsvocoder", "vocoder.yaml");
   const stagedPath = stagedVocoderPath({ root: root2, manifest: options.manifest ?? defaultManifest() });
-  const runtime = { installed: existsSync5(py), path: py };
-  const voicebank = { installed: existsSync5(join11(bank, "dsconfig.yaml")), path: bank, name: bankName };
-  const voc = { installed: existsSync5(vocoder), path: vocoder, staged: existsSync5(stagedPath), stagedPath };
+  const runtime = { installed: existsSync2(py), path: py };
+  const voicebank = { installed: existsSync2(join5(bank, "dsconfig.yaml")), path: bank, name: bankName };
+  const voc = { installed: existsSync2(vocoder), path: vocoder, staged: existsSync2(stagedPath), stagedPath };
   let runtimeVersion = null;
   if (runtime.installed) {
     try {
       const out = await new Promise((ok, bad) => {
         const chunks = [];
-        const child = spawn5(py, ["--version"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn2(py, ["--version"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         child.stdout.on("data", (c) => chunks.push(c));
         child.on("error", bad);
         child.on("close", (code) => code === 0 ? ok(Buffer.concat(chunks).toString("utf8")) : bad(new Error(`exit ${code}`)));
@@ -9183,28 +8418,28 @@ async function singingStatus(options = {}) {
 
 // src/audio/vst3-install.js
 init_storage();
-import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync6, readFileSync as readFileSync4 } from "node:fs";
-import { spawn as spawn6 } from "node:child_process";
-import { mkdir as mkdir10, mkdtemp, open, readdir as readdir5, rename as rename7, rm as rm4, stat as stat10 } from "node:fs/promises";
+import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync3, readFileSync as readFileSync5 } from "node:fs";
+import { spawn as spawn3 } from "node:child_process";
+import { mkdir as mkdir3, mkdtemp, open, readdir as readdir3, rename as rename3, rm, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir3, platform as platform2, tmpdir as tmpdir2 } from "node:os";
-import { basename as basename7, dirname as dirname6, join as join12, resolve as resolve8 } from "node:path";
+import { basename as basename4, dirname as dirname3, join as join6, resolve as resolve4 } from "node:path";
 function vst3Root(options = {}) {
   const fromEnv = process.env.ANYAUDIO_VST3_DIR;
   const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("vst3");
-  return resolve8(root2);
+  return resolve4(root2);
 }
 function vst3RuntimeExe(root2) {
-  return join12(root2, "runtime", platform2() === "win32" ? "python.exe" : "python");
+  return join6(root2, "runtime", platform2() === "win32" ? "python.exe" : "python");
 }
 async function runProcess(command, args, { signal, onLine, cwd } = {}) {
-  const scratch = await mkdtemp(join12(tmpdir2(), "anyaudio-vst3-proc-"));
-  const outPath = join12(scratch, "stdout");
-  const errPath = join12(scratch, "stderr");
+  const scratch = await mkdtemp(join6(tmpdir2(), "anyaudio-vst3-proc-"));
+  const outPath = join6(scratch, "stdout");
+  const errPath = join6(scratch, "stderr");
   const out = await open(outPath, "w");
   const err = await open(errPath, "w");
   try {
     const code = await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn6(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
+      const child = spawn3(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
       const onAbort = () => child.kill();
       signal?.addEventListener?.("abort", onAbort, { once: true });
       const cleanup = () => signal?.removeEventListener?.("abort", onAbort);
@@ -9220,11 +8455,11 @@ async function runProcess(command, args, { signal, onLine, cwd } = {}) {
     let stdout = "";
     let stderr = "";
     try {
-      stdout = readFileSync4(outPath, "utf8");
+      stdout = readFileSync5(outPath, "utf8");
     } catch {
     }
     try {
-      stderr = readFileSync4(errPath, "utf8");
+      stderr = readFileSync5(errPath, "utf8");
     } catch {
     }
     for (const line of `${stdout}${stderr}`.split(/\r?\n/)) {
@@ -9236,7 +8471,7 @@ async function runProcess(command, args, { signal, onLine, cwd } = {}) {
     });
     await err.close().catch(() => {
     });
-    await rm4(scratch, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true });
   }
 }
 async function defaultProbe(python, ctx) {
@@ -9271,7 +8506,7 @@ async function defaultProbe(python, ctx) {
 async function vst3Status(options = {}) {
   const root2 = vst3Root(options);
   const python = vst3RuntimeExe(root2);
-  const installed = existsSync6(python);
+  const installed = existsSync3(python);
   const probe2 = options.probeImpl ?? defaultProbe;
   const probed = installed ? await probe2(python, { signal: options.signal }).catch(() => ({ version: null, deps: {} })) : { version: null, deps: {} };
   const deps = {
@@ -9290,8 +8525,41 @@ async function vst3Status(options = {}) {
 
 // src/status.js
 init_storage();
-import { mkdir as mkdir11, readFile as readFile12, rename as rename8, writeFile as writeFile9 } from "node:fs/promises";
-import { dirname as dirname7 } from "node:path";
+import { mkdir as mkdir4, readFile as readFile3, rename as rename4, writeFile as writeFile3 } from "node:fs/promises";
+import { dirname as dirname4 } from "node:path";
+
+// src/file-lock.js
+import { closeSync as closeSync2, openSync as openSync2, rmSync as rmSync2, statSync as statSync3 } from "node:fs";
+var sleep2 = (ms) => new Promise((resolve13) => setTimeout(resolve13, ms));
+async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
+  const lock = `${file}.lock`;
+  const deadline = Date.now() + timeoutMs;
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = openSync2(lock, "wx");
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync3(lock).mtimeMs > staleMs) rmSync2(lock, { force: true });
+      } catch {
+      }
+      if (Date.now() > deadline) throw new Error(`timed out waiting for lock: ${lock}`);
+      await sleep2(25);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      closeSync2(fd);
+    } catch {
+    }
+    rmSync2(lock, { force: true });
+  }
+}
+
+// src/status.js
 var STATUS_VERSION = 1;
 function statusPath() {
   return storagePath("status.json");
@@ -9301,7 +8569,7 @@ function emptyStatus() {
 }
 async function readStatus() {
   try {
-    const raw = JSON.parse(await readFile12(statusPath(), "utf8"));
+    const raw = JSON.parse(await readFile3(statusPath(), "utf8"));
     return {
       version: STATUS_VERSION,
       items: raw && typeof raw.items === "object" && raw.items ? raw.items : {}
@@ -9312,16 +8580,16 @@ async function readStatus() {
 }
 async function writeStatus(status) {
   const file = statusPath();
-  await mkdir11(dirname7(file), { recursive: true });
+  await mkdir4(dirname4(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile9(tmp, `${JSON.stringify(status, null, 2)}
+  await writeFile3(tmp, `${JSON.stringify(status, null, 2)}
 `, "utf8");
-  await rename8(tmp, file);
+  await rename4(tmp, file);
   return status;
 }
 async function mutateStatus(mutate) {
   const file = statusPath();
-  await mkdir11(dirname7(file), { recursive: true });
+  await mkdir4(dirname4(file), { recursive: true });
   return withFileLock(file, async () => {
     const status = await readStatus();
     const next = await mutate(status);
@@ -9338,6 +8606,26 @@ async function recordItem(key, patch) {
 }
 async function markNotified(key) {
   return recordItem(key, { notified: true });
+}
+
+// workbuddy/credentials.mjs
+import { mkdir as mkdir5, readFile as readFile4, rename as rename5, writeFile as writeFile4 } from "node:fs/promises";
+init_storage();
+function credentialsPath() {
+  return storagePath("credentials.json");
+}
+async function readAll() {
+  try {
+    const raw = JSON.parse(await readFile4(credentialsPath(), "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+async function getCredential(ref) {
+  const values = await readAll();
+  const value = values[ref];
+  return typeof value === "string" && value ? value : null;
 }
 
 // workbuddy/capabilities.mjs
@@ -9375,7 +8663,7 @@ async function safe(fn, fallback) {
 }
 async function rawConfigFile() {
   try {
-    return JSON.parse(await readFile13(configPath(), "utf8"));
+    return JSON.parse(await readFile5(configPath(), "utf8"));
   } catch {
     return null;
   }
@@ -9470,9 +8758,6 @@ async function collectReminders(workspaceRoot, only = null) {
 }
 
 // workbuddy/mcp/tools.mjs
-import { mkdtemp as mkdtemp2, writeFile as writeFile10 } from "node:fs/promises";
-import os3 from "node:os";
-import path4 from "node:path";
 function requireRoot(args) {
   const root2 = args?.workspaceRoot || process.env.ANYAUDIO_WORKSPACE;
   if (typeof root2 !== "string" || !root2.trim()) throw new Error("workspaceRoot is required");
@@ -9499,100 +8784,6 @@ var TOOLS = [
     }
   },
   {
-    name: "anyaudio_generate_voice",
-    description: "\u751F\u6210\u4E00\u53E5\u914D\u97F3\u5E76\u653E\u8FDB\u5DE5\u7A0B\u3002\u5F15\u64CE\u6309\u8BBE\u7F6E\u9875\u91CC\u7684\u914D\u7F6E\uFF08Edge \u514D\u8D39\u3001MiMo \u9700\u5BC6\u94A5\uFF09\uFF0C\u97F3\u8272\u4E0D\u4F20\u5C31\u7528\u8BBE\u7F6E\u91CC\u7684\u9ED8\u8BA4\u3002",
-    inputSchema: {
-      type: "object",
-      properties: {
-        ...WORKSPACE_PARAM,
-        projectId: { type: "string" },
-        text: { type: "string", description: "\u8981\u5FF5\u7684\u6587\u5B57" },
-        voice: { type: "string", description: "\u97F3\u8272\u540D\uFF0C\u4F8B\u5982 zh-CN-XiaoxiaoNeural / \u767D\u6866\uFF1B\u4E0D\u4F20\u7528\u8BBE\u7F6E\u91CC\u7684\u9ED8\u8BA4" },
-        trackName: { type: "string", description: "\u8F68\u9053\u540D\uFF0C\u9ED8\u8BA4\u300C\u914D\u97F3\u300D" },
-        startSec: { type: "number", description: "\u8D77\u70B9\u79D2\u6570\uFF0C\u9ED8\u8BA4 0" }
-      },
-      required: ["workspaceRoot", "projectId", "text"]
-    },
-    async run(args) {
-      const root2 = requireRoot(args);
-      const text4 = String(args.text ?? "").trim();
-      if (!text4) throw new Error("text is required");
-      const ready = await readiness();
-      if (ready.items.tts.unavailable) {
-        return {
-          ok: false,
-          code: "tts_provider_unavailable",
-          message: `\u5F53\u524D\u914D\u97F3\u5F15\u64CE\u662F ${ready.provider}\uFF0C\u8FD9\u4E2A\u5BBF\u4E3B\u4E0D\u63D0\u4F9B\u5B83\uFF0C\u6682\u65F6\u4E0D\u80FD\u751F\u6210\u914D\u97F3\u3002`,
-          next: "\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u5728\u8BBE\u7F6E\u9875\u628A\u5F15\u64CE\u6362\u6210 Edge \u6216 MiMo\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u4FEE\u6539\u914D\u7F6E\u3002",
-          settingsUrl: await settingsLink(root2)
-        };
-      }
-      if (ready.items.tts.state === "missing") {
-        return {
-          ok: false,
-          code: "tts_missing_key",
-          message: `\u5F53\u524D\u914D\u97F3\u5F15\u64CE\u662F ${ready.provider}\uFF0C\u8FD8\u6CA1\u6709\u914D\u7F6E\u5BC6\u94A5\uFF0C\u6682\u65F6\u4E0D\u80FD\u751F\u6210\u914D\u97F3\u3002`,
-          next: '\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u91CC\u586B\u5BC6\u94A5\u540E\u518D\u7EE7\u7EED\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u914D\u7F6E\uFF0C\u4E5F\u4E0D\u8981\u5F39\u51FA"\u662F\u5426\u540C\u610F\u5B89\u88C5/\u914D\u7F6E"\u7684\u9009\u9879\u3002',
-          settingsUrl: await settingsLink(root2)
-        };
-      }
-      const { config } = await readConfig();
-      const picked = resolveVoice({
-        provider: ready.provider,
-        voice: args.voice ?? config?.tts?.[ready.provider]?.voice,
-        fallbackVoice: ready.provider === "edge" ? "zh-CN-XiaoxiaoNeural" : ready.provider === "mimo" ? "mimo_default" : "stella"
-      });
-      if (!providerOffered(picked.provider)) {
-        return {
-          ok: false,
-          code: "tts_provider_unavailable",
-          message: `\u97F3\u8272\u300C${picked.voice}\u300D\u5C5E\u4E8E ${picked.provider}\uFF0C\u8FD9\u4E2A\u5BBF\u4E3B\u4E0D\u63D0\u4F9B\u8BE5\u5F15\u64CE\u3002`,
-          next: "\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u5728\u8BBE\u7F6E\u9875\u6539\u9009\u97F3\u8272\u6216\u5F15\u64CE\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u4FEE\u6539\u914D\u7F6E\u3002",
-          settingsUrl: await settingsLink(root2)
-        };
-      }
-      const keyRef = picked.provider === "mimo" ? "MIMO_API_KEY" : picked.provider === "deepseek" ? "DEEPSEEK_API_KEY" : null;
-      const apiKey = keyRef ? await getCredential(keyRef) : null;
-      const block = config?.tts?.[picked.provider] ?? {};
-      const speech = await synthesizeSpeech({
-        provider: picked.provider,
-        voice: picked.voice,
-        text: text4,
-        apiKey,
-        model: block.model,
-        baseUrl: block.baseUrl,
-        proxy: block.proxy || void 0,
-        timeoutSec: block.timeoutSec
-      });
-      const dir = await mkdtemp2(path4.join(os3.tmpdir(), "anyaudio-voice-"));
-      const file = path4.join(dir, "voice.wav");
-      await writeFile10(file, encodeWav({ channels: speech.channels, sampleRate: speech.sampleRate }));
-      const placed = await attachMaterialFile(root2, args.projectId, file, {
-        kind: "tts",
-        trackName: args.trackName ?? "\u914D\u97F3",
-        category: "tts",
-        label: text4.slice(0, 12),
-        // 和 DSH 一致：不传起点就接在同一轨道上一句后面，而不是永远落在 0。
-        startSec: args.startSec,
-        autoStart: args.startSec === void 0,
-        allowOverlap: args.startSec !== void 0,
-        snapshot: { text: text4, voice: picked.voice, provider: picked.provider },
-        snapshotKind: "tts",
-        tool: "anyaudio_generate_voice"
-      });
-      const result = {
-        itemId: placed.clipId,
-        voice: picked.voice,
-        provider: picked.provider,
-        durationSec: Number(placed.durationSec.toFixed(2)),
-        startSec: placed.startSec
-      };
-      const reminders = await collectReminders(root2, ["tts"]);
-      if (reminders.length > 0) result.reminders = reminders;
-      return result;
-    }
-  },
-  {
     name: "anyaudio_open_editor",
     description: "\u786E\u4FDD\u526A\u8F91\u53F0\u7684\u672C\u5730\u670D\u52A1\u5728\u8FD0\u884C\uFF0C\u8FD4\u56DE\u53EF\u4EE5\u5728\u53F3\u4FA7\u6D4F\u89C8\u5668\u6253\u5F00\u7684\u5730\u5740\u3002\u7ED9\u7528\u6237\u94FE\u63A5\u524D\u5FC5\u987B\u5148\u8C03\u5B83\u3002",
     inputSchema: {
@@ -9610,11 +8801,11 @@ var TOOLS = [
 
 // src/tools/music.js
 import { existsSync as existsSync8 } from "node:fs";
-import { readFile as readFile15, rm as rm5 } from "node:fs/promises";
-import { basename as basename12, join as join14 } from "node:path";
+import { readFile as readFile14, rm as rm5 } from "node:fs/promises";
+import { basename as basename12, join as join13 } from "node:path";
 
 // src/audio/banks.js
-import { basename as basename8, extname as extname3 } from "node:path";
+import { basename as basename5, extname as extname2 } from "node:path";
 
 // src/audio/scoring.js
 var CATEGORY_LABELS = {
@@ -9682,7 +8873,7 @@ function scoreTable(fonts) {
 }
 
 // src/audio/synth.js
-import { readFile as readFile14, stat as stat11 } from "node:fs/promises";
+import { readFile as readFile6, stat as stat5 } from "node:fs/promises";
 
 // node_modules/stb-vorbis/dist/index.js
 var y = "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ASAALQDgCiIBRQ0DCyAAIAFBAWsiAToA4AogACAAKAL4CkEBajYC+AogACgCICIDIAAoAihPBEAgAEEBNgJgBSAAIANBAWo2AiALDAELCwwBC0H6DEGhDEGdCBAFAAsgAkEANgLkByACKAIIQQBKBEAgAkHoB2ohBCACQaQHaiEHIAJBpAZqIQZBACEBA0AgBiABQQJ0IgBqIgUgAkEEaiIDIAIoAnhBAnQQIDYCACAAIAdqIgkgAyACKAJ4QQF0Qf7///8HcRAgNgIAIAAgBGogAyAMECAiADYCAAJAAkAgBSgCACIDRQ0AIAkoAgBFDQAgAA0BCyACQQM2AmgMEQsgAigCeEECdCIABEAgA0EAIAD8CwALIAFBAWoiASACKAIISA0ACwsgAkEEaiIAQQAgAigCdBAlRQ0OIABBASACKAJ4ECVFDQ4gAiACKAJ0NgJsIAIgAigCeCIANgJwIAIgAEEBdEH+////B3EiBCACKAKMAiIHQQBMBH9BBAUgAEECbSEAQQAhASACKAKQAyEGQQAhCANAIAYgCEEYbGoiAygCBCIFIAAgACAFSxsgAygCACIFIAAgACAFSxtrIAMoAghuIgMgASABIANIGyEBIAhBAWoiCCAHRw0ACyABQQJ0QQRqCyACKAIIbCIAIAAgBEkbIgE2AhACQCACKAJUIgBFDQAgAigCYCIDIAIoAlhHDQMgASACKAJcakHoC2ogA00NACACQQM2AmgMDwsgAiACKALoCkF/RgR/QQAgAigCJCACKAIoayACLQA0GwVBAAs2AjggAiACKAIMQegLajYCDAJ/IAAEQCACKAJcIgFB6AtqIgMgAigCYEoNECACIAM2AlwgACABagwBC0HoCxAJCyIERQ0OIAQgAkEEakHoC/wKAAAgBCACQfALaiACQewLaiACQdwTahARBEAgBCACKALwCyACKALsCyACKALcExAXGgsgBCgCACEWIAQoAgQiCkEOdBAJIQAgCkEATA0GIABFDQYgFkEATA0GIApBAnQhGSAEQeAGaiEPIARBoAZqIQ4gCkEMdCERAkADQCAAIQMDQCAKIAQoAgQiECAKIAogEEobIgBBAWoiASABIApIGyIBQQJ0IRogASAAa0ECdCEXIBEgCiAUbCINayAKbSELIAMgDUECdGohByAAQfz///8HcSEbIABBA3EhGEEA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kARqIQcDQCAHIgUgAfwCIgZBwOwAai0AACANcjoAACABIAa3oUQAAAAAAAAwQKIhAQJAIAdBAWoiByAMQZAEamtBAUcNACABRAAAAAAAAAAAYSAIcQ0AIAVBLjoAASAFQQJqIQcLIAFEAAAAAAAAAABiDQALQX8hCiADQfv///8HIA8gECALayIIamtKDQAgAEEgIAIgA0ECaiAHIAxBkARqIgZrIg0gDUECayADSBsgDSADGyIFIAggD0ECciIDamoiByAEEDggACAJIAMQNCAAQTAgAiAHIARBgIAEcxA4IAAgBiANEDQgAEEwIAUgDWtBAEEAEDggACALIAgQNCAAQSAgAiAHIARBgMAAcxA4IAIgByACIAdKGyEKCyAMQbAEaiQAIAoLsgUCBn4DfyABIAEoAgBBB2pBeHEiAUEQajYCACAAIAEpAwAhAiABKQMIIQYjAEEgayIAJAAgBkL///////8/gyEDAn4gBkIwiEL//wGDIgSnIghBgfgAa0H9D00EQCADQgSGIAJCPIiEIQMgCEGA+ABrrSEEAkAgAkL//////////w+DIgJCgYCAgICAgIAIWgRAIANCAXwhAwwBCyACQoCAgICAgICACFINACADQgGDIAN8IQMLQgAgAyADQv////////8HViIBGyECIAGtIAR8DAELAkAgAiADhFANACAEQv//AVINACADQgSGIAJCPIiEQoCAgICAgIAEhCECQv8PDAELIAhB/ocBSwRAQgAhAkL/DwwBC0GA+ABBgfgAIARQIgkbIgogCGsiAUHwAEoEQEIAIQJCAAwBCyADIANCgICAgICAwACEIAkbIQNBACEJIAggCkcEQCACIQQgAyEFAkBBgAEgAWsiCEHAAHEEQCACIAhBQGqthiEFQgAhBAwBCyAIRQ0AIAUgCK0iB4YgBEHAACAIa62IhCEFIAQgB4YhBAsgACAENwMQIAAgBTcDGCAAKQMQIAApAxiEQgBSIQkLAkAgAUHAAHEEQCADIAFBQGqtiCECQgAhAwwBCyABRQ0AIANBwAAgAWuthiACIAGtIgSIhCECIAMgBIghAwsgACACNwMAIAAgAzcDCCAAKQMIQgSGIAApAwAiA0I8iIQhAgJAIAmtIANC//////////8Pg4QiA0KBgICAgICAgAhaBEAgAkIBfCECDAELIANCgICAgICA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QCADIQIDQCAGIAIiBEEDdGogACAGQeADaiACQQJ0aigCALeiOQMAIAJBAWshAiAARAAAAAAAAHA+oiEAIAQNAAsgAyEFA0ACQCAHIAMgBWsiBCAEIAdKGyIJQQBIBEBEAAAAAAAAAAAhAAwBCyAGIAVBA3RqIQxBACECRAAAAAAAAAAAIQADQCACQQN0IggrA7CCASAIIAxqKwMAoiAAoCEAIAIgCUchCCACQQFqIQIgCA0ACwsgBkGgAWogBEEDdGogADkDACAFQQBKIQIgBUEBayEFIAINAAsLRAAAAAAAAAAAIQAgA0EATgRAIAMhAgNAIAIiBEEBayECIAAgBkGgAWogBEEDdGorAwCgIQAgBA0ACwsgCiAAmiAAIAsbOQMAIAYrA6ABIAChIQBBASECIANBAEoEQANAIAAgBkGgAWogAkEDdGorAwCgIQAgAiADRyEEIAJBAWohAiAEDQALCyAKIACaIAAgCxs5AwggBkGwBGokACANQQdxDAILQQEhAgNAIAIiBEEBaiECIAZB4ANqIAcgBGtBAnRqKAIARQ0ACyADIARqIQQDQCAGQcACaiADIAhqIgVBA3RqIBIgA0EBaiIDQQJ0aigCALc5AwBBACECRAAAAAAAAAAAIQAgCEEASgRAA0AgDyACQQN0aisDACAGQcACaiAFIAJrQQN0aisDAKIgAKAhACACQQFqIgIgCEcNAAsLIAYgA0EDdGogADkDACADIARIDQALIAQhAwwACwALIQMgCisDACEAIBhCAFMEQCABIACaOQMAIAEgCisDCJo5AwhBACADayEDDAELIAEgADkDACABIAorAwg5AwgLIApBMGokACADC5kBAQN8IAAgAKIiAyADIAOioiADRHzVz1o62eU9okTrnCuK5uVavqCiIAMgA0R9/rFX4x3HPqJE1WHBGaABKr+gokSm+BARERGBP6CgIQUgACADoiEEIAJFBEAgBCADIAWiRElVVVVVVcW/oKIgAKAPCyAAIAMgAUQAAAAAAADgP6IgBCAFoqGiIAGhIARESVVVVVVVxT+ioKELC+V2lAEAQYAIC/gGLSsgICAwWDB4AC0wWCswWCAwWC0weCsweCAweABnZXQ4X3BhY2tldF9yYXcAY29kZWJvb2tfZGVjb2RlX3NjYWxhcl9yYXcAdm9yYmlzX2RlY29kZV9wYWNrZXRfcmVzdABpbmNsdWRlX2luX3NvcnQAY29kZWJvb2tfZGVjb2RlX3N0YXJ0AG5leHRfc2VnbWVudABmLT5hbGxvYy5hbGxvY19idWZmZXJfbGVuZ3RoX2luX2J5dGVzID09IGYtPnRlbXBfb2Zmc2V0AGNvZGVib29rX2RlY29kZV9kZWludGVybGVhdmVfcmVwZWF0AGdldF9iaXRzAGYtPnRlbXBfb2Zmc2V0ID09IGYtPmFsbG9jLmFsbG9jX2J1ZmZlcl9sZW5ndGhfaW5fYnl0ZXMAayA9PSBjLT5zb3J0ZWRfZW50cmllcwAhYy0+c3BhcnNlIHx8IHogPCBjLT5zb3J0ZWRfZW50cmllcwBjb21wdXRlX2NvZGV3b3JkcwBzdGFydF9kZWNvZGVyAGltZGN0X3N0ZXAzX2l0ZXIwX2xvb3AAbmFuAGNvbXB1dGVfc29ydGVkX2h1ZmZtYW4AZi0+dmFsaWRfYml0cyA+PSBuAHZvcmJpc19kZWNvZGVfaW5pdGlhbABpbmYAIWMtPnNwYXJzZQBjLT5zb3J0ZWRfY29kZXdvcmRzW3hdID09IGNvZGUAL2hvbWUvcnVubmVyL3dvcmsvc3RiLXZvcmJpcy9zdGItdm9yYmlzL3dhc20vc3RiX3ZvcmJpcy5jAE5BTgBJTkYAbGVuICE9IE5PX0NPREUAeiA8IDMyAGxlbltrXSA8IDMyAGYtPmJ5dGVzX2luX3NlZyA+IDAAYy0+c29ydGVkX2VudHJpZXMgPT0gMABmLT5ieXRlc19pbl9zZWcgPT0gMABhdmFpbGFibGVbeV0gPT0gMAAobiAmIDMpID09IDAALgAobnVsbCkAQXNzZXJ0aW9uIGZhaWxlZDogJXMgKCVzOiAlczogJWQpCgAAAAD+gitlRxVnQAAAAAAAADhDAAD6/kIudr86O568mvcMvb39/////98/PFRVVVVVxT+RKxfPVVWlPxfQpGcREYE/AAAAAAAAyELvOfr+Qi7mPyTEgv+9v84/tfQM1whrrD/MUEbSq7KDP4Q6Tpvg11U/AEGGDwvCEPA/br+IGk87mzw1M/upPfbvP13c2JwTYHG8YYB3Pprs7z/RZocQel6QvIV/bugV4+8/E/ZnNVLSjDx0hRXTsNnvP/qO+SOAzou83vbdKWvQ7z9hyOZhTvdgPMibdRhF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";
@@ -14991,7 +14182,7 @@ function readSamples(sampleHeadersChunk, smplChunkData, linkSamples = true) {
   const samples = [];
   let index = 0;
   while (sampleHeadersChunk.data.length > sampleHeadersChunk.data.currentIndex) {
-    const sample = readSample2(index, sampleHeadersChunk.data, smplChunkData);
+    const sample = readSample(index, sampleHeadersChunk.data, smplChunkData);
     samples.push(sample);
     index++;
   }
@@ -14999,7 +14190,7 @@ function readSamples(sampleHeadersChunk, smplChunkData, linkSamples = true) {
   if (linkSamples) for (const s of samples) s.getLinkedSample(samples);
   return samples;
 }
-function readSample2(index, sampleHeaderData, smplArrayData) {
+function readSample(index, sampleHeaderData, smplArrayData) {
   const sampleName = readBinaryStringIndexed(sampleHeaderData, 20);
   const sampleStartIndex = readLittleEndianIndexed(sampleHeaderData, 4) * 2;
   const sampleEndIndex = readLittleEndianIndexed(sampleHeaderData, 4) * 2;
@@ -26410,11 +25601,11 @@ init_wav();
 var BLOCK = 128;
 var bankCache = /* @__PURE__ */ new Map();
 async function loadSoundBank(path6) {
-  const info = await stat11(path6);
+  const info = await stat5(path6);
   const key = `${path6}:${info.size}:${info.mtimeMs}`;
   const cached = bankCache.get(key);
   if (cached) return cached;
-  const raw = await readFile14(path6);
+  const raw = await readFile6(path6);
   const buffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
   let bank;
   try {
@@ -26661,8 +25852,8 @@ async function resolveConfiguredDefault(fontPath, { workspaceRoot } = {}) {
 async function resolveSource(value, catalog, workspaceRoot) {
   if (looksLikePath(value)) {
     const path6 = await resolveFont({ path: value, workspaceRoot });
-    const recommended2 = findRecommendedByFile(basename8(path6)) ?? null;
-    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename8(path6), path: path6, recommended: recommended2 };
+    const recommended2 = findRecommendedByFile(basename5(path6)) ?? null;
+    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename5(path6), path: path6, recommended: recommended2 };
   }
   const known = catalog.find((entry) => entry.id === value) ?? catalog.find((entry) => entry.name === value);
   if (known) return known;
@@ -26685,10 +25876,10 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
   if (compiled.tracks.length > 16) throw new Error("a score can use at most 16 tracks");
   const catalog = await loadCatalog();
   const defaultPath = await resolveDefaultFont(fontPath, catalog, workspaceRoot);
-  const defaultRecommended = findRecommendedByFile(basename8(defaultPath));
+  const defaultRecommended = findRecommendedByFile(basename5(defaultPath));
   const defaultEntry = {
-    id: defaultRecommended?.id ?? sanitizeId(basename8(defaultPath)),
-    name: defaultRecommended?.name ?? basename8(defaultPath),
+    id: defaultRecommended?.id ?? sanitizeId(basename5(defaultPath)),
+    name: defaultRecommended?.name ?? basename5(defaultPath),
     path: defaultPath,
     recommended: defaultRecommended ?? null
   };
@@ -26801,7 +25992,7 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
     banks,
     layout,
     warnings,
-    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename8(record.path), offset: record.offset }))
+    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename5(record.path), offset: record.offset }))
   };
 }
 
@@ -26841,7 +26032,7 @@ function accumulateInto(acc, source, offsetFrames, gainLeft, gainRight) {
 
 // src/audio/vst3-catalog.js
 import { createHash as createHash3 } from "node:crypto";
-import { basename as basename9, dirname as dirname8 } from "node:path";
+import { basename as basename6, dirname as dirname5 } from "node:path";
 
 // src/audio/vst3-known.js
 var VST3_KNOWN = [
@@ -27022,7 +26213,7 @@ async function mergedCatalog() {
     const path6 = String(plugin.path ?? "").trim();
     if (!path6 || seen.has(path6.toLowerCase()) || hidden.has(path6.toLowerCase())) continue;
     seen.add(path6.toLowerCase());
-    const name = plugin.name || basename9(path6).replace(/\.vst3$/i, "") || path6;
+    const name = plugin.name || basename6(path6).replace(/\.vst3$/i, "") || path6;
     scanned.push({
       id: scannedId(path6),
       name,
@@ -27331,7 +26522,7 @@ function mulberry32(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-function number2(value, what) {
+function number(value, what) {
   const parsed = typeof value === "string" ? Number(value) : value;
   if (!Number.isFinite(parsed)) throw new Error(`${what} must be a number, got ${JSON.stringify(value)}`);
   return parsed;
@@ -27361,8 +26552,8 @@ function collectNotes(track, warn, drums = false) {
     } else {
       throw new Error(`track "${track.name}" note #${index} must be an array or object`);
     }
-    start = number2(start, `note #${index} start`);
-    duration = number2(duration, `note #${index} duration`);
+    start = number(start, `note #${index} start`);
+    duration = number(duration, `note #${index} duration`);
     if (start < 0) throw new Error(`track "${track.name}" note #${index} starts before 0`);
     if (duration <= 0) throw new Error(`track "${track.name}" note #${index} duration must be > 0`);
     if (art !== void 0 && art !== null && art !== "") {
@@ -27372,7 +26563,7 @@ function collectNotes(track, warn, drums = false) {
       art = void 0;
     }
     if (expr !== void 0 && expr !== null && expr !== "") {
-      const value = number2(expr, `note #${index} expr`);
+      const value = number(expr, `note #${index} expr`);
       if (value < 0 || value > 127) warn(`track "${track.name}" note #${index} expr clamped to 0..127`);
       expr = Math.max(0, Math.min(127, value));
     } else {
@@ -27386,7 +26577,7 @@ function collectNotes(track, warn, drums = false) {
     }
     const ordered = strum ? [...pitches].sort((a, b) => parseOne(a) - parseOne(b)) : pitches;
     if (strum && art === "strum-up") ordered.reverse();
-    const vel = velocity === void 0 ? DEFAULT_VELOCITY : Math.round(number2(velocity, `note #${index} velocity`));
+    const vel = velocity === void 0 ? DEFAULT_VELOCITY : Math.round(number(velocity, `note #${index} velocity`));
     if (vel < 1 || vel > 127) warn(`track "${track.name}" note #${index} velocity clamped to 1..127`);
     for (const [position, p] of ordered.entries()) {
       notes.push({
@@ -27445,11 +26636,11 @@ function automationEvents(automation, warn) {
   const clamped = [];
   const parsed = points.map((point, index) => {
     const [t, raw] = Array.isArray(point) ? point : [point.t, point.v ?? point.value];
-    const value = number2(raw, `automation point #${index} value`);
+    const value = number(raw, `automation point #${index} value`);
     if (value < 0 || value > 127) {
       clamped.push({ index, value, to: Math.max(0, Math.min(127, value)) });
     }
-    return { t: Math.max(0, number2(t, `automation point #${index} time`)), value: Math.max(0, Math.min(127, value)) };
+    return { t: Math.max(0, number(t, `automation point #${index} time`)), value: Math.max(0, Math.min(127, value)) };
   });
   if (clamped.length > 0) {
     const worst = clamped[0];
@@ -27609,27 +26800,27 @@ function compileScore(score, { sampleRate = 48e3 } = {}) {
 }
 
 // src/audio/vst3-process.js
-import { spawn as spawn7 } from "node:child_process";
-import { existsSync as existsSync7 } from "node:fs";
-import { dirname as dirname9, resolve as resolve9 } from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { spawn as spawn4 } from "node:child_process";
+import { existsSync as existsSync4 } from "node:fs";
+import { dirname as dirname6, resolve as resolve5 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 var DEFAULT_IDLE_SEC = 60;
 var DEFAULT_RENDER_TIMEOUT_MS = 12e4;
 var READY_TIMEOUT_MS = 6e4;
 var STDIO = ["pipe", "pipe", "inherit"];
-var here = dirname9(fileURLToPath3(import.meta.url));
-var REPO_ROOT = resolve9(here, "..", "..");
-var DEFAULT_WORKER = resolve9(REPO_ROOT, "engine", "vst3_worker.py");
-var REPO_VENV_PYTHON = process.platform === "win32" ? resolve9(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve9(REPO_ROOT, ".venv", "bin", "python");
+var here = dirname6(fileURLToPath2(import.meta.url));
+var REPO_ROOT = resolve5(here, "..", "..");
+var DEFAULT_WORKER = resolve5(REPO_ROOT, "engine", "vst3_worker.py");
+var REPO_VENV_PYTHON = process.platform === "win32" ? resolve5(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve5(REPO_ROOT, ".venv", "bin", "python");
 function envPath(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve9(value.trim()) : null;
+  return value && value.trim() ? resolve5(value.trim()) : null;
 }
 function resolveVst3Python(options = {}) {
   const explicit = options.python ?? envPath("ANYAUDIO_VST3_PYTHON");
   if (explicit) return explicit;
   const installed = vst3RuntimeExe(vst3Root());
-  if (existsSync7(installed)) return installed;
+  if (existsSync4(installed)) return installed;
   return REPO_VENV_PYTHON;
 }
 var Vst3ProcessError = class extends Error {
@@ -27654,13 +26845,13 @@ function resolveVst3Config(options = {}) {
 }
 function validateConfig(config) {
   if (config.injected) return;
-  if (!existsSync7(config.command)) {
+  if (!existsSync4(config.command)) {
     throw new Vst3ProcessError(
       `VST3 \u8FD0\u884C\u65F6\u672A\u5B89\u88C5\uFF0C\u8BF7\u5230 \u8BBE\u7F6E \u2192 AnyAudio \u2192 \u97F3\u6E90 \u5B89\u88C5\uFF08\u627E\u4E0D\u5230 ${config.command}\uFF09`,
       { code: "ENV_MISSING", kind: "load" }
     );
   }
-  if (!existsSync7(config.worker)) {
+  if (!existsSync4(config.worker)) {
     throw new Vst3ProcessError(`VST3 worker script not found: ${config.worker}`, {
       code: "WORKER_MISSING",
       kind: "load"
@@ -27906,7 +27097,7 @@ var Vst3Process = class {
       }
       let child;
       try {
-        child = spawn7(config.command, config.args, { stdio: STDIO, windowsHide: true });
+        child = spawn4(config.command, config.args, { stdio: STDIO, windowsHide: true });
       } catch (err) {
         rejectStart(new Vst3ProcessError(`Cannot spawn VST3 worker: ${err.message}`, {
           code: "SPAWN_FAILED",
@@ -28041,7 +27232,7 @@ var Vst3Process = class {
     if (!child?.pid) return;
     if (process.platform === "win32") {
       try {
-        const killer = spawn7("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        const killer = spawn4("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
           windowsHide: true,
           stdio: "ignore"
         });
@@ -28115,29 +27306,29 @@ var Vst3Process = class {
 
 // src/audio/vst3-preset-adapters/ample-sound.js
 import { createHash as createHash4 } from "node:crypto";
-import { open as open2, readdir as readdir6, stat as stat12 } from "node:fs/promises";
+import { open as open2, readdir as readdir4, stat as stat6 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename10, extname as extname4, join as join13 } from "node:path";
+import { basename as basename7, extname as extname3, join as join7 } from "node:path";
 var VENDOR_DIR = "Ample Sound";
 var PRESET_DIR = "Presets4";
 var HEAD_BYTES = 16 * 1024;
 var ATTRIBUTE = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function documentsDirs() {
-  const dirs = [join13(homedir4(), "Documents")];
-  if (process.env.OneDrive) dirs.push(join13(process.env.OneDrive, "Documents"));
+  const dirs = [join7(homedir4(), "Documents")];
+  if (process.env.OneDrive) dirs.push(join7(process.env.OneDrive, "Documents"));
   return dirs;
 }
 function pluginStem(pluginPath) {
-  return basename10(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
+  return basename7(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
 }
 async function presetDirFor(pluginPath) {
   const stem = pluginStem(pluginPath);
   if (!stem) return null;
   for (const documents of documentsDirs()) {
-    const dir = join13(documents, VENDOR_DIR, stem, PRESET_DIR);
+    const dir = join7(documents, VENDOR_DIR, stem, PRESET_DIR);
     try {
-      if ((await stat12(dir)).isDirectory()) return dir;
+      if ((await stat6(dir)).isDirectory()) return dir;
     } catch {
     }
   }
@@ -28190,17 +27381,17 @@ var ampleSoundAdapter = {
   async scan(presetDir) {
     let entries;
     try {
-      entries = await readdir6(presetDir, { withFileTypes: true });
+      entries = await readdir4(presetDir, { withFileTypes: true });
     } catch {
       return [];
     }
     const timbres = [];
     for (const entry of entries) {
-      if (!entry.isFile() || !extname4(entry.name).toLowerCase().endsWith("state")) continue;
-      const statePath = join13(presetDir, entry.name);
+      if (!entry.isFile() || !extname3(entry.name).toLowerCase().endsWith("state")) continue;
+      const statePath = join7(presetDir, entry.name);
       const header = await readHeader(statePath);
       if (!header) continue;
-      const fallback = basename10(entry.name, extname4(entry.name));
+      const fallback = basename7(entry.name, extname3(entry.name));
       timbres.push({
         presetId: presetIdOf(statePath),
         name: fallback,
@@ -28273,14 +27464,14 @@ init_attach();
 init_paths();
 
 // src/tools/instrument.js
-import { basename as basename11 } from "node:path";
+import { basename as basename10 } from "node:path";
 async function resolvePlugin(raw) {
   const catalog = await mergedCatalog();
   const wanted = typeof raw === "string" ? raw.trim() : "";
   if (!wanted) throw new Error("VST3 plugin id or path is required");
-  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename11(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
+  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename10(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
   if (entry) return { entry, path: entry.plugin, label: entry.name };
-  return { entry: null, path: wanted, label: basename11(wanted) || wanted };
+  return { entry: null, path: wanted, label: basename10(wanted) || wanted };
 }
 async function renderVst3Stem({ plugin, notes, duration, out, manager, keyswitches, ccs, preset }) {
   const resolved = await resolvePlugin(plugin);
@@ -28299,6 +27490,256 @@ async function renderVst3Stem({ plugin, notes, duration, out, manager, keyswitch
     if (!manager) await own.shutdown().catch(() => {
     });
   }
+}
+
+// src/tools/shared.js
+init_wav();
+import { spawn as spawn6, spawnSync } from "node:child_process";
+import { existsSync as existsSync7 } from "node:fs";
+import { copyFile as copyFile3, mkdir as mkdir10, readFile as readFile13, stat as stat12, writeFile as writeFile9 } from "node:fs/promises";
+import { basename as basename11, dirname as dirname8, isAbsolute as isAbsolute3, join as join12, relative, resolve as resolve9 } from "node:path";
+var workingDirectoryService;
+async function workspaceRootOf(exec) {
+  const agent = exec?.agent;
+  if (workingDirectoryService && agent) {
+    try {
+      const cwd = await workingDirectoryService.ensure(agent, exec.signal);
+      if (typeof cwd === "string" && cwd.trim()) return resolve9(cwd);
+    } catch {
+    }
+  }
+  const candidates = [
+    agent?.session?.header?.cwd,
+    agent?.workspaceRoot,
+    agent?.session?.workspaceRoot,
+    agent?.session?.workspace?.path,
+    agent?.workspace?.path,
+    process.env.DSH_WORKSPACE,
+    process.env.DSH_WORKSPACE_ROOT
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return resolve9(candidate);
+  }
+  return null;
+}
+function outputDir(workspaceRoot) {
+  return join12(workspaceRoot, ".anyaudio", "out");
+}
+function scratchDir(workspaceRoot) {
+  return join12(workspaceRoot, ".anyaudio", "tmp");
+}
+function scratchPath(workspaceRoot, defaultName) {
+  return join12(scratchDir(workspaceRoot), defaultName);
+}
+function deliveryPath({ workspaceRoot, outputDir: configuredDir, requested, stagedPath }) {
+  if (typeof requested === "string" && requested.trim()) {
+    return isAbsolute3(requested) ? requested : resolve9(workspaceRoot, requested);
+  }
+  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve9(workspaceRoot, String(configuredDir).trim()) : null;
+  if (!base) return null;
+  return join12(base, basename11(stagedPath));
+}
+async function deliverCopy(from, to) {
+  if (!to) return null;
+  if (resolve9(from) === resolve9(to)) return to;
+  await mkdir10(dirname8(to), { recursive: true });
+  await copyFile3(from, to);
+  return to;
+}
+function requireProjectId(args, toolName) {
+  const projectId = typeof args?.projectId === "string" ? args.projectId.trim() : "";
+  if (projectId) return projectId;
+  throw new Error(
+    `${toolName} writes into a clip bay project: pass "projectId". Run anyaudio_project mode:"create" first when this task has no project yet, then pass the id it returns \u2014 the result has to be something the person can open and adjust.`
+  );
+}
+function relativeToWorkspace(workspaceRoot, path6) {
+  if (!workspaceRoot) return path6;
+  const rel = relative(workspaceRoot, path6);
+  return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : path6;
+}
+function resolveOutputPath({ workspaceRoot, outputDir: configuredDir, requested, defaultName }) {
+  if (typeof requested === "string" && requested.trim()) {
+    if (isAbsolute3(requested)) return requested;
+    if (!workspaceRoot) {
+      throw new Error(`cannot resolve relative output "${requested}" without a workspace folder; pass an absolute path`);
+    }
+    return resolve9(workspaceRoot, requested);
+  }
+  if (!workspaceRoot) {
+    throw new Error(`cannot determine this session's workspace folder; pass "output" as an absolute path (for example <project>/.anyaudio/out/${defaultName})`);
+  }
+  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve9(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
+  return join12(base, defaultName);
+}
+async function writeWavFile(path6, channels, sampleRate, bitDepth = 16) {
+  await mkdir10(dirname8(path6), { recursive: true });
+  const buffer = encodeWav({ sampleRate, channels, bitDepth });
+  await writeFile9(path6, buffer);
+  const info = await stat12(path6);
+  return { path: path6, bytes: info.size };
+}
+async function readJsonParam(value, what, { workspaceRoot } = {}) {
+  if (value && typeof value === "object") return value;
+  if (typeof value === "string") {
+    if (value.trim().startsWith("{") || value.trim().startsWith("[")) {
+      try {
+        return JSON.parse(value);
+      } catch (error) {
+        throw new Error(`${what} is not parseable JSON: ${error.message}`);
+      }
+    }
+    const file = isAbsolute3(value) ? value : resolve9(workspaceRoot ?? process.cwd(), value);
+    let text4;
+    try {
+      text4 = await readFile13(file, "utf8");
+    } catch (error) {
+      throw new Error(`${what} must be a JSON object or a readable .json file; could not read ${file}: ${error.message}`);
+    }
+    try {
+      return JSON.parse(text4);
+    } catch (error) {
+      throw new Error(`${what} file ${file} is not parseable JSON: ${error.message}`);
+    }
+  }
+  throw new Error(`${what} is required`);
+}
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "unknown size";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+function seconds(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+var ffmpegCache;
+function probeBinary(command) {
+  try {
+    const result = spawnSync(command, ["-hide_banner", "-version"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
+    if (result.status === 0) {
+      const version = String(result.stdout ?? "").split("\n")[0]?.trim() ?? "ffmpeg";
+      return { command, version };
+    }
+  } catch {
+  }
+  return null;
+}
+function probePythonFfmpeg() {
+  for (const python of ["python", "python3", "py"]) {
+    try {
+      const result = spawnSync(python, ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
+      if (result.status !== 0) continue;
+      const candidate = String(result.stdout ?? "").trim().split("\n")[0];
+      if (candidate && existsSync7(candidate)) {
+        const probe2 = probeBinary(candidate);
+        if (probe2) return probe2;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+function findFfmpeg() {
+  if (ffmpegCache !== void 0) return ffmpegCache;
+  const candidates = [process.env.ANYAUDIO_FFMPEG, process.env.FFMPEG_PATH, "ffmpeg"].filter(Boolean);
+  for (const command of candidates) {
+    const probe2 = probeBinary(command);
+    if (probe2) {
+      ffmpegCache = probe2;
+      return ffmpegCache;
+    }
+  }
+  ffmpegCache = probePythonFfmpeg();
+  return ffmpegCache;
+}
+function abortError() {
+  const error = new Error("the media process was cancelled");
+  error.name = "AbortError";
+  return error;
+}
+function killTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === "win32") {
+    try {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+      return;
+    } catch {
+    }
+  }
+  try {
+    child.kill("SIGKILL");
+  } catch {
+  }
+}
+function runFfmpeg(command, args, { timeoutMs = 6e5, signal } = {}) {
+  return new Promise((resolvePromise, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const child = spawn6(command, args, { windowsHide: true });
+    let stderr = "";
+    let stdout = "";
+    let settled = false;
+    const settle = (run3) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      run3();
+    };
+    const onAbort = () => {
+      killTree(child);
+      settle(() => reject(abortError()));
+    };
+    const timer = setTimeout(() => {
+      killTree(child);
+      settle(() => reject(new Error(`ffmpeg timed out after ${Math.round(timeoutMs / 1e3)}s`)));
+    }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.on("data", (chunk2) => {
+      stdout += chunk2;
+    });
+    child.stderr?.on("data", (chunk2) => {
+      stderr += chunk2;
+    });
+    child.on("error", (error) => {
+      settle(() => reject(error));
+    });
+    child.on("close", (code) => {
+      if (code === 0) settle(() => resolvePromise({ stdout, stderr }));
+      else settle(() => reject(new Error(`ffmpeg exited with code ${code}: ${stderr.trim().split("\n").slice(-3).join(" ")}`)));
+    });
+  });
+}
+function nowStamp() {
+  const now = /* @__PURE__ */ new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+var textBlocks = (text4) => [{ type: "text", text: text4 }];
+var textRenderer = (summarize) => (args, value) => textBlocks(summarize(args, value));
+function jsonSafe(value) {
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value !== null && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === void 0 || typeof item === "function") continue;
+      out[key] = jsonSafe(item);
+    }
+    return out;
+  }
+  if (typeof value === "number") return Number.isFinite(value) ? value : -120;
+  return value;
+}
+function finalizeTool(definition) {
+  const execute = definition.execute;
+  return {
+    ...definition,
+    execute: async (args, exec) => jsonSafe(await execute(args, exec))
+  };
 }
 
 // src/tools/music.js
@@ -28465,7 +27906,7 @@ async function renderVst3TrackStem(track, { manager, sampleRate, durationSec, wo
   });
   let channels;
   try {
-    const wav = parseWav(await readFile15(out));
+    const wav = parseWav(await readFile14(out));
     channels = conformChannels(wav.channels, 2);
     if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   } finally {
@@ -28720,7 +28161,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
       stagedPath: written.path
     }));
     await rm5(written.path, { force: true });
-    const primary = delivered ?? (attached[0]?.file ? join14(projectDir(workspaceRoot, projectId), attached[0].file) : null);
+    const primary = delivered ?? (attached[0]?.file ? join13(projectDir(workspaceRoot, projectId), attached[0].file) : null);
     const tracks = compiled.tracks.map((track) => {
       const assignment = plan.layout.get(track.name);
       const level = levels.get(track.name);
@@ -29525,8 +28966,8 @@ function decodeMonoSamples(ffmpegCommand, file, { signal } = {}) {
 
 // src/tools/sfx.js
 init_wav();
-import { basename as basename13, dirname as dirname10, join as join15, resolve as resolve10 } from "node:path";
-import { mkdir as mkdir12, rm as rm6, stat as stat13, writeFile as writeFile11 } from "node:fs/promises";
+import { basename as basename13, dirname as dirname9, join as join14, resolve as resolve10 } from "node:path";
+import { mkdir as mkdir11, rm as rm6, stat as stat13, writeFile as writeFile10 } from "node:fs/promises";
 init_attach();
 init_paths();
 var SFX_TRACK_CATEGORY = { \u73AF\u5883\u97F3: "ambience", \u52A8\u6548: "foley", \u5176\u4ED6: "other" };
@@ -29628,7 +29069,7 @@ async function renderPresetItem(item, { sampleRate, durationSec, paths, bankCach
 async function renderMaterials(args, projectId, items, { workspaceRoot, config, paths }) {
   const sampleRate = Math.round(seconds(args.sampleRate ?? config.sfx.sampleRate, config.sfx.sampleRate)) || config.sfx.sampleRate;
   const directory = scratchPath(workspaceRoot, `sfx-materials-${nowStamp()}`);
-  await mkdir12(directory, { recursive: true });
+  await mkdir11(directory, { recursive: true });
   const fallbackLength = Number.isFinite(Number(args.durationSec)) ? Number(args.durationSec) : null;
   const bankCache2 = /* @__PURE__ */ new Map();
   const usedFonts = /* @__PURE__ */ new Set();
@@ -29690,7 +29131,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           fadeOutSec: Number.isFinite(Number(item.fadeOutSec)) ? Number(item.fadeOutSec) : 0,
           findFfmpeg
         });
-        const projectCopy3 = join15(projectDir(workspaceRoot, projectId), attached3.file);
+        const projectCopy3 = join14(projectDir(workspaceRoot, projectId), attached3.file);
         materials.push({
           file: relativeToWorkspace(workspaceRoot, projectCopy3),
           absolutePath: projectCopy3,
@@ -29736,7 +29177,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           `"${sound.name}" lasts ${sound.durationSec.toFixed(2)}s; the clip uses the whole sound instead of padding it with silence`
         );
       }
-      const projectCopy2 = join15(projectDir(workspaceRoot, projectId), attached2.file);
+      const projectCopy2 = join14(projectDir(workspaceRoot, projectId), attached2.file);
       materials.push({
         file: relativeToWorkspace(workspaceRoot, projectCopy2),
         absolutePath: projectCopy2,
@@ -29782,7 +29223,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       while (taken.has(name)) name = `${String(index + 1).padStart(2, "0")}-${slug}-${suffix++}.wav`;
     }
     taken.add(name);
-    const written = await writeWavFile(join15(directory, name), channels, sampleRate);
+    const written = await writeWavFile(join14(directory, name), channels, sampleRate);
     const category = entry ? categoryOf({ group: entry.group }) : categoryOf({ type: item.type ?? item.name });
     const label = entry ? `${entry.name}\uFF08${entry.zh}\uFF09` : String(item.type ?? item.name);
     const wantedStart = Number(item.startSec ?? item.start ?? args.startSec);
@@ -29803,7 +29244,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       peakDb,
       rmsDb
     });
-    const projectCopy = join15(projectDir(workspaceRoot, projectId), attached.file);
+    const projectCopy = join14(projectDir(workspaceRoot, projectId), attached.file);
     materials.push({
       file: relativeToWorkspace(workspaceRoot, projectCopy),
       absolutePath: projectCopy,
@@ -29826,7 +29267,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   if (args.peakDb !== void 0 && args.peakDb !== null) {
     warnings.push("materials mode keeps raw levels; peakDb is ignored because normalising each file separately would change the relative balance between effects");
   }
-  const manifestPath = join15(directory, "manifest.json");
+  const manifestPath = join14(directory, "manifest.json");
   const manifest = {
     mode: "materials",
     sampleRate,
@@ -29848,12 +29289,12 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   let deliveredDir = null;
   if (typeof args.output === "string" && args.output.trim()) {
     const requested = args.output.trim();
-    deliveredDir = requested.toLowerCase().endsWith(".wav") ? dirname10(resolveOutputPath({ workspaceRoot, requested, defaultName: "x.wav" })) : resolveOutputPath({ workspaceRoot, requested, defaultName: "." });
+    deliveredDir = requested.toLowerCase().endsWith(".wav") ? dirname9(resolveOutputPath({ workspaceRoot, requested, defaultName: "x.wav" })) : resolveOutputPath({ workspaceRoot, requested, defaultName: "." });
     if (resolve10(deliveredDir) !== resolve10(directory)) {
       for (const entry of materials) {
-        await deliverCopy(entry.absolutePath, join15(deliveredDir, basename13(entry.absolutePath)));
+        await deliverCopy(entry.absolutePath, join14(deliveredDir, basename13(entry.absolutePath)));
       }
-      await deliverCopy(manifestPath, join15(deliveredDir, "manifest.json"));
+      await deliverCopy(manifestPath, join14(deliveredDir, "manifest.json"));
     }
   }
   await rm6(directory, { recursive: true, force: true });
@@ -29864,7 +29305,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
     ...deliveredDir ? {
       deliveredDirectory: relativeToWorkspace(workspaceRoot, deliveredDir),
       deliveredDirectoryAbsolutePath: deliveredDir,
-      manifest: relativeToWorkspace(workspaceRoot, join15(deliveredDir, "manifest.json"))
+      manifest: relativeToWorkspace(workspaceRoot, join14(deliveredDir, "manifest.json"))
     } : {},
     sampleRate,
     materials,
@@ -29912,7 +29353,7 @@ async function inspectSounds(names, { exec, withImages }) {
     };
     if (withImages && ffmpeg && attachmentService && pictures < pictureBudget && sound.type !== "ambience") {
       try {
-        const samples = await decodeMonoSamples(ffmpeg.command, join15(pack.dir, sound.file), { signal: exec?.signal });
+        const samples = await decodeMonoSamples(ffmpeg.command, join14(pack.dir, sound.file), { signal: exec?.signal });
         const png = drawWaveform({ samples });
         const ref = await attachmentService.saveImage({
           data: png,
@@ -30178,23 +29619,23 @@ var sfxToolDefinition = finalizeTool({
 
 // src/tools/sing.js
 init_wav();
-import { readFile as readFile16, rm as rm7, mkdir as mkdir13 } from "node:fs/promises";
-import { basename as basename14, join as join17 } from "node:path";
+import { readFile as readFile15, rm as rm7, mkdir as mkdir12 } from "node:fs/promises";
+import { basename as basename14, join as join16 } from "node:path";
 init_attach();
 init_paths();
 
 // src/audio/singing-process.js
-import { spawn as spawn8 } from "node:child_process";
-import { existsSync as existsSync9, statSync as statSync3 } from "node:fs";
+import { spawn as spawn7 } from "node:child_process";
+import { existsSync as existsSync9, statSync as statSync4 } from "node:fs";
 init_storage();
-import { dirname as dirname11, isAbsolute as isAbsolute4, join as join16, resolve as resolve11 } from "node:path";
-import { fileURLToPath as fileURLToPath4 } from "node:url";
+import { dirname as dirname10, isAbsolute as isAbsolute4, join as join15, resolve as resolve11 } from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 var DEFAULT_IDLE_SEC2 = 60;
 var DEFAULT_VOICEBANK = "Qixuan_v2.7.0_DiffSinger_OpenUtau";
 var READY_TIMEOUT_MS2 = 12e4;
 var SING_TIMEOUT_MS = 6e5;
 var STDIO2 = ["pipe", "pipe", "inherit"];
-var here2 = dirname11(fileURLToPath4(import.meta.url));
+var here2 = dirname10(fileURLToPath3(import.meta.url));
 var DEFAULT_WORKER2 = resolve11(here2, "..", "..", "engine", "worker.py");
 var SingingProcessError = class extends Error {
   constructor(message, { code = "SINGING_ERROR", kind = "infer" } = {}) {
@@ -30213,9 +29654,9 @@ function resolveSingingConfig(options = {}) {
   const root2 = envPath2("ANYAUDIO_SINGING_DIR") ?? storagePath("singing");
   const requestedBank = options.voicebank ?? (process.env.ANYAUDIO_SINGING_VOICEBANK || DEFAULT_VOICEBANK);
   const bareName = !isAbsolute4(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
-  const voicebank = bareName ? join16(root2, "voicebank", requestedBank) : resolve11(requestedBank);
+  const voicebank = bareName ? join15(root2, "voicebank", requestedBank) : resolve11(requestedBank);
   const worker = options.worker ?? envPath2("ANYAUDIO_SINGING_WORKER") ?? DEFAULT_WORKER2;
-  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join16(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
+  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join15(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
   const device = ["auto", "cpu", "cuda"].includes(options.device) ? options.device : "auto";
   const idleSec = Number.isFinite(Number(options.idleSec)) ? Number(options.idleSec) : DEFAULT_IDLE_SEC2;
   const idleMs = Math.max(100, Number.isFinite(Number(options.idleMs)) ? Number(options.idleMs) : idleSec * 1e3);
@@ -30244,7 +29685,7 @@ function validateConfig2(config) {
       { code: "ENV_MISSING" }
     );
   }
-  if (!existsSync9(config.voicebank) || !statSync3(config.voicebank).isDirectory()) {
+  if (!existsSync9(config.voicebank) || !statSync4(config.voicebank).isDirectory()) {
     throw new SingingProcessError(
       `Voicebank not found: ${config.voicebank}. Install a voicebank in Settings \u2192 AnyAudio \u2192 Singing first.`,
       { code: "VOICEBANK_MISSING" }
@@ -30370,7 +29811,7 @@ var SingingProcess = class _SingingProcess {
       }
       let child;
       try {
-        child = spawn8(config.command, config.args, { stdio: STDIO2, windowsHide: true });
+        child = spawn7(config.command, config.args, { stdio: STDIO2, windowsHide: true });
       } catch (err) {
         rejectStart(new SingingProcessError(`Cannot spawn singing worker: ${err.message}`, { code: "SPAWN_FAILED" }));
         return;
@@ -30485,7 +29926,7 @@ var SingingProcess = class _SingingProcess {
     if (!child?.pid) return;
     if (process.platform === "win32") {
       try {
-        const killer = spawn8("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        const killer = spawn7("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
           windowsHide: true,
           stdio: "ignore"
         });
@@ -30606,7 +30047,7 @@ function splitNotes(notes) {
   });
 }
 async function readWavMono(path6) {
-  const wav = parseWav(await readFile16(path6));
+  const wav = parseWav(await readFile15(path6));
   const mono = new Float32Array(wav.frames);
   for (let i = 0; i < wav.frames; i++) {
     let sum = 0;
@@ -30693,7 +30134,7 @@ var singToolDefinition = finalizeTool({
     const startSec = Number.isFinite(Number(args.startSec)) && Number(args.startSec) >= 0 ? Number(args.startSec) : 0;
     const stamp = nowStamp();
     const scratchDir2 = scratchPath(workspaceRoot, `singing-${stamp}`);
-    await mkdir13(scratchDir2, { recursive: true });
+    await mkdir12(scratchDir2, { recursive: true });
     const manager = processFactory({ device, voicebank });
     const chunks = [];
     const phraseInfo = [];
@@ -30702,7 +30143,7 @@ var singToolDefinition = finalizeTool({
     try {
       for (let index = 0; index < phrases.length; index++) {
         const phrase = phrases[index];
-        const out = join17(scratchDir2, `phrase-${index + 1}.wav`);
+        const out = join16(scratchDir2, `phrase-${index + 1}.wav`);
         let result;
         try {
           result = await manager.sing({
@@ -30740,7 +30181,7 @@ var singToolDefinition = finalizeTool({
     const durationSec = Number((totalFrames / sampleRate).toFixed(3));
     const peakDb = Number(toDb(peakOf(pcm)).toFixed(1));
     const rmsDb = Number(toDb(rmsOf(pcm)).toFixed(1));
-    const target = join17(scratchDir2, `sing-${stamp}.wav`);
+    const target = join16(scratchDir2, `sing-${stamp}.wav`);
     await writeWavFile(target, pcm, sampleRate, 16);
     const trackName = typeof args.trackName === "string" && args.trackName.trim() ? args.trackName.trim() : "\u6F14\u5531";
     const attached = await attachMaterialFile(workspaceRoot, projectId, target, {
@@ -30764,7 +30205,7 @@ var singToolDefinition = finalizeTool({
       requested: args.output,
       stagedPath: target
     }));
-    const projectCopy = join17(projectDir(workspaceRoot, projectId), attached.file);
+    const projectCopy = join16(projectDir(workspaceRoot, projectId), attached.file);
     await rm7(scratchDir2, { recursive: true, force: true });
     return {
       ok: true,
@@ -30787,7 +30228,7 @@ var singToolDefinition = finalizeTool({
 
 // src/tools/sources.js
 import { readdir as readdir7, stat as stat14 } from "node:fs/promises";
-import { extname as extname5, join as join18 } from "node:path";
+import { extname as extname5, join as join17 } from "node:path";
 
 // src/audio/sources.js
 var SOURCE_KINDS = /* @__PURE__ */ new Map();
@@ -30845,13 +30286,13 @@ function groupInstruments() {
 }
 async function legacyProjectFonts(workspaceRoot) {
   if (!workspaceRoot) return [];
-  const dir = join18(workspaceRoot, ".anyaudio", "fonts");
+  const dir = join17(workspaceRoot, ".anyaudio", "fonts");
   const names = await readdir7(dir).catch(() => []);
   const found = [];
   for (const name of names) {
     if (!FONT_EXTENSIONS.has(extname5(name).toLowerCase())) continue;
-    const info = await stat14(join18(dir, name)).catch(() => null);
-    if (info?.isFile()) found.push({ name, path: join18(dir, name), bytes: info.size });
+    const info = await stat14(join17(dir, name)).catch(() => null);
+    if (info?.isFile()) found.push({ name, path: join17(dir, name), bytes: info.size });
   }
   return found;
 }
@@ -31155,8 +30596,8 @@ init_import();
 import { isAbsolute as isAbsolute5, resolve as resolve12 } from "node:path";
 
 // src/project/render.js
-import { mkdir as mkdir15, readFile as readFile17, rm as rm8, writeFile as writeFile12 } from "node:fs/promises";
-import { dirname as dirname13 } from "node:path";
+import { mkdir as mkdir14, readFile as readFile16, rm as rm8, writeFile as writeFile11 } from "node:fs/promises";
+import { dirname as dirname12 } from "node:path";
 
 // src/audio/fx.js
 var FX_TYPES2 = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
@@ -31638,16 +31079,16 @@ init_mix_params();
 init_wav();
 
 // src/audio/mux.js
-import { spawn as spawn9 } from "node:child_process";
-import { mkdir as mkdir14 } from "node:fs/promises";
-import { dirname as dirname12 } from "node:path";
+import { spawn as spawn8 } from "node:child_process";
+import { mkdir as mkdir13 } from "node:fs/promises";
+import { dirname as dirname11 } from "node:path";
 function probeDuration(command, file, { signal } = {}) {
   return new Promise((resolvePromise) => {
     let child;
     try {
       const timeout = AbortSignal.timeout(15e3);
       const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-      child = spawn9(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal: combined });
+      child = spawn8(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal: combined });
     } catch {
       resolvePromise(null);
       return;
@@ -31668,7 +31109,7 @@ function probeDuration(command, file, { signal } = {}) {
 async function muxVideo(videoPath, audioPath, outputPath, { audioDurationSec, videoDurationSec: probed, signal } = {}) {
   const ffmpeg = findFfmpeg();
   if (!ffmpeg) return { ok: false, error: "ffmpeg not found; the WAV is ready, mux it manually with ffmpeg or set ANYAUDIO_FFMPEG" };
-  await mkdir14(dirname12(outputPath), { recursive: true });
+  await mkdir13(dirname11(outputPath), { recursive: true });
   const videoDurationSec = Number.isFinite(Number(probed)) && Number(probed) > 0 ? Number(probed) : await probeDuration(ffmpeg.command, videoPath, { signal });
   const warnings = [];
   const args = [
@@ -31742,7 +31183,7 @@ function audibleTracks(project) {
   return project.tracks.filter((track) => track.solo);
 }
 async function loadMaterial(sampleRate, path6) {
-  const wav = parseWav(await readFile17(path6));
+  const wav = parseWav(await readFile16(path6));
   let channels = conformChannels(wav.channels, 2);
   if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   return channels;
@@ -31886,9 +31327,9 @@ async function renderProject({ project, workspaceRoot, signal, onProgress } = {}
 }
 async function writeRenderWav(rendered, outputPath, { signal } = {}) {
   throwIfAborted(signal);
-  await mkdir15(dirname13(outputPath), { recursive: true });
+  await mkdir14(dirname12(outputPath), { recursive: true });
   try {
-    await writeFile12(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
+    await writeFile11(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
   } catch (error) {
     await rm8(outputPath, { force: true });
     throw error;
@@ -31999,6 +31440,613 @@ async function exportProject({
 // src/tools/project.js
 init_attach();
 init_paths();
+
+// src/audio/tts-providers.js
+import { spawn as spawn9, spawnSync as spawnSync2 } from "node:child_process";
+var import_node_edge_tts = __toESM(require_edge_tts(), 1);
+var import_https_proxy_agent = __toESM(require_dist2(), 1);
+init_wav();
+import { mkdir as mkdir15, readFile as readFile17, unlink as unlink2 } from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
+import { dirname as dirname13, join as join18 } from "node:path";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
+var EDGE_VOICES = [
+  "zh-CN-XiaoxiaoNeural",
+  "zh-CN-YunxiNeural",
+  "zh-CN-YunjianNeural",
+  "zh-CN-XiaoyiNeural",
+  "zh-CN-YunyangNeural",
+  "zh-CN-liaoning-XiaobeiNeural",
+  "zh-CN-shaanxi-XiaoniNeural",
+  "en-US-AriaNeural",
+  "en-US-JennyNeural",
+  "en-US-GuyNeural",
+  "ja-JP-NanamiNeural"
+];
+var MIMO_VOICES = ["mimo_default", "\u51B0\u7CD6", "\u8309\u8389", "\u82CF\u6253", "\u767D\u6866", "Mia", "Chloe", "Milo", "Dean"];
+var DEEPSEEK_VOICES = ["stella", "tide"];
+var VOICE_DISPLAY_NAMES = {
+  "zh-CN-XiaoxiaoNeural": "\u6653\u6653",
+  "zh-CN-YunxiNeural": "\u4E91\u5E0C",
+  "zh-CN-YunjianNeural": "\u4E91\u5065",
+  "zh-CN-XiaoyiNeural": "\u6653\u4F0A",
+  "zh-CN-YunyangNeural": "\u4E91\u626C",
+  "zh-CN-liaoning-XiaobeiNeural": "\u6653\u5317",
+  "zh-CN-shaanxi-XiaoniNeural": "\u6653\u59AE",
+  "en-US-AriaNeural": "Aria",
+  "en-US-JennyNeural": "Jenny",
+  "en-US-GuyNeural": "Guy",
+  "ja-JP-NanamiNeural": "Nanami",
+  mimo_default: "\u9ED8\u8BA4",
+  stella: "\u6D77\u661F",
+  tide: "\u6697\u6F6E"
+};
+function voiceDisplayName(voice) {
+  const name = typeof voice === "string" ? voice.trim() : "";
+  if (!name) return null;
+  return VOICE_DISPLAY_NAMES[name] ?? name;
+}
+var TTS_PROVIDERS = {
+  edge: {
+    id: "edge",
+    label: "Edge TTS",
+    requiresKey: false,
+    default: true,
+    voiceLabel: "Edge \u8BED\u97F3",
+    note: "\u975E\u5B98\u65B9\u63A5\u53E3\uFF0C\u9700\u8981\u7F51\u7EDC\uFF1B\u4E2D\u6587\u65C1\u767D\u63A8\u8350\u3002MP3 \u9700 ffmpeg \u8F6C WAV\u3002",
+    voices: EDGE_VOICES
+  },
+  mimo: {
+    id: "mimo",
+    label: "MiMo-V2.5-TTS",
+    requiresKey: true,
+    credentialRef: "MIMO_API_KEY",
+    voiceLabel: "MiMo \u97F3\u8272",
+    note: "\u5C0F\u7C73\u5F00\u653E\u5E73\u53F0\u666E\u901A API Key\uFF08Open Platform Key\uFF09\uFF0C\u4E0D\u662F Token Plan\u3002\u9ED8\u8BA4\u97F3\u8272 mimo_default \u7531\u670D\u52A1\u7AEF\u96C6\u7FA4\u51B3\u5B9A\uFF0C\u4E0D\u540C\u96C6\u7FA4\u53EF\u80FD\u4E0D\u540C\u3002\u9650\u65F6\u514D\u8D39\uFF0C\u968F\u65F6\u53EF\u80FD\u8C03\u6574\u3002",
+    voices: MIMO_VOICES
+  },
+  deepseek: {
+    id: "deepseek",
+    label: "DeepSeek TTS",
+    requiresKey: true,
+    credentialRef: "DEEPSEEK_API_KEY",
+    // The key is the one DSH itself signs in with, so the settings page shows a
+    // readiness line instead of an input: a person who is logged in already has
+    // it, and deleting it would break DSH's own model access.
+    keyIsAmbient: true,
+    voiceLabel: "DeepSeek \u97F3\u8272",
+    note: "\u7528\u672C\u673A DSH \u767B\u5F55\u7684 DeepSeek \u8D26\u53F7\uFF0C\u65E0\u9700\u53E6\u914D Key\u3002\u53EA\u6709\u4E24\u4E2A\u97F3\u8272\uFF0C\u4E0D\u80FD\u8C03\u8BED\u901F\u3001\u97F3\u9AD8\u3001\u97F3\u91CF\uFF1B\u6309\u5B57\u6570\u8BA1\u8D39\u3002",
+    voices: DEEPSEEK_VOICES
+  }
+};
+function providerInfo(id) {
+  return TTS_PROVIDERS[id] ?? null;
+}
+function providerForVoice(voice) {
+  const name = typeof voice === "string" ? voice.trim() : "";
+  if (!name) return null;
+  for (const provider of Object.values(TTS_PROVIDERS)) {
+    if (provider.voices?.includes(name)) return provider.id;
+  }
+  return null;
+}
+function voicesOf(providerId) {
+  return TTS_PROVIDERS[providerId]?.voices ?? [];
+}
+var VoiceProviderMismatch = class extends Error {
+};
+var hostTtsServices = {
+  supportedProviders: null,
+  // null = every engine above is available
+  credentialResolver: null
+};
+function setTtsHostServices(services = {}) {
+  hostTtsServices = { ...hostTtsServices, ...services };
+}
+function ttsProvidersForHost() {
+  const all = Object.keys(TTS_PROVIDERS);
+  const supported = hostTtsServices.supportedProviders;
+  if (!Array.isArray(supported)) return all;
+  return all.filter((id) => supported.includes(id));
+}
+var TTS_FAILURE = {
+  unsupported: "unsupported",
+  missingKey: "missing_key",
+  voiceMismatch: "voice_mismatch"
+};
+var SETTINGS_HINT = "\u8BF7\u5230\u8BBE\u7F6E\u9875\uFF08Settings \u2192 AnyAudio\uFF09\u4FEE\u6539\u914D\u97F3\u914D\u7F6E\u540E\u518D\u7EE7\u7EED\u3002";
+var SETTINGS_URL = "/settings";
+function ttsFailureResponse(kind, detail = {}) {
+  const failure = describeTtsFailure(kind, detail);
+  return failure ? { ok: false, ...failure, settingsUrl: SETTINGS_URL } : null;
+}
+function describeTtsFailure(kind, detail = {}) {
+  const provider = detail.provider ? String(detail.provider) : "";
+  const voice = detail.voice ? String(detail.voice) : "";
+  if (kind === TTS_FAILURE.unsupported) {
+    return {
+      code: "tts_provider_unavailable",
+      message: `\u5F53\u524D\u914D\u97F3\u5F15\u64CE${provider ? `\u300C${provider}\u300D` : ""}\u5728\u8FD9\u4E2A\u5BBF\u4E3B\u4E0D\u53EF\u7528\u3002`,
+      next: SETTINGS_HINT
+    };
+  }
+  if (kind === TTS_FAILURE.missingKey) {
+    return {
+      code: "tts_missing_key",
+      message: `\u5F53\u524D\u914D\u97F3\u5F15\u64CE${provider ? `\u300C${provider}\u300D` : ""}\u8FD8\u6CA1\u6709\u914D\u7F6E\u5BC6\u94A5\u3002`,
+      next: SETTINGS_HINT
+    };
+  }
+  if (kind === TTS_FAILURE.voiceMismatch) {
+    return {
+      code: "tts_voice_provider_mismatch",
+      message: `\u97F3\u8272\u300C${voice}\u300D\u5C5E\u4E8E${detail.voiceProvider ? `\u300C${detail.voiceProvider}\u300D` : "\u53E6\u4E00\u4E2A\u5F15\u64CE"}\uFF0C\u4E0D\u80FD\u548C\u5F53\u524D\u914D\u97F3\u5F15\u64CE\u4E00\u8D77\u4F7F\u7528\u3002`,
+      next: SETTINGS_HINT
+    };
+  }
+  return null;
+}
+async function resolveTtsCredential(ref) {
+  const resolver = hostTtsServices.credentialResolver;
+  if (!resolver) return null;
+  try {
+    const resolved = await resolver(ref);
+    return resolved?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+function resolveVoice({ provider, voice, explicitProvider = false, fallbackVoice }) {
+  const name = typeof voice === "string" ? voice.trim() : "";
+  if (!name) return { provider, voice: fallbackVoice, switched: false };
+  const owner = providerForVoice(name);
+  if (!owner || owner === provider) return { provider, voice: name, switched: false };
+  if (explicitProvider) {
+    throw new VoiceProviderMismatch(
+      `Voice "${name}" belongs to ${TTS_PROVIDERS[owner]?.label ?? owner}, not ${TTS_PROVIDERS[provider]?.label ?? provider}: voice names are per engine. Either pass provider "${owner}", or pick one of these ${TTS_PROVIDERS[provider]?.label ?? provider} voices: ${voicesOf(provider).join(", ")}.`
+    );
+  }
+  return { provider: owner, voice: name, switched: true };
+}
+function percent(value, fallback) {
+  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}%`;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return fallback;
+  return /^[+-]/.test(raw) ? raw : `+${raw}`;
+}
+function hertz(value, fallback) {
+  if (typeof value === "number" && Number.isFinite(value)) return `${value >= 0 ? "+" : ""}${value}Hz`;
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return fallback;
+  if (/[a-z]/i.test(raw)) return raw;
+  return `${Number(raw) >= 0 ? "+" : ""}${raw}Hz`;
+}
+var EDGE_TIMEOUT_MS = 45e3;
+function withTimeout(promise, ms, message) {
+  let timer;
+  return new Promise((resolvePromise, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    timer.unref?.();
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolvePromise(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+var EDGE_WORKER = fileURLToPath4(new URL("./edge-worker.mjs", import.meta.url));
+var WORKER_TIMEOUT_MS = 15e4;
+var nodeRuntime;
+function probeNode(command) {
+  const result = spawnSync2(command, ["-e", "process.stdout.write(process.version)"], {
+    timeout: 8e3,
+    windowsHide: true,
+    encoding: "utf8"
+  });
+  return result.status === 0 && /^v\d+/.test(result.stdout ?? "");
+}
+function findNodeRuntime() {
+  if (nodeRuntime !== void 0) return nodeRuntime;
+  const candidates = [];
+  if (process.env.ANYAUDIO_NODE) candidates.push(process.env.ANYAUDIO_NODE);
+  if (process.env.DSH_DESKTOP_NODE_EXECUTABLE) candidates.push(process.env.DSH_DESKTOP_NODE_EXECUTABLE);
+  if (process.execPath) {
+    candidates.push(join18(
+      dirname13(process.execPath),
+      "resources",
+      "runtime",
+      "primary-runtime",
+      "dependencies",
+      "node",
+      "bin",
+      process.platform === "win32" ? "node.exe" : "node"
+    ));
+  }
+  candidates.push(process.platform === "win32" ? "node.exe" : "node");
+  nodeRuntime = candidates.find(probeNode) ?? null;
+  return nodeRuntime;
+}
+function runEdgeWorker(payload, output) {
+  const runtime = findNodeRuntime();
+  if (!runtime) {
+    return Promise.reject(new Error("Edge TTS inside the desktop app needs a plain Node runtime. Set ANYAUDIO_NODE to a node executable and retry, or switch the narration engine to MiMo in Settings -> AnyAudio."));
+  }
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn9(runtime, [EDGE_WORKER], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let stderr = "";
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill();
+      reject(new Error(`Edge TTS stopped answering (the worker returned nothing within ${Math.round(WORKER_TIMEOUT_MS / 1e3)}s).`));
+    }, WORKER_TIMEOUT_MS);
+    timer.unref?.();
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolvePromise();
+    };
+    child.stderr.on("data", (chunk2) => {
+      if (stderr.length < 4e3) stderr += String(chunk2);
+    });
+    child.on("error", (error) => finish(error));
+    child.on("close", (code) => {
+      if (code === 0) finish();
+      else finish(new Error(stderr.trim() || `Edge TTS worker exited with code ${code}`));
+    });
+    child.stdin.on("error", () => {
+    });
+    child.stdin.end(JSON.stringify({ ...payload, output }));
+  });
+}
+function describeEdgeError(error) {
+  const message = String(error?.message ?? error);
+  if (/429|too many requests|rate limit/i.test(message)) {
+    return new Error('Edge TTS is rate limiting this machine right now (HTTP 429). Wait a minute and retry, or pass provider:"mimo" to switch engines (the user needs a MiMo key configured for that).');
+  }
+  if (/unexpected server response:?\s*200|http\s*200/i.test(message)) {
+    return new Error("Edge TTS was refused by the service (its WebSocket handshake returned HTTP 200, usually a network filter or throttling). Retry later, set a proxy in Settings -> AnyAudio, or switch the narration engine to MiMo.");
+  }
+  if (/did not answer within|stopped answering/i.test(message)) {
+    return new Error("Edge TTS stopped answering in time. The unofficial endpoint may be throttling this network; retry later, set a proxy, or switch the narration engine to MiMo in Settings -> AnyAudio.");
+  }
+  return error instanceof Error ? error : new Error(message);
+}
+async function edgeInProcess(payload, output, signal) {
+  const tts = new import_node_edge_tts.EdgeTTS({
+    voice: payload.voice,
+    rate: payload.rate,
+    pitch: payload.pitch,
+    volume: payload.volume,
+    proxy: payload.proxy,
+    timeout: 6e4
+  });
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await withTimeout(
+        tts.ttsPromise(payload.text, output),
+        EDGE_TIMEOUT_MS,
+        `Edge TTS did not answer within ${Math.round(EDGE_TIMEOUT_MS / 1e3)}s`
+      );
+      return;
+    } catch (error) {
+      lastError = error;
+      if (signal?.aborted) throw error;
+      const message = String(error?.message ?? error);
+      const retryable = /429|too many requests|rate limit|unexpected server response|econnreset|econnrefused|etimedout|timed? ?out|network|socket/i.test(message);
+      if (!retryable) break;
+      if (attempt < 2) await new Promise((resolvePromise) => setTimeout(resolvePromise, 1200 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, sampleRate, signal }) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) {
+    throw new Error("Edge TTS produces MP3 and needs ffmpeg to convert it to WAV. Install ffmpeg or set ANYAUDIO_FFMPEG / FFMPEG_PATH.");
+  }
+  const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
+  const temporaryDir = join18(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
+  await mkdir15(temporaryDir, { recursive: true });
+  const stamp = `${process.pid}-${Date.now()}`;
+  const mp3 = join18(temporaryDir, `edge-${stamp}.mp3`);
+  const wav = join18(temporaryDir, `edge-${stamp}.wav`);
+  const spokenVoice = voice ?? "zh-CN-YunjianNeural";
+  const payload = {
+    text: text4,
+    voice: spokenVoice,
+    rate: percent(rate, "+0%"),
+    pitch: hertz(pitch, "+0Hz"),
+    volume: percent(volume, "+0%"),
+    proxy: proxy || void 0,
+    timeout: 12e4
+  };
+  let usedWorker = false;
+  try {
+    if (process.versions.electron) {
+      await runEdgeWorker(payload, mp3).catch((error) => {
+        throw describeEdgeError(error);
+      });
+      usedWorker = true;
+    } else {
+      try {
+        await edgeInProcess(payload, mp3, signal);
+      } catch (error) {
+        if (/unexpected server response:?\s*200/i.test(String(error?.message ?? error)) && findNodeRuntime()) {
+          await runEdgeWorker(payload, mp3).catch((workerError) => {
+            throw describeEdgeError(workerError);
+          });
+          usedWorker = true;
+        } else {
+          throw describeEdgeError(error);
+        }
+      }
+    }
+    if (signal?.aborted) throw new Error("aborted");
+    await runFfmpeg(ffmpeg.command, ["-y", "-hide_banner", "-loglevel", "error", "-i", mp3, "-ac", "1", "-c:a", "pcm_s16le", wav], { timeoutMs: 18e4 });
+    const parsed = parseWav(await readFile17(wav));
+    if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
+      throw new Error("Edge TTS returned an empty audio stream. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
+    }
+    const mono = resample([parsed.channels[0]], parsed.sampleRate, targetRate)[0];
+    if (!mono?.length) throw new Error("Edge TTS returned silence after resampling. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
+    return { channels: [mono], sampleRate: targetRate, producedAt: parsed.sampleRate, provider: "edge", voice: spokenVoice, usedWorker };
+  } finally {
+    await unlink2(mp3).catch(() => {
+    });
+    await unlink2(wav).catch(() => {
+    });
+  }
+}
+function buildMimoRequest({ text: text4, voice, model, style, format = "wav" }) {
+  const messages = [];
+  if (style && style.trim()) messages.push({ role: "user", content: style.trim() });
+  messages.push({ role: "assistant", content: text4 });
+  return {
+    model: model ?? "mimo-v2.5-tts",
+    messages,
+    audio: { format, voice: voice ?? "mimo_default" },
+    stream: false
+  };
+}
+function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
+  const target = new URL(url);
+  const secure = target.protocol === "https:";
+  const transport = secure ? https : http;
+  const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
+  const payload = Buffer.from(JSON.stringify(body));
+  return new Promise((resolve13, reject) => {
+    const request = transport.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port || (secure ? 443 : 80),
+        path: `${target.pathname}${target.search}`,
+        method: "POST",
+        agent,
+        headers: {
+          "content-type": "application/json",
+          "content-length": payload.length,
+          "api-key": apiKey
+        },
+        timeout: timeoutMs
+      },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk2) => chunks.push(chunk2));
+        response.on("end", () => resolve13({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        response.on("error", reject);
+      }
+    );
+    request.on("timeout", () => request.destroy(new Error(`MiMo TTS timed out after ${Math.round(timeoutMs / 1e3)}s`)));
+    request.on("error", reject);
+    if (signal) {
+      if (signal.aborted) {
+        request.destroy(new Error("aborted"));
+        return;
+      }
+      signal.addEventListener("abort", () => request.destroy(new Error("aborted")), { once: true });
+    }
+    request.end(payload);
+  });
+}
+function parseMimoResponse(json) {
+  const data = json?.choices?.[0]?.message?.audio?.data;
+  if (typeof data !== "string" || !data) {
+    const reason = json?.error?.message ?? json?.message ?? "response has no audio data";
+    throw new Error(`MiMo TTS returned no audio: ${reason}`);
+  }
+  return Buffer.from(data, "base64");
+}
+async function synthesizeMimo({ text: text4, voice, model, style, baseUrl, apiKey, proxy, timeoutSec, sampleRate, signal, fetchImpl }) {
+  if (!apiKey) {
+    throw new Error("MiMo TTS needs an API key. Save one in Settings \u2192 AnyAudio (stored in the DSH credential store) or set MIMO_API_KEY.");
+  }
+  const url = `${(baseUrl ?? "https://api.xiaomimimo.com/v1").replace(/\/+$/, "")}/chat/completions`;
+  const timeoutMs = Math.max(10, timeoutSec ?? 120) * 1e3;
+  const body = buildMimoRequest({ text: text4, voice, model, style });
+  let status = 0;
+  let raw = "";
+  try {
+    if (fetchImpl) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error("MiMo TTS timed out")), timeoutMs);
+      const onAbort = () => controller.abort(signal?.reason);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        const response = await fetchImpl(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "api-key": apiKey },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+        status = response.status;
+        raw = await response.text();
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      }
+    } else {
+      const response = await requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy: proxy || void 0 });
+      status = response.status;
+      raw = response.text;
+    }
+  } catch (error) {
+    throw new Error(`MiMo TTS request failed: ${error instanceof Error ? error.message : String(error)}. Check the network and the API base URL.`);
+  }
+  let json;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    json = null;
+  }
+  if (status < 200 || status >= 300) {
+    const message = json?.error?.message ?? json?.message ?? raw.slice(0, 300);
+    const param = json?.error?.param ?? json?.param ?? "";
+    if (status === 401 || status === 403) {
+      throw new Error(`MiMo rejected the API key (HTTP ${status}). Use a normal Open Platform API key; Token Plan keys are not supported. ${message}`);
+    }
+    if (status === 429) throw new Error(`MiMo rate limit reached (HTTP 429). Wait a moment and retry. ${message}`);
+    if (/unknown voice/i.test(param)) {
+      throw new Error(
+        `MiMo does not have a voice called "${voice ?? MIMO_VOICES[0]}" (HTTP 400). ${param}. A voice name belongs to one engine only \u2014 pass the voice of the engine you selected, or set "provider" to the engine that owns this voice.`
+      );
+    }
+    if (status === 400 && param) {
+      throw new Error(`MiMo TTS rejected "${param}" (HTTP 400): ${message}`);
+    }
+    if (status === 400 && /param/i.test(message)) {
+      throw new Error(
+        `MiMo TTS failed with HTTP 400: ${message}. The service did not say which parameter is wrong, so it may also be the network path rewriting the request (a proxy, DNS hijack or TLS interception). Check the proxy/VPN in use, or set a proxy for MiMo in Settings -> AnyAudio.`
+      );
+    }
+    throw new Error(`MiMo TTS failed with HTTP ${status}: ${message}`);
+  }
+  const audio = parseMimoResponse(json);
+  const parsed = parseWav(audio);
+  if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
+    throw new Error("MiMo TTS returned an empty audio stream. Retry, or switch the narration engine to Edge in Settings -> AnyAudio.");
+  }
+  const mono = resample([parsed.channels[0]], parsed.sampleRate, Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3)[0];
+  if (!mono?.length) throw new Error("MiMo TTS returned silence after resampling. Retry, or switch the narration engine to Edge in Settings -> AnyAudio.");
+  return { channels: [mono], sampleRate: Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3, producedAt: parsed.sampleRate, provider: "mimo", voice: voice ?? "mimo_default" };
+}
+function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) {
+  const target = new URL(url);
+  const secure = target.protocol === "https:";
+  const transport = secure ? https : http;
+  const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
+  const payload = Buffer.from(JSON.stringify(body));
+  return new Promise((resolve13, reject) => {
+    const request = transport.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port || (secure ? 443 : 80),
+        path: `${target.pathname}${target.search}`,
+        method: "POST",
+        agent,
+        headers: {
+          "content-type": "application/json",
+          "content-length": payload.length,
+          authorization: `Bearer ${apiKey}`
+        },
+        timeout: timeoutMs
+      },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk2) => chunks.push(chunk2));
+        response.on("end", () => resolve13({
+          status: response.statusCode ?? 0,
+          type: String(response.headers["content-type"] ?? ""),
+          body: Buffer.concat(chunks)
+        }));
+        response.on("error", reject);
+      }
+    );
+    request.on("timeout", () => request.destroy(new Error(`DeepSeek TTS timed out after ${Math.round(timeoutMs / 1e3)}s`)));
+    request.on("error", reject);
+    if (signal) {
+      if (signal.aborted) {
+        request.destroy(new Error("aborted"));
+        return;
+      }
+      signal.addEventListener("abort", () => request.destroy(new Error("aborted")), { once: true });
+    }
+    request.end(payload);
+  });
+}
+function buildDeepSeekRequest({ text: text4, voice, format = "wav" }) {
+  return { text: text4, voice_id: voice ?? "stella", format };
+}
+function deepSeekIgnoredControls({ rate, pitch, volume }) {
+  const dropped = [];
+  if (typeof rate === "string" && rate.trim() && !/^\+?0%$/.test(rate.trim())) dropped.push("rate");
+  if (typeof pitch === "string" && pitch.trim() && !/^\+?0Hz$/.test(pitch.trim())) dropped.push("pitch");
+  if (typeof volume === "string" && volume.trim() && !/^\+?0%$/.test(volume.trim())) dropped.push("volume");
+  return dropped;
+}
+async function synthesizeDeepSeek({ text: text4, voice, baseUrl, apiKey, proxy, timeoutSec, sampleRate, signal }) {
+  if (!apiKey) {
+    throw new Error("DeepSeek TTS uses the DeepSeek account DSH signs in with, and none was found on this machine. Sign in to DSH with a DeepSeek account, or set DEEPSEEK_API_KEY.");
+  }
+  const url = `${(baseUrl ?? "https://api.deepseek.com").replace(/\/+$/, "")}/v1/tools/tts`;
+  const timeoutMs = Math.max(10, timeoutSec ?? 120) * 1e3;
+  const spokenVoice = voice ?? "stella";
+  const body = buildDeepSeekRequest({ text: text4, voice: spokenVoice });
+  let response;
+  try {
+    response = await requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy: proxy || void 0 });
+  } catch (error) {
+    throw new Error(`DeepSeek TTS request failed: ${error instanceof Error ? error.message : String(error)}. Check the network and the API base URL.`);
+  }
+  const { status, type, body: bytes } = response;
+  if (status < 200 || status >= 300) {
+    let message = bytes.toString("utf8").slice(0, 300);
+    try {
+      const json = JSON.parse(bytes.toString("utf8"));
+      message = json?.error?.message ?? message;
+    } catch {
+    }
+    if (status === 401 || status === 403) {
+      throw new Error(`DeepSeek rejected the account (HTTP ${status}). Sign in again in DSH, or check that the DeepSeek account has credit. ${message}`);
+    }
+    if (status === 429) throw new Error(`DeepSeek TTS is rate limiting this account (HTTP 429, at most 50 concurrent requests). Wait a moment and retry. ${message}`);
+    if (status === 503 || status === 504) throw new Error(`DeepSeek TTS is busy right now (HTTP ${status}). Retry in a moment. ${message}`);
+    if (status === 400) throw new Error(`DeepSeek TTS rejected the request (HTTP 400): ${message}`);
+    throw new Error(`DeepSeek TTS failed with HTTP ${status}: ${message}`);
+  }
+  if (!type.includes("audio") && !type.includes("wav")) {
+    throw new Error(`DeepSeek TTS answered with ${type || "no content type"} instead of audio. Retry; if it keeps happening the endpoint may have changed.`);
+  }
+  const parsed = parseWav(bytes);
+  if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
+    throw new Error("DeepSeek TTS returned an empty audio stream. Retry, or switch the narration engine in Settings -> AnyAudio.");
+  }
+  const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
+  const mono = resample([parsed.channels[0]], parsed.sampleRate, targetRate)[0];
+  if (!mono?.length) throw new Error("DeepSeek TTS returned silence after resampling. Retry, or switch the narration engine in Settings -> AnyAudio.");
+  return { channels: [mono], sampleRate: targetRate, producedAt: parsed.sampleRate, provider: "deepseek", voice: spokenVoice };
+}
+async function synthesizeSpeech(options) {
+  const provider = options.provider ?? "edge";
+  if (provider === "edge") return synthesizeEdge(options);
+  if (provider === "mimo") return synthesizeMimo(options);
+  if (provider === "deepseek") return synthesizeDeepSeek(options);
+  throw new Error(`unknown TTS provider "${provider}"; use ${Object.keys(TTS_PROVIDERS).join(" or ")}`);
+}
+
+// src/tools/project.js
 var MODES = ["create", "add_material", "read", "update", "render"];
 function narrationDefault(config) {
   const provider = String(config?.tts?.provider ?? "edge").trim() || "edge";
@@ -32551,6 +32599,339 @@ var projectToolDefinition = finalizeTool({
   }
 });
 
+// src/tools/tts.js
+import { mkdir as mkdir16, rm as rm9 } from "node:fs/promises";
+import { dirname as dirname14, join as join19 } from "node:path";
+init_wav();
+init_attach();
+init_paths();
+var credentialResolver = null;
+function setCredentialResolver(resolver) {
+  credentialResolver = resolver;
+  setTtsHostServices({ credentialResolver: resolver });
+}
+async function resolveProviderKey(ref, envName) {
+  const env = process.env[envName];
+  if (env && env.trim()) return env.trim();
+  if (credentialResolver) {
+    try {
+      const resolved = await credentialResolver(ref);
+      const value = resolved?.value ?? null;
+      if (value) return value;
+    } catch {
+    }
+  }
+  return resolveTtsCredential(ref);
+}
+async function resolveMimoKey() {
+  return resolveProviderKey("MIMO_API_KEY", "MIMO_API_KEY");
+}
+async function resolveDeepSeekKey() {
+  return resolveProviderKey("DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY");
+}
+function configuredVoice(config, providerId) {
+  const block = config?.tts?.[providerId];
+  return typeof block?.voice === "string" ? block.voice : "";
+}
+function describeError(error) {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket|network|websocket/i.test(raw)) {
+    return `${raw}. Edge TTS and MiMo are network services: check connectivity or configure a proxy in Settings \u2192 AnyAudio.`;
+  }
+  return raw;
+}
+async function rollbackAttached(workspaceRoot, projectId, attachedFiles) {
+  if (!Array.isArray(attachedFiles) || attachedFiles.length === 0) return;
+  const { readProject: readProject2, saveProject: saveProject2 } = await Promise.resolve().then(() => (init_store(), store_exports));
+  const { deleteMaterial: deleteMaterial2 } = await Promise.resolve().then(() => (init_materials(), materials_exports));
+  for (const entry of attachedFiles) {
+    const attached = entry?.attached;
+    if (!attached?.clipId) continue;
+    try {
+      const project = await readProject2(workspaceRoot, projectId);
+      const track = project.tracks.find((candidate) => candidate.id === attached.trackId);
+      if (track) {
+        const before = track.items.length;
+        track.items = track.items.filter((item) => item.id !== attached.clipId);
+        if (track.items.length !== before) {
+          await saveProject2(workspaceRoot, project, { by: "agent", note: "\u56DE\u6EDA\uFF1A\u8FD9\u4E00\u6279\u914D\u97F3\u6CA1\u6709\u5168\u90E8\u6210\u529F" });
+        }
+      }
+      if (attached.materialId) await deleteMaterial2(workspaceRoot, projectId, attached.materialId);
+    } catch {
+    }
+  }
+}
+function resolveItems(args) {
+  if (Array.isArray(args.items) && args.items.length > 0) {
+    return args.items.map((item, index) => ({
+      // `...item` first: a field present on the item always wins, including one
+      // explicitly set to null, which is a caller saying "not this one".
+      ...item,
+      provider: item?.provider ?? args.provider,
+      voice: item?.voice ?? args.voice,
+      rate: item?.rate ?? args.rate,
+      pitch: item?.pitch ?? args.pitch,
+      volume: item?.volume ?? args.volume,
+      style: item?.style ?? args.style,
+      proxy: item?.proxy ?? args.proxy,
+      startSec: item?.startSec ?? args.startSec,
+      trackName: item?.trackName ?? args.trackName,
+      text: String(item?.text ?? "").trim(),
+      output: item?.output,
+      label: `item #${index + 1}`
+    }));
+  }
+  return [{
+    text: String(args.text ?? "").trim(),
+    provider: args.provider,
+    voice: args.voice,
+    rate: args.rate,
+    pitch: args.pitch,
+    volume: args.volume,
+    style: args.style,
+    proxy: args.proxy,
+    startSec: args.startSec,
+    trackName: args.trackName,
+    output: args.output,
+    label: "text"
+  }];
+}
+function styleFromLegacy({ rate, pitch }) {
+  const parts = [];
+  if (rate !== void 0 && rate !== null && String(rate).trim()) parts.push(`\u8BED\u901F ${String(rate).trim()}`);
+  if (pitch !== void 0 && pitch !== null && String(pitch).trim()) parts.push(`\u97F3\u9AD8 ${String(pitch).trim()}`);
+  return parts.join("\uFF0C");
+}
+function resolveProviders(items, fallbackProvider, { explicitFallback = false } = {}) {
+  const switches = [];
+  const offered = new Set(ttsProvidersForHost());
+  for (const item of items) {
+    const named = item.provider !== void 0 && item.provider !== null && String(item.provider).trim() !== "";
+    const chosen = String(named ? item.provider : fallbackProvider);
+    if (!providerInfo(chosen)) {
+      throw new Error(`unknown TTS provider "${chosen}"; use ${Object.keys(TTS_PROVIDERS).join(" or ")}`);
+    }
+    if (!offered.has(chosen)) {
+      const failure = describeTtsFailure(TTS_FAILURE.unsupported, { provider: chosen });
+      throw Object.assign(new Error(failure.message), { ok: false, ...failure });
+    }
+    item.provider = chosen;
+    const wanted = typeof item.voice === "string" ? item.voice.trim() : "";
+    if (!wanted) continue;
+    const resolved = resolveVoice({
+      provider: chosen,
+      voice: wanted,
+      explicitProvider: named || explicitFallback
+    });
+    if (resolved.switched) {
+      item.provider = resolved.provider;
+      switches.push({ voice: wanted, from: chosen, to: resolved.provider, label: item.label });
+    }
+  }
+  return { items, switches, needsMimoKey: items.some((item) => item.provider === "mimo" && item.text) };
+}
+var ttsToolDefinition = finalizeTool({
+  name: "anyaudio_tts",
+  description: `Synthesize narration and add it to a clip bay project as material on a track, so the person can open, hear and adjust it. This is the only supported way to make narration for a video: it honours the engine and voice the user picked in Settings \u2192 AnyAudio, so do not shell out to edge-tts or any other TTS library. Pass projectId: the lines are placed on its narration track one after another, and a copy of each WAV is kept under the project folder \u2014 that copy is what the project plays, the "output" path is only an extra deliverable. Three providers: "edge" (no key, unofficial Microsoft Edge service, MP3 \u2192 WAV via ffmpeg), "mimo" (MiMo-V2.5-TTS, needs a normal Open Platform API key saved in Settings \u2192 AnyAudio) and "deepseek" (DeepSeek TTS, uses the DeepSeek account DSH is signed in with \u2014 no key to save). When "provider" is omitted the configured default is used. A voice name belongs to one engine and never works on another; the tool is told which engine owns a name, and settles it for you when the engine came from configuration alone \u2014 pass "provider" explicitly to override that. Edge voices: ${EDGE_VOICES.join(", ")}. MiMo voices: ${MIMO_VOICES.join(", ")} ("${MIMO_VOICES[0]}" is resolved by the server cluster and may differ between clusters). DeepSeek voices: ${DEEPSEEK_VOICES.join(", ")} (${DEEPSEEK_VOICES[0]} female, ${DEEPSEEK_VOICES[1]} male). rate/pitch/volume apply to Edge ("-12%", "-3Hz"); for MiMo they are folded into a style instruction. **DeepSeek has none of them**: the service exposes no speed, pitch or volume control, so a rate/pitch/volume sent to it is ignored and reported in "warnings" \u2014 do not send them for deepseek, and if the delivery has to be shaped, use Edge or MiMo. Pass "style" to steer MiMo delivery, "text" for one clip, or "items" for several. Failures are explicit: missing key, network errors and service errors all throw instead of producing silence.`,
+  parameters: {
+    type: "object",
+    properties: {
+      text: { type: "string", description: "Narration text for one file." },
+      items: {
+        type: "array",
+        description: "Several narration clips in one call: [{text, provider, voice, rate, pitch, volume, style, output, trackName, startSec}].",
+        items: { type: "object", additionalProperties: true }
+      },
+      projectId: { type: "string", description: 'The clip bay project this narration belongs to. Required: run anyaudio_project mode:"create" first when the task has no project yet. Each line is added as material and placed on a track.' },
+      trackName: { type: "string", description: 'Optional role/character name. Lines are grouped by voice, so every line of one voice lands on one track even when two overlap; naming a speaker adds it to the label ("\u65C1\u767D \xB7 \u6653\u6653") and starts a separate family, which is what you want for a real role split. An item may override it with its own trackName.' },
+      startSec: { type: "number", description: "Where the first line starts on the project timeline. Later lines follow the previous one; an item may set its own startSec." },
+      provider: { type: "string", enum: ["edge", "mimo", "deepseek"], description: 'TTS engine. Defaults to the provider the user configured in Settings \u2192 AnyAudio. Pass "provider" to override it. Applies to every item; an item may also override it.' },
+      voice: { type: "string", description: "Voice name, applied to every item (an item may override it). Each name belongs to one engine \u2014 pick one from the list for the engine you are using. Defaults to Settings \u2192 AnyAudio." },
+      rate: { type: "string", description: 'Edge speaking rate, e.g. "-12%". Edge only: MiMo folds it into a style instruction, and DeepSeek ignores it (reported in warnings). Applies to every item.' },
+      pitch: { type: "string", description: 'Edge pitch shift, e.g. "-3Hz". Edge only, same rules as rate. Applies to every item.' },
+      volume: { type: "string", description: 'Edge volume, e.g. "+0%". Edge only, same rules as rate. Applies to every item.' },
+      style: { type: "string", description: "MiMo style/emotion instruction (not spoken). Applies to every item." },
+      proxy: { type: "string", description: 'Optional proxy override, e.g. "http://127.0.0.1:7890". Defaults to the per-engine proxy configured in Settings \u2192 AnyAudio. Applies to every item.' },
+      output: { type: "string", description: "Optional extra copy of the WAV at this path. Relative paths resolve against the user's project. The project's own copy is always written under the project folder." }
+    },
+    required: ["projectId"]
+  },
+  output: {
+    schema: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        ok: { type: "boolean" },
+        projectId: { type: "string" },
+        provider: { type: "string" },
+        files: { type: "array", items: { type: "object", additionalProperties: true } },
+        warnings: { type: "array", items: { type: "string" } }
+      }
+    },
+    render: textRenderer((args, value) => {
+      const lines = [`Synthesised narration (${value.provider}):`];
+      for (const file of value.files ?? []) {
+        const where = file.attached ? ` \u2192 project track "${file.attached.trackName}" @ ${Number(file.attached.startSec).toFixed(2)}s` : "";
+        lines.push(`- ${file.durationSec.toFixed(2)}s, peak ${file.peakDb} dBFS \u2192 ${file.file} [${file.voice}]${where}`);
+        if (file.delivered) lines.push(`  delivered copy: ${file.delivered}`);
+      }
+      if (value.warnings?.length) lines.push(`Warnings:
+${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
+      lines.push(`In project ${value.projectId}. Next: add music and effects with their own projectId, then render the project for the finished file.`);
+      return lines.join("\n");
+    })
+  },
+  async execute(args, exec) {
+    const workspaceRoot = await workspaceRootOf(exec);
+    const { config } = await readConfig();
+    const projectId = requireProjectId(args, "anyaudio_tts");
+    const provider = String(args.provider ?? config.tts.provider);
+    const info = providerInfo(provider);
+    if (!info) throw new Error(`unknown TTS provider "${provider}"; use ${Object.keys(TTS_PROVIDERS).join(" or ")}`);
+    const warnings = [];
+    const sampleRate = 48e3;
+    const items = resolveItems(args);
+    if (items.length === 1 && !items[0].text) throw new Error('anyaudio_tts needs "text" or a non-empty "items" array');
+    let resolution;
+    try {
+      resolution = resolveProviders(items, provider, { explicitFallback: args.provider !== void 0 && args.provider !== null });
+    } catch (error) {
+      if (error instanceof VoiceProviderMismatch) {
+        const voice = (items.find((item) => item.voice?.trim())?.voice ?? "").trim();
+        const failure = describeTtsFailure(TTS_FAILURE.voiceMismatch, {
+          voice,
+          voiceProvider: providerForVoice(voice)
+        });
+        return { ok: false, ...failure };
+      }
+      if (error.ok === false && error.code && error.message && error.next) {
+        return error;
+      }
+      throw error;
+    }
+    const { switches } = resolution;
+    const offered = new Set(ttsProvidersForHost());
+    const needsMimoKey = items.some((item) => item.provider === "mimo" && item.text);
+    const mimoKey = needsMimoKey ? await resolveMimoKey() : null;
+    const needsDeepSeekKey = items.some((item) => item.provider === "deepseek" && item.text);
+    const deepseekKey = needsDeepSeekKey ? await resolveDeepSeekKey() : null;
+    for (const change of switches) {
+      warnings.push(
+        `${change.label}: voice "${change.voice}" belongs to ${providerInfo(change.to).label}, so it is synthesised with ${providerInfo(change.to).label} instead of the configured ${providerInfo(change.from).label}. Pass "provider": "${change.from}" to force the other engine.`
+      );
+    }
+    const stamp = nowStamp();
+    const files = [];
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const label = items.length > 1 ? `item #${index + 1}` : "text";
+      const itemProvider = item.provider;
+      const itemInfo = providerInfo(itemProvider);
+      if (!offered.has(itemProvider)) {
+        const failure = describeTtsFailure(TTS_FAILURE.unsupported, { provider: itemProvider });
+        warnings.push(`${label}: ${failure.message} ${failure.next}`);
+        continue;
+      }
+      if (!item.text) {
+        warnings.push(`${label} has no text and was skipped`);
+        continue;
+      }
+      if (itemProvider === "mimo" && !mimoKey) {
+        const failure = describeTtsFailure(TTS_FAILURE.missingKey, { provider: "MiMo" });
+        warnings.push(`${label}: ${failure.message} ${failure.next}`);
+        continue;
+      }
+      if (itemProvider === "deepseek" && !deepseekKey) {
+        const failure = describeTtsFailure(TTS_FAILURE.missingKey, { provider: "DeepSeek" });
+        warnings.push(`${label}: ${failure.message} ${failure.next}`);
+        continue;
+      }
+      if (item.text.length > 4e3) warnings.push(`${label}: ${item.text.length} characters \u2014 the service may truncate long input`);
+      const voice = typeof item.voice === "string" && item.voice.trim() ? item.voice.trim() : configuredVoice(config, itemProvider) || providerInfo(itemProvider)?.voices?.[0] || "";
+      const edgeRate = item.rate ?? config.tts.edge.rate;
+      const edgePitch = item.pitch ?? config.tts.edge.pitch;
+      const edgeVolume = item.volume ?? config.tts.edge.volume;
+      const style = itemProvider === "mimo" ? [item.style, styleFromLegacy({ rate: edgeRate, pitch: edgePitch })].filter((part) => typeof part === "string" && part.trim()).join("\u3002") : void 0;
+      if (itemProvider === "deepseek") {
+        const dropped = deepSeekIgnoredControls({ rate: edgeRate, pitch: edgePitch, volume: edgeVolume });
+        if (dropped.length) {
+          warnings.push(`${label}: DeepSeek TTS has no ${dropped.join(", ")} control, so that part of the request was ignored. Use "style" (MiMo) or switch to Edge when the delivery has to be shaped.`);
+        }
+      }
+      const target = scratchPath(workspaceRoot, items.length > 1 ? `speech-${stamp}-${index + 1}.wav` : `speech-${stamp}.wav`);
+      await mkdir16(dirname14(target), { recursive: true });
+      let audio;
+      try {
+        audio = await synthesizeSpeech({
+          provider: itemProvider,
+          text: item.text,
+          voice,
+          rate: edgeRate,
+          pitch: edgePitch,
+          volume: edgeVolume,
+          style: itemProvider === "mimo" ? style : item.style,
+          proxy: typeof item.proxy === "string" && item.proxy.trim() ? item.proxy.trim() : (itemProvider === "mimo" ? config.tts.mimo.proxy : itemProvider === "deepseek" ? config.tts.deepseek.proxy : config.tts.edge.proxy) || void 0,
+          baseUrl: itemProvider === "deepseek" ? config.tts.deepseek.baseUrl : config.tts.mimo.baseUrl,
+          model: config.tts.mimo.model,
+          timeoutSec: itemProvider === "deepseek" ? config.tts.deepseek.timeoutSec : config.tts.mimo.timeoutSec,
+          apiKey: itemProvider === "deepseek" ? deepseekKey : mimoKey,
+          sampleRate,
+          signal: exec?.signal
+        });
+      } catch (error) {
+        await rollbackAttached(workspaceRoot, projectId, files);
+        throw new Error(`${itemInfo.label} failed for ${label} (${files.length > 0 ? `${files.length} clip${files.length === 1 ? "" : "s"} from this call were removed again` : "nothing was added"}): ${describeError(error)}`);
+      }
+      const wav = encodeWav({ sampleRate: audio.sampleRate, channels: audio.channels, bitDepth: 16 });
+      await (await import("node:fs/promises")).writeFile(target, wav);
+      const pcm = audio.channels;
+      const speaker = String(item.trackName ?? args.trackName ?? "").trim();
+      const voiceLabel = voiceDisplayName(voice);
+      const namedAlready = Boolean(voiceLabel) && (speaker === voiceLabel || speaker.endsWith(`\xB7 ${voiceLabel}`) || speaker.endsWith(` ${voiceLabel}`));
+      const trackName = speaker ? voiceLabel && !namedAlready ? `${speaker} \xB7 ${voiceLabel}` : speaker : voiceLabel ? `\u65C1\u767D \xB7 ${voiceLabel}` : "\u65C1\u767D";
+      const attached = await attachMaterialFile(workspaceRoot, projectId, target, {
+        kind: "tts",
+        trackName,
+        category: "tts",
+        snapshot: { text: item.text, provider: itemProvider, voice },
+        snapshotKind: "tts",
+        tool: "anyaudio_tts",
+        label: item.text.slice(0, 24),
+        startSec: item.startSec !== void 0 ? item.startSec : args.startSec,
+        autoStart: true,
+        allowOverlap: true
+      });
+      const delivered = await deliverCopy(target, deliveryPath({
+        workspaceRoot,
+        outputDir: config.output.dir,
+        requested: item.output,
+        stagedPath: target
+      }));
+      const projectCopy = join19(projectDir(workspaceRoot, projectId), attached.file);
+      await rm9(target, { force: true });
+      files.push({
+        file: relativeToWorkspace(workspaceRoot, projectCopy),
+        absolutePath: projectCopy,
+        ...delivered ? { delivered: relativeToWorkspace(workspaceRoot, delivered), deliveredAbsolutePath: delivered } : {},
+        durationSec: Number((pcm[0].length / audio.sampleRate).toFixed(3)),
+        sampleRate: audio.sampleRate,
+        peakDb: Number(toDb(peakOf(pcm)).toFixed(1)),
+        rmsDb: Number(toDb(rmsOf(pcm)).toFixed(1)),
+        provider: itemProvider,
+        voice,
+        text: item.text.slice(0, 120),
+        attached
+      });
+    }
+    if (files.length === 0) {
+      throw new Error(warnings.length > 0 ? `no narration was produced: ${warnings.join("; ")}` : "no narration was produced");
+    }
+    const usedProviders = [...new Set(files.map((file) => file.provider))];
+    return { ok: true, projectId, provider: usedProviders.length === 1 ? usedProviders[0] : usedProviders.join("+"), files, warnings };
+  }
+});
+
 // workbuddy/mcp/engine-tools.mjs
 import path5 from "node:path";
 var DEFINITIONS = [
@@ -32558,7 +32939,8 @@ var DEFINITIONS = [
   { definition: musicToolDefinition, engine: "music" },
   { definition: sfxToolDefinition, engine: null },
   { definition: singToolDefinition, engine: "singing" },
-  { definition: sourcesToolDefinition, engine: null }
+  { definition: sourcesToolDefinition, engine: null },
+  { definition: ttsToolDefinition, engine: null }
 ];
 var MISSING = {
   music: {
@@ -32571,7 +32953,7 @@ var MISSING = {
   }
 };
 var NEXT = '\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u91CC\u5B89\u88C5\u6216\u914D\u7F6E\u540E\u518D\u7EE7\u7EED\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\uFF0C\u4E0D\u8981\u5F39\u51FA"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u7684\u9009\u9879\uFF0C\u4E5F\u4E0D\u8981\u5148\u5199\u8C31\u6216\u505A\u522B\u7684\u524D\u7F6E\u5DE5\u4F5C\u3002';
-var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
+var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u914D\u97F3 / \u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
 function withWorkspace(parameters) {
   const base = parameters && typeof parameters === "object" ? parameters : { type: "object", properties: {} };
   const required = Array.isArray(base.required) ? base.required : [];
@@ -32609,6 +32991,24 @@ function engineTools() {
           settingsUrl: await settingsLink2(root2)
         };
       }
+      if (definition.name === "anyaudio_tts") {
+        const ready = await readiness();
+        const item = ready.items.tts;
+        if (item?.unavailable) {
+          return {
+            ...ttsFailureResponse("unsupported", { provider: ready.provider }),
+            next: "\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u6362\u5F15\u64CE\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u4FEE\u6539\u914D\u7F6E\u3002",
+            settingsUrl: await settingsLink2(root2)
+          };
+        }
+        if (item?.state === "missing") {
+          return {
+            ...ttsFailureResponse("missing_key", { provider: ready.provider }),
+            next: "\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u586B\u5BC6\u94A5\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u4FEE\u6539\u914D\u7F6E\u3002",
+            settingsUrl: await settingsLink2(root2)
+          };
+        }
+      }
       if (engine) {
         const ready = await readiness();
         if (ready.items[engine]?.state === "missing") {
@@ -32616,6 +33016,9 @@ function engineTools() {
         }
       }
       const result = await definition.execute(args, { agent: { workspaceRoot: root2 } });
+      if (definition.name === "anyaudio_tts" && result && result.ok === false && !result.settingsUrl) {
+        result.settingsUrl = await settingsLink2(root2);
+      }
       const reminders = await collectReminders(root2, ["tts", "sfx"]);
       if (reminders.length > 0 && result && typeof result === "object") result.reminders = reminders;
       return result;
@@ -32623,9 +33026,49 @@ function engineTools() {
   }));
 }
 
+// src/tools/switches.js
+var TOGGLEABLE_TOOL_IDS = ["music", "sfx", "tts", "sing", "sources"];
+var TOOL_NAME_TO_ID = {
+  anyaudio_music: "music",
+  anyaudio_sfx: "sfx",
+  anyaudio_tts: "tts",
+  anyaudio_sing: "sing",
+  anyaudio_sources: "sources"
+};
+function isToolEnabled(config, id) {
+  if (!TOOL_NAME_TO_ID[id] && !TOGGLEABLE_TOOL_IDS.includes(id)) return true;
+  return config?.tools?.[id] !== false;
+}
+function isToolNameEnabled(config, name) {
+  const id = TOOL_NAME_TO_ID[name];
+  return id === void 0 ? true : isToolEnabled(config, id);
+}
+function readToolSwitches() {
+  try {
+    return readConfigSync().config;
+  } catch {
+    return null;
+  }
+}
+function filterEnabledTools(tools, config) {
+  if (!config) return tools;
+  return tools.filter((tool) => isToolNameEnabled(config, tool.name));
+}
+function enabledTools(tools) {
+  return filterEnabledTools(tools, readToolSwitches());
+}
+
 // workbuddy/mcp/server.mjs
+setTtsHostServices({ supportedProviders: HOST_CAPABILITIES.ttsProviders });
+setCredentialResolver(async (ref) => {
+  const value = await getCredential(ref);
+  return value ? { value } : null;
+});
 var rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 var TOOL_LIST = [...TOOLS, ...engineTools()];
+function visibleTools() {
+  return enabledTools(TOOL_LIST);
+}
 function send(message) {
   process.stdout.write(JSON.stringify(message) + "\n");
 }
@@ -32635,6 +33078,15 @@ function text3(value) {
 async function callTool(name, args) {
   const tool = TOOL_LIST.find((candidate) => candidate.name === name);
   if (!tool) return { content: [{ type: "text", text: `unknown tool: ${name}` }], isError: true };
+  if (!isToolNameEnabled(readToolSwitches(), name)) {
+    return {
+      content: [{
+        type: "text",
+        text: `\u300C${name}\u300D\u5DF2\u5728 AnyAudio \u8BBE\u7F6E\u9875\u91CC\u88AB\u5173\u95ED\u3002\u4E0D\u8981\u91CD\u8BD5\uFF1B\u8FD9\u4E2A\u4EFB\u52A1\u786E\u5B9E\u9700\u8981\u5B83\u7684\u8BDD\uFF0C\u8BF7\u7528\u6237\u53BB\u8BBE\u7F6E\u9875\u6253\u5F00\u3002`
+      }],
+      isError: true
+    };
+  }
   try {
     const result = await tool.run(args ?? {});
     if (result && result.ok === false) {
@@ -32671,7 +33123,7 @@ function handle(raw) {
       jsonrpc: "2.0",
       id,
       result: {
-        tools: TOOL_LIST.map((tool) => ({
+        tools: visibleTools().map((tool) => ({
           name: tool.name,
           description: tool.description,
           inputSchema: tool.inputSchema
