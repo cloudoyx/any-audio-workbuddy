@@ -25677,6 +25677,15 @@ function normalizeHzText(value, fallback) {
   return `${Number(raw) >= 0 ? "+" : ""}${raw}Hz`;
 }
 var cache = { path: null, mtimeMs: 0, size: 0, value: null };
+var configListeners = /* @__PURE__ */ new Set();
+function notifyConfigChange(config) {
+  for (const listener of [...configListeners]) {
+    try {
+      listener(config);
+    } catch {
+    }
+  }
+}
 async function readConfig() {
   const path6 = configPath();
   let info2 = null;
@@ -25716,6 +25725,7 @@ async function updateConfig(patch) {
   const path6 = configPath();
   await writeConfigFile(path6, normalized.config);
   cache = { path: path6, mtimeMs: 0, size: 0, value: null };
+  notifyConfigChange(normalized.config);
   return { path: path6, config: normalized.config, issues: normalized.issues };
 }
 async function resetConfig() {
@@ -25723,6 +25733,7 @@ async function resetConfig() {
   const path6 = configPath();
   await writeConfigFile(path6, normalized.config);
   cache = { path: path6, mtimeMs: 0, size: 0, value: null };
+  notifyConfigChange(normalized.config);
   return { path: path6, config: normalized.config };
 }
 
