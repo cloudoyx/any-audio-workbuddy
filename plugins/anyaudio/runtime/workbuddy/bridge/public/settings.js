@@ -15235,6 +15235,9 @@
     "上移": "Move up",
     "下移": "Move down",
     "删除这个效果": "Remove this effect",
+    "这个效果来自旧工程。总线没有自己的长度：试听里它不生效；导出会按它改变整首的长度——慢速会在结尾被截断，快速会提前结束并把剩余时长补成静音。建议删除后再导出。": "This effect comes from an older project. The bus has no length of its own: the preview cannot play it, and an export changes the length of the whole mix — a slower speed is cut off at the end, a faster one ends early and pads the rest with silence. Delete it before exporting.",
+    "已恢复为 {0}": "Restored to {0}",
+    "需在 {0}–{1}，已恢复为 {2}": "Must be {0}–{1}; restored to {2}",
     "总线效果：作用在母带推子之后的整条混音上": "Bus effects: applied to the whole mix after the master fader",
     "总线": "Bus",
     "返回片段属性": "Back to clip properties",
@@ -15307,6 +15310,79 @@
     "关闭后模型不再配音；已生成的配音不会删除": "Turn off to stop the model narrating; narration already generated is not deleted",
     "唱歌（anyaudio_sing）": "Singing (anyaudio_sing)",
     "关闭后模型不再唱歌；已装的声库不会删除": "Turn off to stop the model singing; installed voicebanks are not deleted",
+    "耳朵（anyaudio_ears）": "Ears (anyaudio_ears)",
+    "关闭后模型不再分轨、听写、识谱；已下载的耳朵文件仍可在设置页管理": "Turn off to stop the model separating, transcribing and scoring; downloaded ears files are still managed on the settings page",
+    "耳朵": "Ears",
+    "耳朵状态": "Ears status",
+    "耳朵负责听：分轨、听写、识谱对齐。它只用自己的「耳朵基础环境」，和唱歌、VST3 各自独立、互不影响；不装耳朵时其他功能照常可用。": "The ears listen: separation, transcription and note alignment. They use their own ears base environment and stay independent of singing and VST3; everything else works without them.",
+    "耳朵基础环境：{0}": "Ears base environment: {0}",
+    "分轨（人声与其余）": "Separation (vocal and the rest)",
+    "英文听写（Whisper Medium）": "English dictation (Whisper Medium)",
+    "中文听写（FunASR）": "Chinese dictation (FunASR)",
+    "识谱（GAME 1.0.3）": "Scoring (GAME 1.0.3)",
+    "UVR-MDX-NET 把人声与其余声音分开，两条音频相加还原原曲。": "UVR-MDX-NET splits the voice from everything else; the two files add back to the original.",
+    "英文用 Whisper Medium 听写，给每个词带时间。中文不走它，中文用下面那套 FunASR。": "English is read by Whisper Medium, with a time for every word. Chinese does not use it; Chinese uses FunASR below.",
+    "中文用 FunASR 的 paraformer 组合（识别 + 断句 + 标点）听写，每个字带时间。它需要 torch 等重依赖，会单独装进耳朵目录下的一套环境里，不动已有的基础环境和英文听写。": "Chinese is read by FunASR's paraformer combination (recogniser + segmenter + punctuation), with a time for every character. It needs torch and other heavy dependencies, so it is installed into its own environment under the ears folder and leaves the base environment and English dictation untouched.",
+    "中文环境在，但依赖没装完：重新安装这一项即可。": "The Chinese environment is there but its dependencies are incomplete: install this item again.",
+    "中文环境还没建：安装这一项会一起建好（独立的 Python 环境，不动基础环境）。": "The Chinese environment is not built yet: installing this item builds it too (a separate Python environment; the base one is not touched).",
+    "这台机器上还留着旧的 Whisper small（兼容用）：能出词，但它不是达标配置——中文应为 FunASR，英文应为 Whisper Medium。": "This machine still has the old Whisper small (compatibility): it can produce words, but it is not the accepted configuration — Chinese should be FunASR and English should be Whisper Medium.",
+    "把人声听成音符，并把词挂到音上，产出可改的带词谱。": "Hears the voice as notes and attaches the words to them, giving an editable score with lyrics.",
+    "耳朵已就绪，接口与识谱都可用。": "The ears are ready: stems, text and scores all work.",
+    "尚未就绪：{0}": "Not ready yet: {0}",
+    "耳朵基础环境": "Ears base environment",
+    "存放位置：{0}": "Stored in {0}",
+    "该磁盘可用约 {0} GB": "About {0} GB free on that disk",
+    "运行环境在，但依赖没装完：请重新安装「耳朵基础环境」。": "The runtime is there but its dependencies are incomplete: install the ears base environment again.",
+    "按需勾选并一键安装": "Tick what you need, install in one click",
+    "只在明确勾选后下载。翻唱要三样；只知道词就只要耳朵基础环境 + 对应语言的听写；已有独立人声但缺谱则加识谱。": "Nothing downloads until you tick it. A cover needs all three; timed words need only the ears base plus the dictation for that language; an isolated vocal that needs a score adds scoring.",
+    "只供耳朵内部使用：独立的 Python 运行环境与依赖，和唱歌、VST3 各用一套，互不借用也不改版本。分轨、听写、识谱都要它。": "Used inside the ears only: an independent Python runtime and dependencies, separate from singing and VST3, with no shared packages or versions. Separation, transcription and scoring all need it.",
+    "只列出还没装的。全部装完后这一块会自动收起，之后仍能在「耳朵状态」里检查和移除。": "Only what is still missing is listed. Once everything is installed this block folds away; the ears status card still offers the check and removal.",
+    "管理安装": "Manage installation",
+    "管理耳朵文件": "Manage ears files",
+    "耳朵已经全部装好。需要腾空间时可以在这里单独移除；移除后随时能重装。": "Everything the ears need is installed. Remove a piece here when you need the space; you can install it again at any time.",
+    "已安装的耳朵组件": "Installed ears components",
+    "已安装 {0} 项": "{0} installed",
+    "管理已安装": "Manage installed",
+    "收起管理": "Done managing",
+    "移除「{0}」？只会删除耳朵自己下载的文件，其他插件和工程不受影响。": "Remove “{0}”? Only the files the ears downloaded are deleted; other plugins and projects are unaffected.",
+    "装耳朵": "Install the ears",
+    "耳朵负责听：把混合音频拆成人声与伴奏、把词听成带时间的文字、把人声听成可改的谱。翻唱、有声书加音效、给已有视频重做声音都要它。": "The ears listen: split a mix into vocal and backing, turn words into timed text, and turn a vocal into an editable score. Covers, audiobooks with effects and re-scoring a video all need them.",
+    "它只用自己的一套环境，和唱歌、VST3 互不影响；现在跳过，以后在设置页「耳朵」里装也一样。": "They use their own environment, independent of singing and VST3. Skipping now is fine: the ears can be installed later from the 耳朵 tab in Settings.",
+    "耳朵已就绪：分轨、听写、识谱都能用。": "The ears are ready: separation, transcription and scoring all work.",
+    "耳朵尚未就绪，装好上面列出的各项即可。": "The ears are not ready yet; install the items listed above.",
+    "听写按语言各用一套：中文用 FunASR（重依赖会单独装进耳朵目录），英文用 Whisper Medium。这一步按界面语言装其中一套，另一种以后在设置页补装；它下载量最大，所以留到最后。": "Dictation uses one model per language: FunASR for Chinese (its heavy dependencies go into a separate environment under the ears folder) and Whisper Medium for English. This step installs the one matching the interface language; the other can be added later from Settings. It downloads the most, which is why it comes last.",
+    "听写（中文或英文任一种）": "Dictation (Chinese or English)",
+    "需要重新加载一次": "One reload needed",
+    "正在运行的宿主还在用安装前的耳朵代码，它报不出中文听写的真实状态——磁盘上已经装好的模型和环境不受影响，也不需要重装。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可。": "The running host still uses the ears code from before this install, so it cannot report the real state of Chinese dictation — the models and environment already on disk are unaffected and nothing needs reinstalling. Restart DSH once (or reload the AnyAudio plugin) and open this page again.",
+    "宿主仍在用安装前的耳朵代码：重启一次 DSH 后再看这一页。": "The host still runs the ears code from before this install: restart DSH once and look at this page again.",
+    "正在运行的宿主还在用安装前的耳朵代码：这里报不出中文听写的真实状态，磁盘上已经装好的东西不受影响。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可，不需要重装。": "The running host still uses the ears code from before this install, so the real state of Chinese dictation cannot be shown here; what is already on disk is unaffected. Restart DSH once (or reload the AnyAudio plugin) and open this page again — nothing needs reinstalling.",
+    "安装耳朵": "Install the ears",
+    "耳朵已安装": "Ears installed",
+    "已安装 {0} 个音源（SF2 {1} 个、VST3 {2} 个）": "{0} sources installed (SF2: {1}, VST3: {2})",
+    "约 {0} MB": "about {0} MB",
+    "安装所选": "Install selected",
+    "检查环境": "Check environment",
+    "耳朵组件已安装": "Ears components installed",
+    "正在安装…": "Installing…",
+    "已有一个安装任务在进行": "An install is already running",
+    "环境检查通过（{0}）": "Environment check passed ({0})",
+    "缺少依赖：{0}": "Missing dependencies: {0}",
+    "环境检查没有通过：{0}": "The environment check failed: {0}",
+    "未知原因": "unknown reason",
+    "耳朵运行环境还没装：先安装「耳朵基础环境」。": "The ears runtime is not installed yet: install the ears base environment first.",
+    "依赖没装全：请重新安装「耳朵基础环境」。": "The dependencies are incomplete: install the ears base environment again.",
+    "磁盘空间不足：换一个磁盘或先清理空间，再安装。": "Not enough disk space: free some space (or use another disk) and install again.",
+    "缺少耳朵组件：按需勾选后点击「安装所选」。": "An ears component is missing: tick what you need and press Install selected.",
+    "下载失败：网络或镜像不可用，稍后重试即可，已下载的部分不会重来。": "The download failed: the network or mirror is unavailable. Retry later — what already downloaded is kept.",
+    "移除失败": "Removal failed",
+    "已移除所选文件": "Selected files removed",
+    "耳朵文件": "Ears files",
+    "听写与识别": "Dictation and recognition",
+    "听写按语言各用一个模型：中文走 FunASR，英文走 Whisper Medium（达标配置）。指定语言能减少自动判断的误差；旧的 Whisper small 只会作为兼容兜底，不算达标。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。": "Dictation uses one model per language: FunASR for Chinese, Whisper Medium for English (the accepted configuration). Pinning the language removes detection errors; the old Whisper small is only a compatibility fallback and does not count. Ask for a three-pass separation in the tool call when the vocal needs to be cleaner.",
+    "听写用同一个多语模型；指定语言能减少自动判断的误差。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。": "Transcription uses one multilingual model; naming the language avoids detection errors. When a cleaner vocal is needed, ask the tool for a three-pass separation.",
+    "默认听写语言": "Default transcription language",
+    "自动判断": "Detect automatically",
+    "CPU 线程": "CPU threads",
     "音源（anyaudio_sources）": "Sound sources (anyaudio_sources)",
     "查询与安装音源；关闭后需到设置页安装音源": "Inspect and install sound sources; when off, install them from the settings page",
     "按频段加减；六段够用": "Boost or cut per band; six is plenty",
@@ -15347,6 +15423,11 @@
     if (job?.errorCode === "FONT_DOWNLOAD_FAILED") {
       return translate(LANG, "下载失败。这台机器连不上 GitHub，可以挂代理后重试；或者先自己下载 .sf2 文件，再用「安装音源」填它的路径。");
     }
+    if (job?.errorCode === "ENV_MISSING") return translate(LANG, "耳朵运行环境还没装：先安装「耳朵基础环境」。");
+    if (job?.errorCode === "SELF_CHECK_FAILED") return translate(LANG, "依赖没装全：请重新安装「耳朵基础环境」。");
+    if (job?.errorCode === "NO_SPACE") return translate(LANG, "磁盘空间不足：换一个磁盘或先清理空间，再安装。");
+    if (job?.errorCode === "MISSING_COMPONENT") return translate(LANG, "缺少耳朵组件：按需勾选后点击「安装所选」。");
+    if (job?.errorCode === "DOWNLOAD_FAILED") return translate(LANG, "下载失败：网络或镜像不可用，稍后重试即可，已下载的部分不会重来。");
     return job?.error || "";
   }
 
@@ -15367,7 +15448,12 @@
     } catch {
       data = {};
     }
-    if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
+    if (!response.ok || data.ok === false) {
+      const error = new Error(data.error || `HTTP ${response.status}`);
+      error.code = data.code ?? null;
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -16506,7 +16592,8 @@
         const result = await installVoicebankZip(path);
         notify(t("声库已安装，刷新后即可选用"));
         setZipPath("");
-        await loadStatus();
+        const fresh = await loadStatus();
+        if (earsStatusStale(fresh)) notify(t("宿主仍在用安装前的耳朵代码：重启一次 DSH 后再看这一页。"), "error");
         await loadVoices();
         await reload();
       } catch (error) {
@@ -16654,6 +16741,375 @@
             h("div", { style: S.bar }, h("div", { style: S.barFill(gpuPercent) }))
           )
         ) : null
+      )
+    );
+  }
+  var EARS_STATUS_SCHEMA = 2;
+  function earsStatusStale(status) {
+    if (!status?.ok) return false;
+    return Number(status.schema ?? 0) < EARS_STATUS_SCHEMA;
+  }
+  var EARS_ITEM_TEXT = {
+    base: {
+      label: () => t("耳朵基础环境"),
+      desc: () => t("只供耳朵内部使用：独立的 Python 运行环境与依赖，和唱歌、VST3 各用一套，互不借用也不改版本。分轨、听写、识谱都要它。")
+    },
+    separate: {
+      label: () => t("分轨（人声与其余）"),
+      desc: () => t("UVR-MDX-NET 把人声与其余声音分开，两条音频相加还原原曲。")
+    },
+    transcribe: {
+      label: () => t("英文听写（Whisper Medium）"),
+      desc: () => t("英文用 Whisper Medium 听写，给每个词带时间。中文不走它，中文用下面那套 FunASR。")
+    },
+    "transcribe-zh": {
+      label: () => t("中文听写（FunASR）"),
+      desc: () => t("中文用 FunASR 的 paraformer 组合（识别 + 断句 + 标点）听写，每个字带时间。它需要 torch 等重依赖，会单独装进耳朵目录下的一套环境里，不动已有的基础环境和英文听写。")
+    },
+    score: {
+      label: () => t("识谱（GAME 1.0.3）"),
+      desc: () => t("把人声听成音符，并把词挂到音上，产出可改的带词谱。")
+    }
+  };
+  function earsInstallRows(status) {
+    if (!status?.ok) return [];
+    if (earsStatusStale(status)) return [];
+    const rows = [{
+      id: "base",
+      label: EARS_ITEM_TEXT.base.label(),
+      desc: EARS_ITEM_TEXT.base.desc(),
+      mb: status.base?.mb ?? null,
+      installed: Boolean(status.base?.installed),
+      detail: status.base?.runtimeInstalled && !status.base?.depsReady ? t("运行环境在，但依赖没装完：请重新安装「耳朵基础环境」。") : ""
+    }];
+    for (const component of status.components ?? []) {
+      const text = EARS_ITEM_TEXT[component.id];
+      if (!text) continue;
+      const env = component.env;
+      const detail = env && !env.ready ? env.runtimeInstalled ? t("中文环境在，但依赖没装完：重新安装这一项即可。") : t("中文环境还没建：安装这一项会一起建好（独立的 Python 环境，不动基础环境）。") : "";
+      rows.push({
+        id: component.id,
+        label: text.label(),
+        desc: text.desc(),
+        mb: component.mb ?? null,
+        installed: Boolean(component.installed),
+        detail,
+        envReady: env ? Boolean(env.ready) : null
+      });
+    }
+    return rows;
+  }
+  function earsInstallPlan(status, { managing = false, installing = false } = {}) {
+    const rows = earsInstallRows(status);
+    const missingRows = rows.filter((row) => !row.installed);
+    const installedRows = rows.filter((row) => row.installed);
+    const complete = rows.length > 0 && missingRows.length === 0;
+    return {
+      rows,
+      missingRows,
+      installedRows,
+      complete,
+      // An empty list means "the host has not answered", not "all installed".
+      showPanel: rows.length > 0 && (!complete || managing || installing)
+    };
+  }
+  function EarsTab({ state, reload, notify }) {
+    const [form, setForm] = (0, import_react2.useState)(() => state?.config?.ears ? JSON.parse(JSON.stringify(state.config.ears)) : null);
+    const [status, setStatus] = (0, import_react2.useState)(null);
+    const [job, setJob] = (0, import_react2.useState)(null);
+    const [busy, setBusy] = (0, import_react2.useState)("");
+    const [selected, setSelected] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
+    const [touched, setTouched] = (0, import_react2.useState)(false);
+    const [managing, setManaging] = (0, import_react2.useState)(false);
+    const loadStatus = (0, import_react2.useCallback)(async () => {
+      try {
+        const next = await api("/ears/status");
+        setStatus(next);
+        return next;
+      } catch (error) {
+        setStatus({ ok: false, error: error.message });
+        return null;
+      }
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      void loadStatus();
+    }, [loadStatus]);
+    (0, import_react2.useEffect)(() => {
+      if (!form && state?.config?.ears) setForm(JSON.parse(JSON.stringify(state.config.ears)));
+    }, [state, form]);
+    (0, import_react2.useEffect)(() => {
+      if (touched || !status?.ok) return;
+      const next = /* @__PURE__ */ new Set();
+      if (!status.base?.installed) next.add("base");
+      for (const component of status.components ?? []) {
+        if (component.id === "transcribe-zh") continue;
+        if (!component.installed) next.add(component.id);
+      }
+      setSelected(next);
+    }, [status, touched]);
+    (0, import_react2.useEffect)(() => {
+      let cancelled = false;
+      api("/jobs/active?kind=ears-install").then((data) => {
+        if (!cancelled && data.job) setJob(data.job);
+      }).catch(() => {
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      if (!job || job.status !== "running") return void 0;
+      const timer = setInterval(async () => {
+        try {
+          const data = await api(`/jobs?id=${encodeURIComponent(job.id)}`);
+          setJob(data.job);
+          if (data.job.status === "done") {
+            notify(t("耳朵组件已安装"));
+            await loadStatus();
+            await reload();
+          }
+          if (data.job.status === "error") notify(jobFailure(data.job), "error");
+        } catch (error) {
+          notify(error.message, "error");
+          setJob(null);
+        }
+      }, 800);
+      return () => clearInterval(timer);
+    }, [job, loadStatus, reload, notify]);
+    if (!form) return null;
+    async function save(patch) {
+      setBusy("save");
+      try {
+        const ears = { ...form, ...patch };
+        await api("/config", { method: "POST", body: { patch: { ears } } });
+        setForm(ears);
+        notify(t("已保存为默认值（新任务生效，正在运行的任务不受影响）"));
+        await reload();
+      } catch (error) {
+        notify(error.message, "error");
+      } finally {
+        setBusy("");
+      }
+    }
+    function toggle(id, checked) {
+      setTouched(true);
+      setSelected((current) => {
+        const next = new Set(current);
+        if (checked) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+    }
+    async function install() {
+      const items = [...selected].filter((id) => id !== "base" || selected.size > 0);
+      if (items.length === 0) return;
+      setBusy("install");
+      try {
+        const data = await api("/ears/install", { method: "POST", body: { items } });
+        setJob(data.job);
+        notify(data.reused ? t("已有一个安装任务在进行") : t("安装已开始，关掉设置页后仍会继续"));
+      } catch (error) {
+        notify(error.message, "error");
+      } finally {
+        setBusy("");
+      }
+    }
+    async function check() {
+      setBusy("check");
+      try {
+        const data = await api("/ears/check");
+        if (data.ok && data.ok !== false && data.python) {
+          const missing = Object.entries(data.modules ?? {}).filter(([, value]) => String(value).startsWith("missing")).map(([name]) => name);
+          if (missing.length === 0) notify(t("环境检查通过（{0}）", data.python));
+          else notify(t("缺少依赖：{0}", missing.join("、")), "error");
+        } else {
+          const known = jobFailure({ errorCode: data.code, error: data.error });
+          notify(known || t("环境检查没有通过：{0}", data.error ?? t("未知原因")), "error");
+        }
+        await loadStatus();
+      } catch (error) {
+        notify(jobFailure({ errorCode: error.code, error: error.message }) || error.message, "error");
+      } finally {
+        setBusy("");
+      }
+    }
+    async function remove(items) {
+      if (!items?.length) return;
+      const labels = items.map((id) => EARS_ITEM_TEXT[id]?.label() ?? id).join("、");
+      if (!window.confirm(t("移除「{0}」？只会删除耳朵自己下载的文件，其他插件和工程不受影响。", labels))) return;
+      setBusy("remove");
+      try {
+        const data = await api("/ears/remove", { method: "POST", body: { items } });
+        if (data.ok === false) notify(data.error ?? t("移除失败"), "error");
+        else notify(t("已移除所选文件"));
+        setTouched(false);
+        setManaging(false);
+        await loadStatus();
+      } catch (error) {
+        notify(error.message, "error");
+      } finally {
+        setBusy("");
+      }
+    }
+    const installing = Boolean(job && job.status === "running");
+    const percent = job && job.total ? job.received / job.total * 100 : null;
+    const earsItemIds = ["separate", "transcribe", "transcribe-zh", "score"];
+    const readyOf = (id) => {
+      if (id === "transcribe") return Boolean(status?.transcribe?.en?.ready ?? status?.ready?.transcribe);
+      if (id === "transcribe-zh") return Boolean(status?.transcribe?.zh?.ready ?? status?.ready?.["transcribe-zh"]);
+      return Boolean(status?.ready?.[id]);
+    };
+    const dictationReady = readyOf("transcribe") || readyOf("transcribe-zh");
+    const ready = Boolean(status?.ok && status.base?.installed && status.ready?.separate && status.ready?.score && dictationReady);
+    const staleHost = earsStatusStale(status);
+    const plan = earsInstallPlan(status, { managing, installing });
+    const { missingRows, installedRows, complete, showPanel } = plan;
+    const freeGb = status?.disk?.freeBytes ? (status.disk.freeBytes / 1024 ** 3).toFixed(1) : null;
+    const missingReady = status?.ok ? [
+      ...["separate", "score"].filter((id) => !readyOf(id)).map((id) => EARS_ITEM_TEXT[id].label()),
+      ...dictationReady ? [] : [t("听写（中文或英文任一种）")]
+    ] : [];
+    const checkButton = h(Btn, { disabled: busy === "check" || installing, onClick: check }, t("检查环境"));
+    return h(
+      import_react2.Fragment,
+      null,
+      h(
+        Card,
+        {
+          title: t("耳朵状态"),
+          desc: t("耳朵负责听：分轨、听写、识谱对齐。它只用自己的「耳朵基础环境」，和唱歌、VST3 各自独立、互不影响；不装耳朵时其他功能照常可用。")
+        },
+        status?.ok ? h(
+          import_react2.Fragment,
+          null,
+          staleHost ? h(
+            import_react2.Fragment,
+            null,
+            h("div", { style: S.chip }, t("需要重新加载一次")),
+            h("div", { style: S.desc }, t("正在运行的宿主还在用安装前的耳朵代码，它报不出中文听写的真实状态——磁盘上已经装好的模型和环境不受影响，也不需要重装。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可。"))
+          ) : h(
+            import_react2.Fragment,
+            null,
+            h(
+              "div",
+              { style: S.row },
+              h("span", { style: S.chip }, t("耳朵基础环境：{0}", status.base?.installed ? t("已安装") : t("未安装"))),
+              ...earsItemIds.map((id) => h(
+                "span",
+                { key: id, style: S.chip },
+                `${EARS_ITEM_TEXT[id].label()}：${readyOf(id) ? t("已安装") : t("未安装")}`
+              ))
+            ),
+            h("div", { style: S.desc }, ready ? t("耳朵已就绪，接口与识谱都可用。") : t("尚未就绪：{0}", missingReady.join("、") || t("耳朵基础环境")))
+          ),
+          status.transcribe?.legacy?.installed && !status.transcribe?.compliant ? h("div", { style: S.desc }, t("这台机器上还留着旧的 Whisper small（兼容用）：能出词，但它不是达标配置——中文应为 FunASR，英文应为 Whisper Medium。")) : null,
+          status.paths?.root ? h("div", { style: S.mono }, t("存放位置：{0}", status.paths.root)) : null,
+          freeGb ? h("div", { style: S.desc }, t("该磁盘可用约 {0} GB", freeGb)) : null,
+          status.base?.runtimeInstalled && !status.base?.depsReady ? h("div", { style: S.desc }, t("运行环境在，但依赖没装完：请重新安装「耳朵基础环境」。")) : null,
+          h(
+            "div",
+            { style: S.row },
+            checkButton,
+            complete && !showPanel ? h(Btn, { onClick: () => setManaging(true) }, t("管理安装")) : null
+          )
+        ) : h("p", { style: S.desc }, status?.error ? t("状态检测失败：{0}", status.error) : t("正在检测…"))
+      ),
+      showPanel ? h(
+        Card,
+        {
+          title: complete ? t("管理耳朵文件") : t("按需勾选并一键安装"),
+          desc: complete ? t("耳朵已经全部装好。需要腾空间时可以在这里单独移除；移除后随时能重装。") : t("只列出还没装的。全部装完后这一块会自动收起，之后仍能在「耳朵状态」里检查和移除。")
+        },
+        ...missingRows.map((row) => h(
+          "div",
+          { key: row.id, style: { ...S.row, alignItems: "flex-start", flexDirection: "column", gap: 2, marginBottom: 8 } },
+          h(Switch, {
+            checked: selected.has(row.id),
+            onChange: (checked) => toggle(row.id, checked),
+            label: `${row.label}　${row.mb ? t("约 {0} MB", row.mb) : ""}`,
+            title: row.desc
+          }),
+          h("span", { style: S.desc }, `${row.desc}${row.detail ? `　${row.detail}` : ""}`)
+        )),
+        installedRows.length && (complete || managing) ? h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: 6, marginTop: 4 } },
+          h("span", { style: { ...S.label, color: C.muted } }, t("已安装的耳朵组件")),
+          ...installedRows.map((row) => h(
+            "div",
+            { key: row.id, style: { ...S.row, alignItems: "flex-start" } },
+            h(
+              "span",
+              { style: { flex: 1, minWidth: 0 } },
+              h("span", { style: { fontWeight: 600 } }, row.label),
+              h("span", { style: S.desc }, `　${t("已安装")}${row.mb ? ` · ${t("约 {0} MB", row.mb)}` : ""}`)
+            ),
+            h(Btn, {
+              disabled: installing || busy === "remove",
+              onClick: () => void remove([row.id])
+            }, t("移除"))
+          ))
+        ) : null,
+        !complete && !managing && installedRows.length ? h(
+          "div",
+          { style: S.row },
+          h("span", { style: S.desc }, t("已安装 {0} 项", installedRows.length)),
+          h(Btn, { onClick: () => setManaging(true) }, t("管理已安装"))
+        ) : null,
+        h(
+          "div",
+          { style: S.row },
+          missingRows.length ? h(Btn, {
+            kind: "primary",
+            disabled: installing || selected.size === 0 || busy === "install",
+            onClick: install
+          }, installing ? t("正在安装…") : t("安装所选")) : null,
+          complete || managing ? h(Btn, { disabled: installing, onClick: () => setManaging(false) }, t("收起管理")) : null
+        ),
+        job ? h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: 4 } },
+          h(
+            "div",
+            { style: { ...S.row, justifyContent: "space-between" } },
+            h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")}${percent !== null ? ` ${Math.round(percent)}%` : ""}${job.message ? ` · ${job.message}` : ""}` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job))),
+            job.total ? h("span", { style: S.mono }, `${bytes(job.received)} / ${bytes(job.total)}`) : null
+          ),
+          h("div", { style: S.bar }, h("div", { style: S.barFill(percent ?? (job.status === "done" ? 100 : 0)) }))
+        ) : null
+      ) : null,
+      h(
+        Card,
+        {
+          title: t("听写与识别"),
+          desc: t("听写按语言各用一个模型：中文走 FunASR，英文走 Whisper Medium（达标配置）。指定语言能减少自动判断的误差；旧的 Whisper small 只会作为兼容兜底，不算达标。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。")
+        },
+        h(
+          "div",
+          { style: S.row },
+          h(
+            Field,
+            { label: t("默认听写语言") },
+            h(Select, {
+              value: form.language,
+              onChange: (value) => void save({ language: value }),
+              options: [
+                { value: "auto", label: t("自动判断") },
+                { value: "zh", label: t("中文") },
+                { value: "en", label: "English" }
+              ]
+            })
+          ),
+          h(
+            Field,
+            { label: t("CPU 线程") },
+            h(Select, {
+              value: String(form.threads),
+              onChange: (value) => void save({ threads: Number(value) }),
+              options: [2, 4, 6, 8].map((value) => ({ value: String(value), label: String(value) }))
+            })
+          )
+        )
       )
     );
   }
@@ -16885,6 +17341,7 @@
     { id: "sfx", label: () => t("音效（anyaudio_sfx）"), desc: () => t("本地音效库 + 线上 CC0 回退；已装的音效包不会删除，重新打开即可使用") },
     { id: "tts", label: () => t("配音（anyaudio_tts）"), desc: () => t("关闭后模型不再配音；已生成的配音不会删除") },
     { id: "sing", label: () => t("唱歌（anyaudio_sing）"), desc: () => t("关闭后模型不再唱歌；已装的声库不会删除") },
+    { id: "ears", label: () => t("耳朵（anyaudio_ears）"), desc: () => t("关闭后模型不再分轨、听写、识谱；已下载的耳朵文件仍可在设置页管理") },
     { id: "sources", label: () => t("音源（anyaudio_sources）"), desc: () => t("查询与安装音源；关闭后需到设置页安装音源") }
   ];
   function ToolSwitches({ state, reload, notify }) {
@@ -17021,6 +17478,7 @@
       { id: "fxlib", label: t("音效"), render: () => h(FxLibTab, { state, reload, notify }) },
       { id: "tts", label: t("配音"), render: () => h(TtsTab, { state, reload, notify }) },
       { id: "singing", label: t("唱歌"), render: () => h(SingingTab, { state, reload, notify }) },
+      { id: "ears", label: t("耳朵"), render: () => h(EarsTab, { state, reload, notify }) },
       { id: "mix", label: t("混音"), render: () => h(MixTab, { state, reload, notify }) },
       { id: "advanced", label: t("高级"), render: () => h(AdvancedTab, { state, reload, notify }) }
     ], [state, reload, notify]);

@@ -2233,16 +2233,16 @@ var require_extension = __commonJS({
         throw new SyntaxError("Unexpected end of input");
       }
       if (end === -1) end = i;
-      const token = header.slice(start, end);
+      const token3 = header.slice(start, end);
       if (extensionName === void 0) {
-        push(offers, token, params);
+        push(offers, token3, params);
       } else {
         if (paramName === void 0) {
-          push(params, token, true);
+          push(params, token3, true);
         } else if (mustUnescape) {
-          push(params, paramName, token.replace(/\\/g, ""));
+          push(params, paramName, token3.replace(/\\/g, ""));
         } else {
-          push(params, paramName, token);
+          push(params, paramName, token3);
         }
         push(offers, extensionName, params);
       }
@@ -2276,7 +2276,7 @@ var require_websocket = __commonJS({
     var http2 = __require("http");
     var net = __require("net");
     var tls = __require("tls");
-    var { randomBytes: randomBytes2, createHash: createHash7 } = __require("crypto");
+    var { randomBytes: randomBytes4, createHash: createHash9 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -2827,7 +2827,7 @@ var require_websocket = __commonJS({
         }
       }
       const defaultPort = isSecure ? 443 : 80;
-      const key = randomBytes2(16).toString("base64");
+      const key = randomBytes4(16).toString("base64");
       const request = isSecure ? https2.request : http2.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
@@ -2957,7 +2957,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash7("sha1").update(key + GUID).digest("base64");
+        const digest = createHash9("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -3238,7 +3238,7 @@ var require_stream = __commonJS({
       };
       duplex._final = function(callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open3() {
+          ws.once("open", function open6() {
             duplex._final(callback);
           });
           return;
@@ -3259,7 +3259,7 @@ var require_stream = __commonJS({
       };
       duplex._write = function(chunk, encoding, callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open3() {
+          ws.once("open", function open6() {
             duplex._write(chunk, encoding, callback);
           });
           return;
@@ -3326,7 +3326,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http2 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash7 } = __require("crypto");
+    var { createHash: createHash9 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -3633,7 +3633,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash7("sha1").update(key + GUID).digest("base64");
+        const digest = createHash9("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -4453,8 +4453,8 @@ var require_helpers = __commonJS({
     function req(url, opts = {}) {
       const href = typeof url === "string" ? url : url.href;
       const req2 = (href.startsWith("https:") ? https2 : http2).request(url, opts);
-      const promise = new Promise((resolve11, reject) => {
-        req2.once("response", resolve11).once("error", reject).end();
+      const promise = new Promise((resolve17, reject) => {
+        req2.once("response", resolve17).once("error", reject).end();
       });
       req2.then = promise.then.bind(promise);
       return req2;
@@ -4631,7 +4631,7 @@ var require_parse_proxy_response = __commonJS({
     var debug_1 = __importDefault(require_src());
     var debug = (0, debug_1.default)("https-proxy-agent:parse-proxy-response");
     function parseProxyResponse(socket) {
-      return new Promise((resolve11, reject) => {
+      return new Promise((resolve17, reject) => {
         let buffersLength = 0;
         const buffers = [];
         function read() {
@@ -4697,7 +4697,7 @@ var require_parse_proxy_response = __commonJS({
           }
           debug("got proxy server response: %o %o", firstLine, headers);
           cleanup();
-          resolve11({
+          resolve17({
             connect: {
               statusCode,
               statusText,
@@ -4768,7 +4768,7 @@ var require_dist2 = __commonJS({
       }
       return options;
     };
-    var HttpsProxyAgent2 = class extends agent_base_1.Agent {
+    var HttpsProxyAgent3 = class extends agent_base_1.Agent {
       constructor(proxy, opts) {
         super(opts);
         this.options = { path: void 0 };
@@ -4847,8 +4847,8 @@ var require_dist2 = __commonJS({
         return fakeSocket;
       }
     };
-    HttpsProxyAgent2.protocols = ["http", "https"];
-    exports.HttpsProxyAgent = HttpsProxyAgent2;
+    HttpsProxyAgent3.protocols = ["http", "https"];
+    exports.HttpsProxyAgent = HttpsProxyAgent3;
     function resume(socket) {
       socket.resume();
     }
@@ -4940,7 +4940,7 @@ var require_edge_tts = __commonJS({
           },
           agent: this.proxy ? new https_proxy_agent_1.HttpsProxyAgent(this.proxy) : void 0
         });
-        return new Promise((resolve11, reject) => {
+        return new Promise((resolve17, reject) => {
           wsConnect.on("open", () => {
             wsConnect.send(`Content-Type:application/json; charset=utf-8\r
 Path:speech.config\r
@@ -4960,7 +4960,7 @@ Path:speech.config\r
             }
           }
         `);
-            resolve11(wsConnect);
+            resolve17(wsConnect);
           });
           wsConnect.on("error", (err) => {
             reject(err);
@@ -4991,7 +4991,7 @@ Path:speech.config\r
       }
       async ttsPromise(text3, audioPath) {
         const _wsConnect = await this._connectWebSocket();
-        return new Promise((resolve11, reject) => {
+        return new Promise((resolve17, reject) => {
           let audioStream = (0, node_fs_1.createWriteStream)(audioPath);
           let subFile = [];
           let timeout = setTimeout(() => reject("Timed out"), this.timeout);
@@ -5011,7 +5011,7 @@ Path:speech.config\r
                     this._saveSubFile(subFile, text3, audioPath);
                   }
                   clearTimeout(timeout);
-                  resolve11();
+                  resolve17();
                 });
               } else if (message.includes("Path:audio.metadata")) {
                 try {
@@ -5052,8 +5052,8 @@ Path:ssml\r
         const _wsConnect = await this._connectWebSocket();
         const queue = [];
         let resolveWait = null;
-        const waitNext = () => new Promise((resolve11) => {
-          resolveWait = resolve11;
+        const waitNext = () => new Promise((resolve17) => {
+          resolveWait = resolve17;
         });
         let timeout = setTimeout(() => {
           if (resolveWait) {
@@ -5157,9 +5157,9 @@ import { rmSync as rmSync2 } from "node:fs";
 
 // workbuddy/bridge/server.mjs
 import { createServer } from "node:http";
-import { createReadStream as createReadStream4, existsSync as existsSync8, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2, promises as fsp } from "node:fs";
+import { createReadStream as createReadStream5, existsSync as existsSync13, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2, promises as fsp } from "node:fs";
 import path4 from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { fileURLToPath as fileURLToPath5 } from "node:url";
 
 // workbuddy/bridge/paths.mjs
 import { createHash } from "node:crypto";
@@ -5198,9 +5198,9 @@ var MediaRegistry = class {
     });
     this.byId = /* @__PURE__ */ new Map();
   }
-  inside(realPath) {
+  inside(realPath2) {
     return this.roots.some((root2) => {
-      const rel = path2.relative(root2, realPath);
+      const rel = path2.relative(root2, realPath2);
       return rel !== "" && !rel.startsWith("..") && !path2.isAbsolute(rel);
     });
   }
@@ -5209,8 +5209,8 @@ var MediaRegistry = class {
     if (!this.inside(real)) {
       throw Object.assign(new Error("OUTSIDE_ALLOWED_ROOTS"), { code: "OUTSIDE_ALLOWED_ROOTS" });
     }
-    const stat13 = statSync(real);
-    const id = "m_" + createHash("sha1").update(`${real}\0${stat13.size}\0${stat13.mtimeMs}`).digest("hex").slice(0, 16);
+    const stat15 = statSync(real);
+    const id = "m_" + createHash("sha1").update(`${real}\0${stat15.size}\0${stat15.mtimeMs}`).digest("hex").slice(0, 16);
     this.byId.set(id, real);
     return id;
   }
@@ -5266,14 +5266,14 @@ var DEFAULT_PORT_BASE = 47600;
 var DEFAULT_PORT_SPAN = 10;
 var ADDRESS_FILE = "bridge-address.json";
 function listenOnLoopback(server, port, host = "127.0.0.1") {
-  return new Promise((resolve11, reject) => {
+  return new Promise((resolve17, reject) => {
     const onError = (err) => {
       server.off("listening", onListening);
       reject(err);
     };
     const onListening = () => {
       server.off("error", onError);
-      resolve11(server.address());
+      resolve17(server.address());
     };
     server.once("error", onError);
     server.once("listening", onListening);
@@ -5313,11 +5313,11 @@ function readAddressFile(dataDir2) {
 }
 
 // src/host/routes.js
-import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
-import { existsSync as existsSync7, readFileSync as readFileSync4 } from "node:fs";
-import { cp, mkdir as mkdir12, readFile as readFile10, readdir as readdir9, realpath as realpath2, rm as rm7, stat as stat12, writeFile as writeFile8 } from "node:fs/promises";
+import { createHash as createHash8, randomUUID as randomUUID2 } from "node:crypto";
+import { existsSync as existsSync12, readFileSync as readFileSync8 } from "node:fs";
+import { cp, mkdir as mkdir16, readFile as readFile15, readdir as readdir10, realpath as realpath2, rm as rm11, stat as stat14, writeFile as writeFile13 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename11, dirname as dirname12, extname as extname3, join as join17, resolve as resolve10 } from "node:path";
+import { basename as basename16, dirname as dirname15, extname as extname5, join as join25, resolve as resolve16 } from "node:path";
 
 // src/audio/fonts.js
 import { createHash as createHash2 } from "node:crypto";
@@ -7325,7 +7325,7 @@ var MIDIUtils = class MIDIUtils2 {
   * @param data Data, can be multiple bytes.
   */
   static gs(a1, a2, a3, data) {
-    const checksum = 128 - (a1 + a2 + a3 + data.reduce((sum, cur) => sum + cur, 0)) % 128 & 127;
+    const checksum = 128 - (a1 + a2 + a3 + data.reduce((sum2, cur) => sum2 + cur, 0)) % 128 & 127;
     return [
       65,
       16,
@@ -15421,7 +15421,7 @@ var DownloadableSounds = class DownloadableSounds2 extends DLSVerifier {
       options.progressFunction?.(written / this.samples.length);
       SpessaLog.info(`%cWrote sample %c${written}. ${s.name}%c of %c${this.samples.length}.`, ConsoleColors.info, ConsoleColors.recognized, ConsoleColors.info, ConsoleColors.recognized);
       ptblOffsets.push(currentIndex);
-      currentIndex += out2.reduce((sum, cur) => sum + cur.length, 0);
+      currentIndex += out2.reduce((sum2, cur) => sum2 + cur.length, 0);
       samples.push(...out2);
       written++;
     }
@@ -25056,7 +25056,7 @@ function resampleChannel(src, ratio, outFrames) {
   for (let i = 0; i < outFrames; i++) {
     const x = i / ratio;
     const center = Math.floor(x);
-    let sum = 0;
+    let sum2 = 0;
     let weight = 0;
     for (let k2 = center - taps + 1; k2 <= center + taps; k2++) {
       if (k2 < 0 || k2 >= src.length) continue;
@@ -25065,10 +25065,10 @@ function resampleChannel(src, ratio, outFrames) {
       const sinc = d === 0 ? 1 : Math.sin(arg) / arg;
       const window2 = Math.abs(d) >= taps ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * d / taps) + 0.08 * Math.cos(2 * Math.PI * d / taps);
       const coefficient = sinc * window2;
-      sum += src[k2] * coefficient;
+      sum2 += src[k2] * coefficient;
       weight += coefficient;
     }
-    out[i] = weight !== 0 ? sum / weight : 0;
+    out[i] = weight !== 0 ? sum2 / weight : 0;
   }
   return out;
 }
@@ -25083,16 +25083,16 @@ function peakOf(channels) {
   return peak;
 }
 function rmsOf(channels, start = 0, end = Infinity) {
-  let sum = 0;
+  let sum2 = 0;
   let count = 0;
   for (const channel of channels) {
     const last = Math.min(channel.length, end);
     for (let i = Math.max(0, start); i < last; i++) {
-      sum += channel[i] * channel[i];
+      sum2 += channel[i] * channel[i];
       count++;
     }
   }
-  return count ? Math.sqrt(sum / count) : 0;
+  return count ? Math.sqrt(sum2 / count) : 0;
 }
 function toDb(linear) {
   return linear > 0 ? 20 * Math.log10(linear) : -Infinity;
@@ -25265,7 +25265,7 @@ async function renderCompiled(compiled, options) {
     peakDb: toDb(peakOf([left, right])),
     rmsDb: toDb(rmsOf([left, right])),
     brokenSamples: broken,
-    notes: tracks.reduce((sum, track) => sum + track.notes.length, 0),
+    notes: tracks.reduce((sum2, track) => sum2 + track.notes.length, 0),
     voices: synth.voiceCount
   };
 }
@@ -25383,6 +25383,12 @@ var DEFAULTS = {
     device: "auto",
     idleSec: 60
   },
+  // Ears: own root, own runtime, own switch. Only preferences live here — what
+  // is installed is read from disk, never recorded in the config.
+  ears: {
+    language: "auto",
+    threads: 4
+  },
   music: {
     font: "",
     peakDb: -3,
@@ -25413,8 +25419,9 @@ var DEFAULTS = {
 };
 var PROVIDERS = ["edge", "mimo", "deepseek"];
 var UI_LANGUAGES = ["auto", "zh", "en"];
+var EARS_LANGUAGES = ["auto", "zh", "en"];
 var SINGING_DEVICES = ["auto", "cpu", "cuda"];
-var TOOL_IDS = ["music", "sfx", "tts", "sing", "sources"];
+var TOOL_IDS = ["music", "sfx", "tts", "sing", "sources", "ears"];
 function configPath() {
   const override = process.env.ANYAUDIO_CONFIG;
   if (override && override.trim()) return join4(override.trim());
@@ -25488,6 +25495,11 @@ function normalizeConfig(input) {
   const singingRaw = isPlainObject(raw.singing) ? raw.singing : {};
   const singingDevice = SINGING_DEVICES.includes(singingRaw.device) ? singingRaw.device : DEFAULTS.singing.device;
   if (singingRaw.device !== void 0 && singingDevice !== singingRaw.device) issues.push(`singing.device "${String(singingRaw.device)}" is unknown; using "${singingDevice}"`);
+  const earsRaw = isPlainObject(raw.ears) ? raw.ears : {};
+  const earsLanguage = EARS_LANGUAGES.includes(earsRaw.language) ? earsRaw.language : DEFAULTS.ears.language;
+  if (earsRaw.language !== void 0 && earsLanguage !== earsRaw.language) {
+    issues.push(`ears.language "${String(earsRaw.language)}" is unknown; using "${earsLanguage}"`);
+  }
   const musicRaw = isPlainObject(raw.music) ? raw.music : {};
   const music = {
     font: typeof musicRaw.font === "string" ? musicRaw.font.trim() : DEFAULTS.music.font,
@@ -25600,6 +25612,10 @@ function normalizeConfig(input) {
         voicebank: typeof singingRaw.voicebank === "string" && singingRaw.voicebank.trim() ? singingRaw.voicebank.trim() : DEFAULTS.singing.voicebank,
         device: singingDevice,
         idleSec: Math.round(clampNumber(singingRaw.idleSec, 0, 3600, DEFAULTS.singing.idleSec))
+      },
+      ears: {
+        language: earsLanguage,
+        threads: Math.round(clampNumber(earsRaw.threads, 1, 32, DEFAULTS.ears.threads))
       },
       music,
       vst3: { plugins: vst3Plugins, hidden: vst3Hidden, timbres: vst3Timbres },
@@ -26222,7 +26238,7 @@ function resolveInstrument(spec) {
     if (Number.isInteger(asNumber) && asNumber >= 0 && asNumber <= 127) return { program: asNumber, bank: 0, label: `program ${asNumber}` };
     const nearby = suggestInstruments(key);
     throw new Error(
-      `unknown instrument "${spec}"; ${nearby.length > 0 ? `closest names: ${nearby.join(", ")}. ` : "there is nothing close to that name. "}The full list is in the anyaudio-scoring skill, or pass a GM program number.`
+      `unknown instrument "${spec}"; ${nearby.length > 0 ? `closest names: ${nearby.join(", ")}. ` : "there is nothing close to that name. "}Use anyaudio_sources action "instruments" for GM aliases, or pass a GM program number.`
     );
   }
   if (typeof spec === "object") {
@@ -26722,6 +26738,30 @@ import { basename as basename6, extname as extname2, join as join7 } from "node:
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename as basename5, dirname as dirname4, isAbsolute as isAbsolute2, join as join6, relative as relative2, resolve as resolve4 } from "node:path";
+var workingDirectoryService;
+async function workspaceRootOf(exec) {
+  const agent = exec?.agent;
+  if (workingDirectoryService && agent) {
+    try {
+      const cwd = await workingDirectoryService.ensure(agent, exec.signal);
+      if (typeof cwd === "string" && cwd.trim()) return resolve4(cwd);
+    } catch {
+    }
+  }
+  const candidates = [
+    agent?.session?.header?.cwd,
+    agent?.workspaceRoot,
+    agent?.session?.workspaceRoot,
+    agent?.session?.workspace?.path,
+    agent?.workspace?.path,
+    process.env.DSH_WORKSPACE,
+    process.env.DSH_WORKSPACE_ROOT
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return resolve4(candidate);
+  }
+  return null;
+}
 function outputDir(workspaceRoot) {
   return join6(workspaceRoot, ".anyaudio", "out");
 }
@@ -26730,6 +26770,11 @@ function scratchDir(workspaceRoot) {
 }
 function scratchPath(workspaceRoot, defaultName) {
   return join6(scratchDir(workspaceRoot), defaultName);
+}
+function relativeToWorkspace(workspaceRoot, path6) {
+  if (!workspaceRoot) return path6;
+  const rel = relative2(workspaceRoot, path6);
+  return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : path6;
 }
 var ffmpegCache;
 function probeBinary(command) {
@@ -26830,6 +26875,28 @@ function runFfmpeg(command, args, { timeoutMs = 6e5, signal } = {}) {
       else settle(() => reject(new Error(`ffmpeg exited with code ${code}: ${stderr.trim().split("\n").slice(-3).join(" ")}`)));
     });
   });
+}
+var textBlocks = (text3) => [{ type: "text", text: text3 }];
+var textRenderer = (summarize) => (args, value) => textBlocks(summarize(args, value));
+function jsonSafe(value) {
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value !== null && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === void 0 || typeof item === "function") continue;
+      out[key] = jsonSafe(item);
+    }
+    return out;
+  }
+  if (typeof value === "number") return Number.isFinite(value) ? value : -120;
+  return value;
+}
+function finalizeTool(definition) {
+  const execute = definition.execute;
+  return {
+    ...definition,
+    execute: async (args, exec) => jsonSafe(await execute(args, exec))
+  };
 }
 
 // src/audio/mux.js
@@ -26942,7 +27009,7 @@ async function scanPackFolder(dir, { packId, signal, onProgress } = {}) {
   }
   const ffmpeg = findFfmpeg();
   if (!ffmpeg) throw new Error("ffmpeg not found; reading the duration of each file needs it (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
-  const total = groups.reduce((sum, group) => sum + group.files.length, 0);
+  const total = groups.reduce((sum2, group) => sum2 + group.files.length, 0);
   const sounds = [];
   const seen = /* @__PURE__ */ new Set();
   let done = 0;
@@ -27292,7 +27359,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve11, reject) => {
+  return new Promise((resolve17, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -27311,7 +27378,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
       (response) => {
         const chunks = [];
         response.on("data", (chunk) => chunks.push(chunk));
-        response.on("end", () => resolve11({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        response.on("end", () => resolve17({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
         response.on("error", reject);
       }
     );
@@ -27414,7 +27481,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve11, reject) => {
+  return new Promise((resolve17, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -27433,7 +27500,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
       (response) => {
         const chunks = [];
         response.on("data", (chunk) => chunks.push(chunk));
-        response.on("end", () => resolve11({
+        response.on("end", () => resolve17({
           status: response.statusCode ?? 0,
           type: String(response.headers["content-type"] ?? ""),
           body: Buffer.concat(chunks)
@@ -28208,17 +28275,1925 @@ async function installGpuRuntime(options = {}) {
   });
 }
 
-// src/audio/vst3-install.js
-import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync4, readFileSync as readFileSync3 } from "node:fs";
+// src/audio/ears-install.js
+import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync4, readFileSync as readFileSync4 } from "node:fs";
+import { createHash as createHash5 } from "node:crypto";
+import { spawn as spawn7 } from "node:child_process";
+import { copyFile as copyFile2, mkdir as mkdir7, mkdtemp as mkdtemp3, open as open3, readdir as readdir6, rename as rename5, rm as rm3, stat as stat8, statfs, writeFile as writeFile4 } from "node:fs/promises";
+import { basename as basename9, dirname as dirname8, join as join12, resolve as resolve6 } from "node:path";
+import { platform as platform3, tmpdir as tmpdir3 } from "node:os";
+
+// src/audio/ears-net.js
+var import_https_proxy_agent2 = __toESM(require_dist2(), 1);
 import { spawn as spawn6 } from "node:child_process";
-import { mkdir as mkdir7, mkdtemp as mkdtemp2, open as open2, readdir as readdir6, rename as rename5, rm as rm2, stat as stat8 } from "node:fs/promises";
-import { homedir as homedir3, platform as platform3, tmpdir as tmpdir2 } from "node:os";
-import { basename as basename9, dirname as dirname8, join as join11, resolve as resolve6 } from "node:path";
-var PROXIES2 = ["https://gh-proxy.com/", "https://ghproxy.net/"];
+import { readFileSync as readFileSync3 } from "node:fs";
+import { mkdtemp as mkdtemp2, open as open2, rm as rm2 } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { platform as osPlatform, tmpdir as tmpdir2 } from "node:os";
+import { join as join11 } from "node:path";
+var PROBE_BYTES2 = 256 * 1024;
+var PROBE_TIMEOUT_MS2 = 8e3;
+var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "0.0.0.0", "::1", "[::1]"]);
+function isLocalHost(host) {
+  const value = String(host ?? "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!value) return false;
+  if (LOCAL_HOSTS.has(value)) return true;
+  return /^127\./.test(value) || value === "::1";
+}
+function normalizeProxyUrl(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return null;
+  if (/^(direct|none|off)$/i.test(value)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `http://${value}`;
+  try {
+    const url = new URL(withScheme);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    if (!url.hostname) return null;
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+function firstEnv(env, names) {
+  for (const name of names) {
+    const value = env?.[name];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+function proxyFromEnv(env = process.env) {
+  return normalizeProxyUrl(firstEnv(env, [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "HTTP_PROXY",
+    "http_proxy"
+  ]));
+}
+function noProxyFromEnv(env = process.env) {
+  return firstEnv(env, ["NO_PROXY", "no_proxy"]);
+}
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function matchesNoProxy(noProxy, host) {
+  const target = String(host ?? "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!noProxy || !target) return false;
+  for (const raw of String(noProxy).split(/[;,]/)) {
+    let entry = raw.trim().toLowerCase();
+    if (!entry) continue;
+    if (entry === "*") return true;
+    if (entry === "<local>") {
+      if (!target.includes(".")) return true;
+      continue;
+    }
+    entry = entry.replace(/^\[|\]$/g, "");
+    if (/^[^:]+:\d+$/.test(entry)) entry = entry.replace(/:\d+$/, "");
+    if (entry.startsWith(".")) {
+      if (target === entry.slice(1) || target.endsWith(entry)) return true;
+      continue;
+    }
+    if (entry.includes("*")) {
+      const pattern = new RegExp(`^${entry.split("*").map(escapeRegExp).join(".*")}$`);
+      if (pattern.test(target)) return true;
+      continue;
+    }
+    if (target === entry || target.endsWith(`.${entry}`)) return true;
+  }
+  return false;
+}
+function parseWindowsProxy(text3) {
+  const value = (name) => {
+    const match = new RegExp(`^\\s*${name}\\s+REG_\\w+\\s+(.+?)\\s*$`, "mi").exec(String(text3 ?? ""));
+    return match?.[1]?.trim() ?? "";
+  };
+  const enabled = value("ProxyEnable");
+  const server = value("ProxyServer");
+  if (!server) return null;
+  if (!/^(0x)?1$/i.test(enabled)) return null;
+  const https2 = /(?:^|;)https=([^;]+)/i.exec(server)?.[1];
+  const http2 = /(?:^|;)http=([^;]+)/i.exec(server)?.[1];
+  const chosen = https2 ?? http2 ?? server;
+  const proxy = normalizeProxyUrl(chosen);
+  if (!proxy) return null;
+  return { proxy, noProxy: value("ProxyOverride") };
+}
+async function capture(command, args, { timeoutMs = 5e3 } = {}) {
+  const scratch = await mkdtemp2(join11(tmpdir2(), "anyaudio-net-"));
+  const outPath = join11(scratch, "stdout");
+  const errPath = join11(scratch, "stderr");
+  const out = await open2(outPath, "w");
+  const err = await open2(errPath, "w");
+  try {
+    const code = await new Promise((resolvePromise) => {
+      const child = spawn6(command, args, { windowsHide: true, stdio: ["ignore", out.fd, err.fd] });
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+        }
+      }, timeoutMs);
+      child.on("error", () => {
+        clearTimeout(timer);
+        resolvePromise(-1);
+      });
+      child.on("close", (exitCode) => {
+        clearTimeout(timer);
+        resolvePromise(exitCode ?? -1);
+      });
+    });
+    return {
+      code,
+      stdout: readFileSync3(outPath, "utf8"),
+      stderr: readFileSync3(errPath, "utf8")
+    };
+  } finally {
+    await out.close().catch(() => {
+    });
+    await err.close().catch(() => {
+    });
+    await rm2(scratch, { recursive: true, force: true });
+  }
+}
+var windowsProxyCache = null;
+async function windowsSystemProxy() {
+  if (osPlatform() !== "win32") return null;
+  windowsProxyCache ??= (async () => {
+    const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+    const { code, stdout } = await capture("reg", ["query", key]);
+    if (code !== 0) return null;
+    return parseWindowsProxy(stdout);
+  })().catch(() => null);
+  return windowsProxyCache;
+}
+async function resolveProxy(options = {}) {
+  const env = options.env ?? process.env;
+  const setting = options.proxy;
+  if (setting === false || typeof setting === "string" && /^(none|direct|off)$/i.test(setting.trim())) {
+    return { proxy: null, source: "off", noProxy: "" };
+  }
+  if (typeof setting === "string" && setting.trim()) {
+    const proxy = normalizeProxyUrl(setting);
+    return { proxy, source: proxy ? "option" : "off", noProxy: options.noProxy ?? noProxyFromEnv(env) };
+  }
+  const envProxy = proxyFromEnv(env);
+  if (envProxy) return { proxy: envProxy, source: "env", noProxy: options.noProxy ?? noProxyFromEnv(env) };
+  const system = (options.platform ?? osPlatform()) === "win32" ? await windowsSystemProxy() : null;
+  if (system?.proxy) return { proxy: system.proxy, source: "system", noProxy: system.noProxy };
+  return { proxy: null, source: "none", noProxy: options.noProxy ?? noProxyFromEnv(env) };
+}
+function proxyLabel(proxy) {
+  try {
+    return new URL(proxy).host;
+  } catch {
+    return "proxy";
+  }
+}
+function headerValue(headers, name) {
+  const key = String(name).toLowerCase();
+  const value = headers?.[key];
+  return Array.isArray(value) ? value.join(", ") : value ?? null;
+}
+function abortError2(reason) {
+  const error = new Error(reason?.message ?? "download cancelled");
+  error.name = "AbortError";
+  error.code = "ABORT_ERR";
+  return error;
+}
+function isProxyFailure(error) {
+  const code = String(error?.code ?? "");
+  if (/^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE|ERR_TLS|CERT_)/i.test(code)) {
+    return true;
+  }
+  return /proxy|tunnel/i.test(String(error?.message ?? ""));
+}
+function requestVia(target, init = {}, proxy = null) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    let url;
+    try {
+      url = new URL(target);
+    } catch {
+      rejectPromise(new Error(`invalid download URL: ${target}`));
+      return;
+    }
+    if (!/^https?:$/.test(url.protocol)) {
+      rejectPromise(new Error(`unsupported protocol: ${url.protocol}`));
+      return;
+    }
+    const method = init.method ?? "GET";
+    const headers = { ...init.headers ?? {} };
+    if (!Object.keys(headers).some((name) => name.toLowerCase() === "user-agent")) {
+      headers["user-agent"] = "AnyAudio/1.0";
+    }
+    if (!Object.keys(headers).some((name) => name.toLowerCase() === "accept-encoding")) {
+      headers["accept-encoding"] = "identity";
+    }
+    const signal = init.signal;
+    let settled = false;
+    let request = null;
+    let response = null;
+    let cleanup = () => {
+    };
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    const onAbort = () => {
+      const error = abortError2(signal?.reason);
+      try {
+        request?.destroy(error);
+      } catch {
+      }
+      try {
+        response?.destroy?.(error);
+      } catch {
+      }
+      finish(rejectPromise, error);
+    };
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+      cleanup = () => signal.removeEventListener?.("abort", onAbort);
+    }
+    const onResponse = (incoming) => {
+      response = incoming;
+      incoming.on("error", () => {
+      });
+      incoming.once("end", cleanup);
+      incoming.once("close", cleanup);
+      finish(resolvePromise, {
+        ok: incoming.statusCode >= 200 && incoming.statusCode < 300,
+        status: incoming.statusCode,
+        statusText: incoming.statusMessage,
+        url: url.toString(),
+        headers: { get: (name) => headerValue(incoming.headers, name) },
+        body: incoming
+      });
+    };
+    try {
+      if (url.protocol === "https:") {
+        request = httpsRequest(url, {
+          method,
+          headers,
+          agent: proxy ? new import_https_proxy_agent2.HttpsProxyAgent(proxy) : void 0
+        }, onResponse);
+      } else if (proxy) {
+        const proxyUrl = new URL(proxy);
+        if (proxyUrl.protocol !== "http:") throw new Error("only http(s) proxies are supported");
+        request = httpRequest({
+          hostname: proxyUrl.hostname,
+          port: proxyUrl.port || 80,
+          method,
+          path: url.toString(),
+          headers: { ...headers, host: url.host },
+          agent: false
+        }, onResponse);
+      } else {
+        request = httpRequest(url, { method, headers }, onResponse);
+      }
+      request.on("error", (error) => {
+        cleanup();
+        finish(rejectPromise, error);
+      });
+      request.end();
+    } catch (error) {
+      cleanup();
+      finish(rejectPromise, error);
+    }
+  });
+}
+async function proxiedFetch(url, init = {}, config) {
+  let current = String(url);
+  let method = init.method ?? "GET";
+  for (let hop = 0; hop <= 5; hop += 1) {
+    let target;
+    try {
+      target = new URL(current);
+    } catch {
+      throw new Error(`invalid download URL: ${current}`);
+    }
+    const bypass = !config.allowLocalProxy && isLocalHost(target.hostname) || matchesNoProxy(config.noProxy, target.hostname);
+    const useProxy = Boolean(config.proxy) && !bypass && !config.state?.dead;
+    let response;
+    try {
+      response = await requestVia(current, { ...init, method }, useProxy ? config.proxy : null);
+    } catch (error) {
+      if (useProxy && isProxyFailure(error)) {
+        if (config.state) config.state.dead = true;
+        response = await requestVia(current, { ...init, method }, null);
+      } else {
+        throw error;
+      }
+    }
+    if (useProxy && response.status === 407) {
+      if (config.state) config.state.dead = true;
+      response.body?.destroy?.();
+      response = await requestVia(current, { ...init, method }, null);
+    }
+    const location = response.headers.get("location");
+    if ([301, 302, 303, 307, 308].includes(response.status) && location) {
+      response.body?.destroy?.();
+      current = new URL(location, current).toString();
+      if (response.status === 303) method = "GET";
+      continue;
+    }
+    return response;
+  }
+  throw new Error("too many redirects");
+}
+function createFetch({ fetchImpl, proxy, noProxy, allowLocalProxy = false } = {}) {
+  if (fetchImpl) return fetchImpl;
+  if (!proxy) return (url, init) => fetch(url, init);
+  const state = { dead: false };
+  const fn = (url, init = {}) => proxiedFetch(url, init, { proxy, noProxy, allowLocalProxy, state });
+  fn.proxy = proxy;
+  fn.proxyState = state;
+  return fn;
+}
+async function probeUrl(url, options = {}) {
+  const doFetch = options.fetch ?? fetch;
+  const signal = options.signal;
+  const probeBytes = options.probeBytes ?? PROBE_BYTES2;
+  const timeoutMs = options.timeoutMs ?? PROBE_TIMEOUT_MS2;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) throw abortError2(signal.reason);
+  signal?.addEventListener?.("abort", onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error("probe timeout")), timeoutMs);
+  const started = Date.now();
+  let firstByteMs = null;
+  let bytes = 0;
+  try {
+    const response = await doFetch(url, {
+      headers: { Range: `bytes=0-${probeBytes - 1}` },
+      signal: controller.signal
+    });
+    if (!response.ok && response.status !== 206) throw new Error(`HTTP ${response.status}`);
+    const reader = response.body?.getReader ? response.body.getReader() : null;
+    if (reader) {
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (firstByteMs === null) firstByteMs = Date.now() - started;
+        bytes += value?.length ?? 0;
+        if (bytes >= probeBytes) {
+          await reader.cancel?.().catch?.(() => {
+          });
+          break;
+        }
+      }
+    } else if (response.body && typeof response.body[Symbol.asyncIterator] === "function") {
+      for await (const value of response.body) {
+        if (firstByteMs === null) firstByteMs = Date.now() - started;
+        bytes += value?.length ?? 0;
+        if (bytes >= probeBytes) break;
+      }
+      response.body?.destroy?.();
+    }
+    if (bytes <= 0) throw new Error("probe returned no bytes");
+    const elapsed = Math.max(1, Date.now() - started);
+    return {
+      url,
+      bytes,
+      elapsed,
+      firstByteMs: firstByteMs ?? elapsed,
+      speed: bytes / (elapsed / 1e3)
+    };
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted) {
+      throw new Error(`probe timed out after ${timeoutMs} ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener?.("abort", onAbort);
+  }
+}
+function formatSpeed(bytesPerSecond) {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return "0 KB/s";
+  if (bytesPerSecond >= 1024 * 1024) return `${(bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s`;
+}
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "unknown";
+  if (seconds < 60) return `${Math.ceil(seconds)} s`;
+  if (seconds < 3600) return `${Math.ceil(seconds / 60)} min`;
+  return `${(seconds / 3600).toFixed(1)} h`;
+}
+
+// src/audio/ears-install.js
+var GITHUB2 = "https://github.com";
+var GH_PROXIES = ["https://gh-proxy.com/", "https://ghproxy.net/"];
+var HF = "https://huggingface.co";
+var HF_MIRROR = "https://hf-mirror.com";
+var MODELSCOPE = "https://modelscope.cn/models/pengzhendong/faster-whisper-small/resolve/master";
+var GAME_REPO = `aaatmy/game-large-onnx`;
+var GAME_REV = "e586efdb3c20fc3dbb41c28ee9d0186116498334";
+var GAME_ZIP = `${GITHUB2}/openvpi/GAME/releases/download/v1.0.3/GAME-1.0.3-large-onnx.zip`;
+var GAME_ZIP_SHA = "8a5480539fe7d995800dc0efe149b83a1cd4f4e4a36aa2a1f7665f1765dcac08";
+var GAME_ZIP_BYTES = 361619205;
+var WHISPER_EN_REPO = "Systran/faster-whisper-medium";
+var WHISPER_EN_REV = "08e178d48790749d25932bbc082711ddcfdfbc4f";
+var WHISPER_EN_MIRROR = "https://modelscope.cn/models/pengzhendong/faster-whisper-medium/resolve/master";
+var WHISPER_SMALL_DIR = "models/whisper/faster-whisper-small";
+var FUNASR_ASR = "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch";
+var FUNASR_VAD = "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch";
+var FUNASR_PUNC = "iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch";
+var funasrUrl = (repo, file) => `https://modelscope.cn/models/${repo}/resolve/master/${file}`;
 var PIP_INDEX2 = "https://pypi.tuna.tsinghua.edu.cn/simple/";
-var VST3_PIP_SPECS = ["pedalboard", "numpy", "mido"];
-var VST3_PIP_GROUP = { label: "VST3 render dependencies", index: PIP_INDEX2, specs: VST3_PIP_SPECS };
+var PIP_INDEXES = [
+  { id: "huawei", label: "Huawei Cloud", url: "https://repo.huaweicloud.com/repository/pypi/simple/" },
+  { id: "tuna", label: "TUNA", url: "https://pypi.tuna.tsinghua.edu.cn/simple/" },
+  { id: "ustc", label: "USTC", url: "https://pypi.mirrors.ustc.edu.cn/simple/" },
+  { id: "aliyun", label: "Aliyun", url: "https://mirrors.aliyun.com/pypi/simple/" },
+  { id: "tencent", label: "Tencent Cloud", url: "https://mirrors.cloud.tencent.com/pypi/simple/" },
+  { id: "bfsu", label: "BFSU", url: "https://mirrors.bfsu.edu.cn/pypi/web/simple/" },
+  { id: "pypi", label: "PyPI", url: "https://pypi.org/simple/" }
+];
+var PIP_PROBE_PACKAGE = "faster-whisper";
+var PIP_SPECS = [
+  "numpy==2.2.6",
+  "scipy==1.15.3",
+  "soundfile==0.14.0",
+  "praat-parselmouth==0.4.7",
+  "onnxruntime==1.23.2",
+  "faster-whisper==1.2.1",
+  // Traditional→simplified characters: Whisper often answers in Traditional,
+  // and a zh-CN voice bank cannot sing what it cannot read.
+  "zhconv==1.4.3"
+];
+var ZH_PIP_SPECS = [
+  "torch==2.5.1",
+  "torchaudio==2.5.1",
+  "numpy==1.26.4",
+  "scipy==1.15.3",
+  "soundfile==0.14.0",
+  "librosa==0.11.0",
+  "funasr==1.2.9"
+];
+var ZH_ENV_MB = 370;
+var RUNTIME_URL = `${GITHUB2}/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.12.16%2B20261110-x86_64-pc-windows-msvc-install_only.tar.gz`;
+var RUNTIME_SHA = "e23fe5b16926de1d81661b1a97352e89fb167549c55a6825796ccd0f32ec7f1b";
+function mb(bytes) {
+  return Math.round(bytes / (1024 * 1024) * 10) / 10;
+}
+var EARS_STATUS_SCHEMA = 2;
+function modelFile(path6, bytes, sha256) {
+  return { path: path6, bytes, sha256 };
+}
 function defaultManifest2() {
+  const uvr = "UVR-MDX-NET-Voc_FT.onnx";
+  const uvrFile = `${GITHUB2}/TRvlvr/model_repo/releases/download/all_public_uvr_models/${uvr}`;
+  const whisperEn = (file) => `${HF}/${WHISPER_EN_REPO}/resolve/${WHISPER_EN_REV}/${file}`;
+  const whisperEnMirror = (file) => `${HF_MIRROR}/${WHISPER_EN_REPO}/resolve/${WHISPER_EN_REV}/${file}`;
+  const whisperEnCn = (file) => `${WHISPER_EN_MIRROR}/${file}`;
+  const whisperSmallCn = (file) => `${MODELSCOPE}/${file}`;
+  const game = (file) => `${HF}/${GAME_REPO}/resolve/${GAME_REV}/${file}`;
+  const gameMirror = (file) => `${HF_MIRROR}/${GAME_REPO}/resolve/${GAME_REV}/${file}`;
+  const funasr = (repo) => (file) => funasrUrl(repo, file);
+  const separate = [
+    { ...modelFile("models/uvr/UVR-MDX-NET-Voc_FT.onnx", 66762490, "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111"), urls: [GH_PROXIES[0] + uvrFile, GH_PROXIES[1] + uvrFile, uvrFile] }
+  ];
+  const transcribe = [
+    { ...modelFile("models/whisper/faster-whisper-medium/model.bin", 1527906378, "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"), urls: [whisperEnCn("model.bin"), whisperEnMirror("model.bin"), whisperEn("model.bin")] },
+    { ...modelFile("models/whisper/faster-whisper-medium/config.json", 2257, "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"), urls: [whisperEnCn("config.json"), whisperEnMirror("config.json"), whisperEn("config.json")] },
+    { ...modelFile("models/whisper/faster-whisper-medium/tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"), urls: [whisperEnCn("tokenizer.json"), whisperEnMirror("tokenizer.json"), whisperEn("tokenizer.json")] },
+    { ...modelFile("models/whisper/faster-whisper-medium/vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"), urls: [whisperEnCn("vocabulary.txt"), whisperEnMirror("vocabulary.txt"), whisperEn("vocabulary.txt")] }
+  ];
+  const legacy = [
+    { ...modelFile(`${WHISPER_SMALL_DIR}/model.bin`, 483546902, "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"), urls: [whisperSmallCn("model.bin")] },
+    { ...modelFile(`${WHISPER_SMALL_DIR}/config.json`, 2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"), urls: [whisperSmallCn("config.json")] },
+    { ...modelFile(`${WHISPER_SMALL_DIR}/tokenizer.json`, 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"), urls: [whisperSmallCn("tokenizer.json")] },
+    { ...modelFile(`${WHISPER_SMALL_DIR}/vocabulary.txt`, 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"), urls: [whisperSmallCn("vocabulary.txt")] }
+  ];
+  const zhAsr = funasr(FUNASR_ASR);
+  const zhVad = funasr(FUNASR_VAD);
+  const zhPunc = funasr(FUNASR_PUNC);
+  const transcribeZh = [
+    { ...modelFile("models/funasr/asr/configuration.json", 478, "1acac324430b5a4680ef5ee2947575443ab2039a92c8a0551665f6bc9a606b41"), urls: [zhAsr("configuration.json")] },
+    { ...modelFile("models/funasr/asr/config.yaml", 3477, "6602efa95e4c7248e1d1030f7ff454a3c9af0f57c335ed87f35260cd7faec35d"), urls: [zhAsr("config.yaml")] },
+    { ...modelFile("models/funasr/asr/am.mvn", 11203, "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5"), urls: [zhAsr("am.mvn")] },
+    { ...modelFile("models/funasr/asr/tokens.json", 93676, "2b20c2b12572d682afff84ce1c8d560f67b8b32a4c1f21567411d141ed352127"), urls: [zhAsr("tokens.json")] },
+    { ...modelFile("models/funasr/asr/seg_dict", 8287834, "59a2ef803a3f1648ad03a2e1480db1c1ee0c0d7dc4ef4dbd16cea33944329022"), urls: [zhAsr("seg_dict")] },
+    { ...modelFile("models/funasr/asr/model.pt", 989763045, "3d491689244ec5dfbf9170ef3827c358aa10f1f20e42a7c59e15e688647946d1"), urls: [zhAsr("model.pt")] },
+    { ...modelFile("models/funasr/vad/configuration.json", 365, "7bce8867e37d55c3dd8f672695ced18077a2be199ea529a5d432d5350fc0acba"), urls: [zhVad("configuration.json")] },
+    { ...modelFile("models/funasr/vad/config.yaml", 1215, "486861ca26ddb79081663b6179cb204c6bfae71c52f04aafc48a9e9d8dde1e93"), urls: [zhVad("config.yaml")] },
+    { ...modelFile("models/funasr/vad/am.mvn", 8040, "6820fef9687708c4fc3fab2530179c8fcea6262daa25514380056cd8f6eb1754"), urls: [zhVad("am.mvn")] },
+    { ...modelFile("models/funasr/vad/model.pt", 1721366, "b3be75be477f0780277f3bae0fe489f48718f585f3a6e45d7dd1fbb1a4255fc5"), urls: [zhVad("model.pt")] },
+    { ...modelFile("models/funasr/punc/configuration.json", 373, "ebca5ff883e03585b2eec84ce80573f851658bdc61f2887db7d076afe6facd91"), urls: [zhPunc("configuration.json")] },
+    { ...modelFile("models/funasr/punc/config.yaml", 810, "a56ec10925b06fa976ad51af373396be2b13e1eb8dc62a5426b5adebaba7071d"), urls: [zhPunc("config.yaml")] },
+    { ...modelFile("models/funasr/punc/tokens.json", 4207480, "c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3"), urls: [zhPunc("tokens.json")] },
+    { ...modelFile("models/funasr/punc/model.pt", 291979892, "a5818bb9d933805a916eebe41eb41648f7f9caad30b4bd59d56f3ca135421916"), urls: [zhPunc("model.pt")] }
+  ];
+  const score = [
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/config.json", 198, "4d62b6d058a820e981184ea6f04605d37659c4331ee01979eb14a14be08af890"), urls: [gameMirror("config.json"), game("config.json")] },
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/encoder.onnx", 80398908, "fbda7df8791d5cafd02ed33c65f9926c5514c750278c27fb8a59259b4c1d7464"), urls: [gameMirror("encoder.onnx"), game("encoder.onnx")] },
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/segmenter.onnx", 159935922, "bf05ba683f47f605bc154519032bee0141d3630febccb40e9545ab4a92b28e66"), urls: [gameMirror("segmenter.onnx"), game("segmenter.onnx")] },
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/estimator.onnx", 153459702, "0d4a6e13bf475f79967e252b401bb5f317aa6b96bbe6665d5f8b14b42b179926"), urls: [gameMirror("estimator.onnx"), game("estimator.onnx")] },
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/dur2bd.onnx", 2632, "49d10d1ea186e43c51fd2c51cedb01a3852d363f1c7056ae77df50f7e8dd0996"), urls: [gameMirror("dur2bd.onnx"), game("dur2bd.onnx")] },
+    { ...modelFile("models/game/GAME-1.0.3-medium-onnx/bd2dur.onnx", 4569, "6672d56b00f27a20e9bfaa92801c15e394bb520e49031d3ed2515b0a6cf27402"), urls: [gameMirror("bd2dur.onnx"), game("bd2dur.onnx")] }
+  ];
+  const scoreArchive = {
+    file: "GAME-1.0.3-large-onnx.zip",
+    bytes: GAME_ZIP_BYTES,
+    sha256: GAME_ZIP_SHA,
+    root: "GAME-1.0.3-large-onnx",
+    urls: [GH_PROXIES[0] + GAME_ZIP, GH_PROXIES[1] + GAME_ZIP, GAME_ZIP]
+  };
+  const runtime = {
+    file: "cpython-3.12.16+20261110-x86_64-pc-windows-msvc-install_only.tar.gz",
+    bytes: 47e6,
+    sha256: RUNTIME_SHA,
+    urls: [GH_PROXIES[0] + RUNTIME_URL, GH_PROXIES[1] + RUNTIME_URL, RUNTIME_URL],
+    estimated: true
+  };
+  return {
+    runtime,
+    base: {
+      id: "base",
+      // Wheel sizes at 2026-12 (linux/mac differ a little); the download total
+      // is an estimate on purpose — the exact bytes come from the index.
+      mb: mb(runtime.bytes) + 140,
+      runtimeMb: mb(runtime.bytes),
+      pipMb: 140,
+      estimated: true
+      // What the base actually installs, so the settings page (and the tests)
+    },
+    pipPackages: PIP_SPECS,
+    components: [
+      { id: "separate", mb: mb(sum(separate)), files: separate },
+      { id: "transcribe", mb: mb(sum(transcribe)), files: transcribe, dir: "models/whisper/faster-whisper-medium" },
+      {
+        id: "transcribe-zh",
+        mb: mb(sum(transcribeZh)) + ZH_ENV_MB,
+        modelsMb: mb(sum(transcribeZh)),
+        pipMb: ZH_ENV_MB,
+        estimated: true,
+        files: transcribeZh,
+        env: { id: "zh", dir: "zh-env", pipPackages: ZH_PIP_SPECS },
+        dirs: { asr: "models/funasr/asr", vad: "models/funasr/vad", punc: "models/funasr/punc" }
+      },
+      { id: "score", mb: mb(sum(score)), files: score, archive: scoreArchive }
+    ],
+    legacy: { id: "transcribe-small", dir: WHISPER_SMALL_DIR, mb: mb(sum(legacy)), files: legacy }
+  };
+}
+function sum(files) {
+  return files.reduce((total, file) => total + file.bytes, 0);
+}
+function earsRoot(options = {}) {
+  const fromEnv = process.env.ANYAUDIO_EARS_DIR;
+  const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("ears");
+  return resolve6(root2);
+}
+function earsPython(root2) {
+  const override = process.env.ANYAUDIO_EARS_PYTHON;
+  if (override && override.trim()) return resolve6(override.trim());
+  return join12(root2, "runtime", platform3() === "win32" ? "python.exe" : "python");
+}
+function earsZhPython(root2) {
+  const override = process.env.ANYAUDIO_EARS_ZH_PYTHON;
+  if (override && override.trim()) return resolve6(override.trim());
+  return join12(
+    root2,
+    "zh-env",
+    platform3() === "win32" ? "Scripts" : "bin",
+    platform3() === "win32" ? "python.exe" : "python"
+  );
+}
+function earsPaths(root2, manifest = defaultManifest2()) {
+  const out = {
+    root: root2,
+    python: earsPython(root2),
+    uvr: null,
+    whisper: null,
+    whisperLegacy: join12(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
+    funasr: { asr: null, vad: null, punc: null },
+    game: null,
+    zhPython: earsZhPython(root2),
+    zhEnv: join12(root2, "zh-env"),
+    zhDeps: join12(root2, "zh-env", "deps.ok"),
+    cache: join12(root2, "cache")
+  };
+  for (const component of manifest.components) {
+    if (component.id === "separate") out.uvr = join12(root2, component.files[0].path);
+    if (component.id === "transcribe") out.whisper = join12(root2, component.dir);
+    if (component.id === "score") out.game = dirname8(join12(root2, component.files[0].path));
+    if (component.id === "transcribe-zh") {
+      for (const key of Object.keys(out.funasr)) out.funasr[key] = join12(root2, component.dirs[key]);
+    }
+  }
+  return out;
+}
+async function legacyInstalled(root2, manifest) {
+  if (!manifest.legacy?.files?.length) return false;
+  for (const spec of manifest.legacy.files) {
+    const path6 = join12(root2, spec.path);
+    if (!existsSync4(path6) || await fileSize2(path6) !== spec.bytes) return false;
+  }
+  return true;
+}
+async function fileSize2(path6) {
+  try {
+    return (await stat8(path6)).size;
+  } catch {
+    return 0;
+  }
+}
+async function sha256File3(path6) {
+  const hash = createHash5("sha256");
+  for await (const chunk of createReadStream2(path6)) hash.update(chunk);
+  return hash.digest("hex");
+}
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function waitDrain(stream) {
+  return new Promise((ok, bad) => {
+    const onDrain = () => {
+      cleanup();
+      ok();
+    };
+    const onError = (error) => {
+      cleanup();
+      bad(error);
+    };
+    const cleanup = () => {
+      stream.removeListener("drain", onDrain);
+      stream.removeListener("error", onError);
+    };
+    stream.once("drain", onDrain);
+    stream.once("error", onError);
+  });
+}
+function endWrite(stream) {
+  return new Promise((ok, bad) => stream.end((error) => error ? bad(error) : ok()));
+}
+function destroyWrite(stream) {
+  return new Promise((ok) => {
+    if (stream.closed) return ok();
+    stream.once("close", ok);
+    stream.destroy();
+  });
+}
+function cancelBody(body) {
+  if (!body?.cancel) return;
+  try {
+    const pending = body.cancel();
+    if (pending && typeof pending.catch === "function") pending.catch(() => {
+    });
+  } catch {
+  }
+}
+async function downloadUrl2(url, dest, options = {}) {
+  const {
+    fetchImpl,
+    signal,
+    sha256,
+    onProgress,
+    expectedBytes,
+    label = basename9(dest),
+    headerTimeoutMs = 3e4,
+    idleTimeoutMs = 3e4
+  } = options;
+  const part = `${dest}.part`;
+  const existing = await fileSize2(part);
+  let start = existing;
+  if (expectedBytes && existing === expectedBytes) {
+    const digest = await sha256File3(part);
+    if (!sha256 || digest === sha256) {
+      await rename5(part, dest);
+      return { received: existing, sha256: digest, url, resumed: true };
+    }
+    await rm3(part, { force: true });
+    start = 0;
+  }
+  if (expectedBytes && start > expectedBytes) {
+    await rm3(part, { force: true });
+    start = 0;
+  }
+  const headers = start > 0 ? { Range: `bytes=${start}-` } : {};
+  const controller = new AbortController();
+  let stall = null;
+  const onOuterAbort = () => controller.abort(signal?.reason ?? new Error("download cancelled"));
+  if (signal) {
+    if (signal.aborted) throw new Error("download cancelled");
+    signal.addEventListener("abort", onOuterAbort, { once: true });
+  }
+  let headerTimer = setTimeout(() => {
+    stall = `no response for ${headerTimeoutMs} ms`;
+    controller.abort(new Error(stall));
+  }, headerTimeoutMs);
+  const doFetch = fetchImpl ?? fetch;
+  let response;
+  try {
+    response = await doFetch(url, { headers, signal: controller.signal });
+  } catch (error) {
+    clearTimeout(headerTimer);
+    signal?.removeEventListener?.("abort", onOuterAbort);
+    if (stall && !signal?.aborted) throw new Error(`${label}: ${stall}`);
+    throw error;
+  }
+  clearTimeout(headerTimer);
+  let out = null;
+  let outClosed = false;
+  try {
+    if (!response.ok && response.status !== 206) throw new Error(`HTTP ${response.status}`);
+    let append = false;
+    if (response.status === 206 && start > 0) {
+      append = true;
+    } else {
+      start = 0;
+      append = false;
+    }
+    const contentRange = response.headers?.get?.("content-range") ?? null;
+    const totalHeader = response.headers?.get?.("content-length") ?? null;
+    let total = Number(totalHeader ?? 0) || 0;
+    let fullFromRange = false;
+    if (contentRange && contentRange.includes("/")) {
+      const all = Number(contentRange.split("/").pop());
+      if (Number.isFinite(all) && all > 0) {
+        total = all;
+        fullFromRange = true;
+      }
+    }
+    if (append && !fullFromRange) total += start;
+    await mkdir7(dirname8(dest), { recursive: true }).catch(() => {
+    });
+    out = createWriteStream2(part, { flags: append ? "a" : "w" });
+    let idleTimer = null;
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        stall = `no data for ${idleTimeoutMs} ms`;
+        controller.abort(new Error(stall));
+        cancelBody(response.body);
+        try {
+          response.body?.destroy?.();
+        } catch {
+        }
+      }, idleTimeoutMs);
+    };
+    let received = start;
+    const consume = async (value) => {
+      if (controller.signal.aborted) throw new Error(stall ?? "download cancelled");
+      armIdle();
+      const buf = Buffer.from(value);
+      if (!out.write(buf)) await waitDrain(out);
+      received += buf.length;
+      onProgress?.({ received, total, url, label });
+    };
+    armIdle();
+    const webReader = typeof response.body?.getReader === "function" ? response.body.getReader() : null;
+    if (webReader) {
+      for (; ; ) {
+        const { done, value } = await webReader.read();
+        if (done) break;
+        await consume(value);
+      }
+    } else if (response.body && typeof response.body[Symbol.asyncIterator] === "function") {
+      for await (const value of response.body) await consume(value);
+    }
+    clearTimeout(idleTimer);
+    await endWrite(out);
+    outClosed = true;
+    if (total > 0 && received < total) {
+      throw new Error(`connection closed early at ${received} of ${total} bytes`);
+    }
+    const digest = await sha256File3(part);
+    if (sha256 && digest !== sha256) {
+      await rm3(part, { force: true });
+      throw new Error(`SHA-256 mismatch for ${label}: expected ${sha256}, got ${digest}`);
+    }
+    await rename5(part, dest);
+    return { received, sha256: digest, url };
+  } catch (error) {
+    if (stall && !signal?.aborted) throw new Error(`${label}: ${stall}`);
+    throw error;
+  } finally {
+    if (out && !outClosed) await destroyWrite(out);
+    cancelBody(response.body);
+    signal?.removeEventListener?.("abort", onOuterAbort);
+  }
+}
+function urlLabel2(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return String(url);
+  }
+}
+function originOf(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return String(url);
+  }
+}
+function representativeByOrigin(entries) {
+  const representatives = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const origin = originOf(entry.url);
+    const current = representatives.get(origin);
+    if (!current || (entry.bytes ?? 0) > (current.bytes ?? 0)) representatives.set(origin, entry);
+  }
+  return representatives;
+}
+async function probeOrigins(entries, ctx) {
+  ctx.probes ??= /* @__PURE__ */ new Map();
+  const representatives = representativeByOrigin(entries);
+  const pending = [...representatives.entries()].filter(([origin]) => !ctx.probes.has(origin));
+  if (pending.length > 0) {
+    ctx.onProgress?.({
+      phase: `${ctx.phase}-probe`,
+      item: ctx.item,
+      message: `measuring ${pending.length} source(s)`,
+      source: "probe"
+    });
+    await Promise.all(pending.map(([origin, entry]) => {
+      const promise = probeUrl(entry.url, {
+        fetch: ctx.fetch ?? fetch,
+        signal: ctx.signal,
+        probeBytes: ctx.probeBytes,
+        timeoutMs: ctx.probeTimeoutMs
+      }).then((result) => ({ ok: true, ...result })).catch((error) => ({ ok: false, error }));
+      ctx.probes.set(origin, promise);
+    }));
+  }
+  const pairs = await Promise.all(
+    [...representatives.keys()].map(async (origin) => [origin, await ctx.probes.get(origin)])
+  );
+  return new Map(pairs);
+}
+function bestProbe(urls, probes) {
+  let best = null;
+  for (const url of urls) {
+    const probe = probes.get(originOf(url));
+    if (probe?.ok && (!best || probe.speed > best.speed)) best = probe;
+  }
+  return best;
+}
+async function sourceOrder(spec, ctx) {
+  const urls = spec.urls ?? [];
+  if (ctx.probe === false || urls.length <= 1) return [...urls];
+  const probes = await probeOrigins(urls.map((url) => ({ url, bytes: spec.bytes })), ctx);
+  const scored = urls.map((url) => ({ url, probe: probes.get(originOf(url)) }));
+  const ready = scored.filter((item) => item.probe?.ok).sort((a, b) => b.probe.speed - a.probe.speed);
+  if (ready.length > 1) {
+    ctx.onProgress?.({
+      phase: `${ctx.phase}-probe`,
+      item: ctx.item,
+      message: `source ranking: ${ready.map((item) => `${urlLabel2(item.url)} ${formatSpeed(item.probe.speed)}`).join(" > ")}`
+    });
+  }
+  const failed = scored.filter((item) => !item.probe?.ok).map((item) => item.url);
+  return [...ready.map((item) => item.url), ...failed];
+}
+async function downloadArtifact2(spec, dest, ctx) {
+  const errors = [];
+  const label = basename9(dest);
+  const urls = await sourceOrder(spec, ctx);
+  if (urls.length === 0) {
+    const failure2 = new Error(`no download source for ${label}`);
+    failure2.code = "DOWNLOAD_FAILED";
+    throw failure2;
+  }
+  for (const url of urls) {
+    let attempt = 0;
+    for (; ; ) {
+      ctx.onProgress?.({
+        phase: `${ctx.phase}-download`,
+        message: `downloading ${label} from ${urlLabel2(url)}`,
+        item: ctx.item,
+        url,
+        received: 0,
+        total: spec.bytes
+      });
+      try {
+        const info2 = await downloadUrl2(url, dest, {
+          fetchImpl: ctx.fetch ?? fetch,
+          signal: ctx.signal,
+          sha256: spec.sha256,
+          expectedBytes: spec.estimated ? void 0 : spec.bytes,
+          label,
+          headerTimeoutMs: ctx.headerTimeoutMs,
+          idleTimeoutMs: ctx.idleTimeoutMs,
+          onProgress: (progress) => ctx.onProgress?.({ ...progress, phase: `${ctx.phase}-download`, item: ctx.item })
+        });
+        return { ...info2, path: dest };
+      } catch (error) {
+        const detail = errorMessage(error);
+        if (attempt === 0 && /HTTP 416/.test(detail)) {
+          attempt += 1;
+          await rm3(`${dest}.part`, { force: true });
+          continue;
+        }
+        errors.push(`${urlLabel2(url)}: ${detail}`);
+        ctx.onProgress?.({
+          phase: `${ctx.phase}-download`,
+          item: ctx.item,
+          message: `mirror failed, trying next: ${errors.at(-1)}`
+        });
+        break;
+      }
+    }
+  }
+  const failure = new Error(`all sources failed for ${label}: ${errors.join(" | ")}`);
+  failure.code = "DOWNLOAD_FAILED";
+  throw failure;
+}
+async function ensureFile(spec, root2, ctx) {
+  const dest = join12(root2, spec.path);
+  const name = basename9(dest);
+  if (existsSync4(dest)) {
+    if (await fileSize2(dest) === spec.bytes) {
+      if (!spec.sha256 || await sha256File3(dest) === spec.sha256) {
+        ctx.onProgress?.({ phase: ctx.phase, item: ctx.item, message: `${name} already present, skipping` });
+        return { path: dest, skipped: true };
+      }
+      ctx.onProgress?.({ phase: ctx.phase, item: ctx.item, message: `${name} digest differs, downloading again` });
+    } else {
+      ctx.onProgress?.({ phase: ctx.phase, item: ctx.item, message: `${name} is incomplete, downloading again` });
+    }
+    await rm3(dest, { force: true });
+  }
+  return downloadArtifact2(spec, dest, ctx);
+}
+async function missingFiles(component, root2) {
+  const missing = [];
+  for (const spec of component.files) {
+    const dest = join12(root2, spec.path);
+    if (!existsSync4(dest) || await fileSize2(dest) !== spec.bytes) {
+      missing.push(spec);
+      continue;
+    }
+    if (spec.sha256 && await sha256File3(dest) !== spec.sha256) missing.push(spec);
+  }
+  return missing;
+}
+async function findFileNamed(dir, name, depth = 0) {
+  if (existsSync4(join12(dir, name))) return join12(dir, name);
+  if (depth >= 3 || !existsSync4(dir)) return null;
+  for (const entry of await readdir6(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const found = await findFileNamed(join12(dir, entry.name), name, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+async function ensureArchive(archive, dest, ctx) {
+  if (existsSync4(dest)) {
+    const sizeMatches = archive.estimated || await fileSize2(dest) === archive.bytes;
+    if (sizeMatches && (!archive.sha256 || await sha256File3(dest) === archive.sha256)) {
+      ctx.onProgress?.({ phase: ctx.phase, item: ctx.item, message: `${basename9(dest)} already downloaded, verifying files` });
+      return { path: dest, skipped: true };
+    }
+  }
+  await rm3(dest, { force: true });
+  return downloadArtifact2(archive, dest, ctx);
+}
+async function installFromArchive(component, root2, ctx) {
+  const archive = component.archive;
+  const probes = await probeOrigins([
+    ...archive.urls.map((url) => ({ url, bytes: archive.bytes })),
+    ...component.files.flatMap((spec) => spec.urls.map((url) => ({ url, bytes: spec.bytes })))
+  ], ctx);
+  const archiveProbe = bestProbe(archive.urls, probes);
+  if (!archiveProbe) {
+    ctx.onProgress?.({
+      phase: `${ctx.phase}-probe`,
+      item: ctx.item,
+      message: "official archive is unreachable; downloading individual files"
+    });
+    return false;
+  }
+  let individualSeconds = 0;
+  for (const spec of component.files) {
+    const probe = bestProbe(spec.urls, probes);
+    if (!probe) {
+      individualSeconds = Infinity;
+      break;
+    }
+    individualSeconds += spec.bytes / probe.speed;
+  }
+  const archiveSeconds = archive.bytes / archiveProbe.speed;
+  if (Number.isFinite(individualSeconds) && archiveSeconds > individualSeconds * 1.25) {
+    ctx.onProgress?.({
+      phase: `${ctx.phase}-probe`,
+      item: ctx.item,
+      message: `individual files are faster (${formatDuration(individualSeconds)}) than the archive (${formatDuration(archiveSeconds)})`
+    });
+    return false;
+  }
+  ctx.onProgress?.({
+    phase: `${ctx.phase}-probe`,
+    item: ctx.item,
+    message: `using official archive (${formatDuration(archiveSeconds)} at ${formatSpeed(archiveProbe.speed)})`
+  });
+  const archiveDest = join12(root2, "downloads", archive.file);
+  const staging = join12(root2, `.${component.id}-stage`);
+  try {
+    await ensureArchive(archive, archiveDest, ctx);
+    await rm3(staging, { recursive: true, force: true });
+    await ctx.extractImpl(archiveDest, staging, { ...ctx, phase: `${ctx.phase}-extract` });
+    const located = /* @__PURE__ */ new Map();
+    for (const spec of component.files) {
+      const name = basename9(spec.path);
+      const from = await findFileNamed(staging, name);
+      if (!from) throw new Error(`the archive is missing ${name}`);
+      if (spec.sha256 && await sha256File3(from) !== spec.sha256) {
+        throw new Error(`the archive file ${name} has the wrong digest`);
+      }
+      located.set(spec.path, from);
+    }
+    for (const spec of component.files) {
+      const to = join12(root2, spec.path);
+      await mkdir7(dirname8(to), { recursive: true });
+      await rm3(to, { force: true });
+      await rename5(located.get(spec.path), to);
+    }
+    await rm3(archiveDest, { force: true });
+    return true;
+  } catch (error) {
+    ctx.onProgress?.({
+      phase: `${ctx.phase}-download`,
+      item: ctx.item,
+      error: true,
+      message: `archive install failed, falling back to individual files: ${errorMessage(error)}`
+    });
+    return false;
+  } finally {
+    await rm3(staging, { recursive: true, force: true }).catch(() => {
+    });
+  }
+}
+async function runProcess2(command, args, {
+  signal,
+  onLine,
+  cwd,
+  env,
+  timeoutMs,
+  allowFailure = false
+} = {}) {
+  const scratch = await mkdtemp3(join12(tmpdir3(), "anyaudio-ears-proc-"));
+  const outPath = join12(scratch, "stdout");
+  const errPath = join12(scratch, "stderr");
+  const out = await open3(outPath, "w");
+  const err = await open3(errPath, "w");
+  try {
+    const result = await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn7(command, args, {
+        windowsHide: true,
+        cwd,
+        env: env ? { ...process.env, ...env } : process.env,
+        stdio: ["ignore", out.fd, err.fd]
+      });
+      const onAbort = () => child.kill();
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      const cleanup = () => signal?.removeEventListener?.("abort", onAbort);
+      const timer = timeoutMs ? setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+        }
+      }, timeoutMs) : null;
+      child.on("error", (error) => {
+        cleanup();
+        if (timer) clearTimeout(timer);
+        rejectPromise(error);
+      });
+      child.on("close", (code) => {
+        cleanup();
+        if (timer) clearTimeout(timer);
+        let stdout = "";
+        let stderr = "";
+        try {
+          stdout = readFileSync4(outPath, "utf8");
+        } catch {
+        }
+        try {
+          stderr = readFileSync4(errPath, "utf8");
+        } catch {
+        }
+        for (const line of `${stdout}${stderr}`.split(/\r?\n/)) {
+          if (line.trim()) onLine?.(line.trim());
+        }
+        resolvePromise({ code: code ?? -1, stdout, stderr });
+      });
+    });
+    if (result.code === 0 || allowFailure) return result;
+    const detail = `${result.stdout}${result.stderr}`.trim();
+    throw new Error(`${basename9(command)} exited with code ${result.code}${detail ? `: ${detail.slice(0, 400)}` : ""}`);
+  } finally {
+    await out.close().catch(() => {
+    });
+    await err.close().catch(() => {
+    });
+    await rm3(scratch, { recursive: true, force: true });
+  }
+}
+async function defaultExtract2(archive, destDir, ctx) {
+  await mkdir7(destDir, { recursive: true });
+  await runProcess2("tar", ["-xf", archive, "-C", destDir], {
+    signal: ctx.signal,
+    onLine: (line) => ctx.onProgress?.({ phase: ctx.phase, message: line })
+  });
+}
+async function findChildWith2(dir, predicate) {
+  if (!existsSync4(dir)) return null;
+  for (const entry of await readdir6(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const candidate = join12(dir, entry.name);
+    if (await predicate(candidate)) return candidate;
+  }
+  return null;
+}
+async function defaultPip2(python, ctx) {
+  const index = ctx.pipIndex ?? PIP_INDEX2;
+  const proxyArgs = ctx.network?.proxy && !ctx.fetch?.proxyState?.dead ? ["--proxy", ctx.network.proxy] : [];
+  const args = [
+    "-m",
+    "pip",
+    "install",
+    "--no-input",
+    "--disable-pip-version-check",
+    "--timeout",
+    "30",
+    "--retries",
+    "2",
+    "-i",
+    index,
+    ...proxyArgs,
+    ...PIP_SPECS
+  ];
+  await runProcess2(python, args, {
+    signal: ctx.signal,
+    env: ctx.pipEnv,
+    onLine: (line) => ctx.onProgress?.({ phase: "pip", message: line })
+  });
+}
+async function defaultZhPip(python, ctx) {
+  const index = ctx.pipIndex ?? PIP_INDEX2;
+  const proxyArgs = ctx.network?.proxy && !ctx.fetch?.proxyState?.dead ? ["--proxy", ctx.network.proxy] : [];
+  const args = [
+    "-m",
+    "pip",
+    "install",
+    "--no-input",
+    "--disable-pip-version-check",
+    "--timeout",
+    "60",
+    "--retries",
+    "2",
+    "-i",
+    index,
+    ...proxyArgs,
+    ...ctx.specs ?? ZH_PIP_SPECS
+  ];
+  await runProcess2(python, args, {
+    signal: ctx.signal,
+    env: ctx.pipEnv,
+    onLine: (line) => ctx.onProgress?.({ phase: "zh-env", message: line })
+  });
+}
+async function ensureZhEnvironment(root2, component, ctx, options = {}) {
+  const env = component?.env;
+  if (!env) return;
+  const envDir = join12(root2, env.dir);
+  const python = join12(
+    envDir,
+    platform3() === "win32" ? "Scripts" : "bin",
+    platform3() === "win32" ? "python.exe" : "python"
+  );
+  const marker = join12(envDir, "deps.ok");
+  const note = (message) => ctx.onProgress?.({ phase: "zh-env", item: "transcribe-zh", message });
+  if (existsSync4(python) && existsSync4(marker)) {
+    note("Chinese environment already present, skipping");
+    return;
+  }
+  const basePython = earsPython(root2);
+  if (!existsSync4(basePython)) {
+    const failure = new Error("the ears base environment is not installed, so the Chinese environment cannot be built");
+    failure.code = "ENV_MISSING";
+    throw failure;
+  }
+  if (!existsSync4(python)) {
+    note("creating the Chinese environment");
+    await rm3(envDir, { recursive: true, force: true });
+    const createVenv = options.venvImpl ?? ((command, target, context) => runProcess2(command, ["-m", "venv", target], {
+      signal: context.signal,
+      onLine: (line) => note(line)
+    }));
+    await createVenv(basePython, envDir, ctx);
+  }
+  if (existsSync4(marker)) return;
+  const specs = env.pipPackages ?? ZH_PIP_SPECS;
+  const order = await rankPipSources(ctx);
+  const errors = [];
+  let chosen = null;
+  for (const item of order) {
+    if (ctx.signal?.aborted) throw new Error("install cancelled");
+    const speed = item.ok ? ` (${formatSpeed(item.speed)})` : " (probe failed)";
+    note(`installing ${specs.length} Chinese packages from ${item.source.label ?? item.source.id}${speed}`);
+    try {
+      const runner = options.zhPipImpl ?? defaultZhPip;
+      await runner(python, { ...ctx, pipIndex: item.source.url, specs });
+      chosen = item.source;
+      break;
+    } catch (error) {
+      errors.push(`${item.source.id}: ${errorMessage(error)}`);
+      note(`${item.source.id} failed, trying the next package index`);
+    }
+  }
+  if (!chosen) {
+    const failure = new Error(`all pip sources failed for the Chinese environment: ${errors.join(" | ")}`);
+    failure.code = "PIP_FAILED";
+    throw failure;
+  }
+  const checkImports = options.zhCheckImpl ?? ((command, context) => runProcess2(command, ["-c", "import funasr, torch, soundfile"], { signal: context.signal }));
+  try {
+    await checkImports(python, ctx);
+    note("Chinese environment ready");
+  } catch (error) {
+    const failure = new Error(`the Chinese environment installed but cannot import FunASR: ${errorMessage(error)}`);
+    failure.code = "SELF_CHECK_FAILED";
+    throw failure;
+  }
+  await writeFile4(marker, `${(/* @__PURE__ */ new Date()).toISOString()}
+`, "utf8");
+}
+function importSourceFor(component, sources, spec) {
+  if (!sources) return null;
+  if (component.dirs) {
+    const relative4 = spec.path.slice(`${component.dirs.asr.split("/").slice(0, -1).join("/")}/`.length);
+    const key = relative4.split("/")[0];
+    return sources[key] ?? null;
+  }
+  if (typeof sources === "string") return sources;
+  if (component.dir) return sources.dir ?? null;
+  return null;
+}
+function importedName(component, spec) {
+  if (component.dirs) {
+    const base = component.dirs.asr.split("/").slice(0, -1).join("/");
+    const relative4 = spec.path.slice(`${base}/`.length);
+    return relative4.slice(relative4.indexOf("/") + 1);
+  }
+  return basename9(spec.path);
+}
+async function importModels(root2, component, sources, ctx) {
+  const note = (message) => ctx.onProgress?.({ phase: component.id, item: component.id, message });
+  for (const spec of component.files) {
+    const sourceDir = importSourceFor(component, sources, spec);
+    if (!sourceDir) continue;
+    const name = importedName(component, spec);
+    const from = join12(sourceDir, name);
+    if (!existsSync4(from)) continue;
+    const to = join12(root2, spec.path);
+    if (existsSync4(to) && await fileSize2(to) === spec.bytes) continue;
+    await mkdir7(dirname8(to), { recursive: true });
+    note(`importing ${name}`);
+    await copyFile2(from, to);
+    const size = await fileSize2(to);
+    if (size !== spec.bytes) {
+      await rm3(to, { force: true });
+      throw new Error(`${name} was imported but its size is ${size} instead of ${spec.bytes}`);
+    }
+    const digest = await sha256File3(to);
+    if (spec.sha256 && digest !== spec.sha256) {
+      await rm3(to, { force: true });
+      throw new Error(`${name} was imported but its digest does not match the published model`);
+    }
+  }
+}
+async function rankPipSources(ctx) {
+  const sources = ctx.pipSources ?? PIP_INDEXES;
+  const results = await Promise.all(sources.map(async (source) => {
+    try {
+      const probe = await probeUrl(new URL(`${PIP_PROBE_PACKAGE}/`, source.url).toString(), {
+        fetch: ctx.fetch ?? fetch,
+        signal: ctx.signal,
+        probeBytes: ctx.probeBytes,
+        timeoutMs: ctx.probeTimeoutMs
+      });
+      return { source, ok: true, ...probe };
+    } catch (error) {
+      return { source, ok: false, error };
+    }
+  }));
+  const ready = results.filter((item) => item.ok).sort((a, b) => b.speed - a.speed);
+  const failed = results.filter((item) => !item.ok);
+  return [...ready, ...failed];
+}
+async function earsStatus(options = {}) {
+  const root2 = earsRoot(options);
+  const manifest = options.manifest ?? defaultManifest2();
+  const python = earsPython(root2);
+  const paths = earsPaths(root2, manifest);
+  const components = [];
+  for (const component of manifest.components) {
+    const files = [];
+    for (const spec of component.files) {
+      const path6 = join12(root2, spec.path);
+      const size = await fileSize2(path6);
+      files.push({ path: path6, present: size > 0, bytes: spec.bytes, actualBytes: size });
+    }
+    const filesInstalled = files.every((file) => file.present && file.actualBytes === file.bytes);
+    const presentBytes = files.reduce((total, file) => total + file.actualBytes, 0);
+    let env = null;
+    if (component.env) {
+      const zhPython = earsZhPython(root2);
+      const runtimeInstalled2 = existsSync4(zhPython);
+      const depsReady2 = existsSync4(join12(root2, component.env.dir, "deps.ok"));
+      env = {
+        id: component.env.id,
+        python: zhPython,
+        dir: join12(root2, component.env.dir),
+        runtimeInstalled: runtimeInstalled2,
+        depsReady: depsReady2,
+        ready: runtimeInstalled2 && depsReady2,
+        mb: component.pipMb ?? null,
+        packages: component.env.pipPackages ?? []
+      };
+    }
+    const installed = filesInstalled && (!env || env.ready);
+    components.push({
+      id: component.id,
+      mb: component.mb,
+      installed,
+      filesInstalled,
+      files,
+      presentBytes,
+      env,
+      modelsMb: component.modelsMb ?? null,
+      pipMb: component.pipMb ?? null,
+      estimated: Boolean(component.estimated)
+    });
+  }
+  const runtimeInstalled = existsSync4(python);
+  let pythonVersion = null;
+  if (runtimeInstalled) pythonVersion = await probePython(python);
+  const depsReady = existsSync4(join12(root2, "deps.ok"));
+  const base = {
+    id: "base",
+    installed: runtimeInstalled && depsReady,
+    runtimeInstalled,
+    depsReady,
+    python,
+    version: pythonVersion,
+    mb: manifest.base.mb,
+    runtimeMb: manifest.base.runtimeMb,
+    pipMb: manifest.base.pipMb
+  };
+  const installedById = new Map(components.map((item) => [item.id, item.installed]));
+  const englishReady = base.installed && Boolean(installedById.get("transcribe"));
+  const chineseReady = base.installed && Boolean(installedById.get("transcribe-zh"));
+  const ready = {
+    separate: base.installed && Boolean(installedById.get("separate")),
+    // "Dictation works": either accepted language is enough for the caller to
+    // read a track, and the per-language flags below say which one.
+    transcribe: englishReady || chineseReady,
+    transcribeEn: englishReady,
+    transcribeZh: chineseReady,
+    "transcribe-zh": chineseReady,
+    score: base.installed && Boolean(installedById.get("score"))
+  };
+  ready.transcription = ready.transcribe;
+  const legacy = await legacyInstalled(root2, manifest);
+  let disk = null;
+  try {
+    const info2 = await statfs(root2, { bigint: false });
+    disk = { freeBytes: info2.bavail * info2.bsize };
+  } catch {
+  }
+  const zhComponent = components.find((item) => item.id === "transcribe-zh") ?? null;
+  return {
+    ok: true,
+    // The status shape a client can trust. It moves when a language gains
+    // something the older host code could not know about; a client that reads an
+    // older number must say "the host needs one reload", never present the
+    // missing field as "not installed" — a stale host is not an empty install.
+    schema: EARS_STATUS_SCHEMA,
+    root: root2,
+    paths,
+    base,
+    components,
+    ready,
+    // What reads words, per language, plus the compatibility model that does not
+    // count. `compliant` is the point: small stays usable, never accepted.
+    transcribe: {
+      en: { ready: englishReady, engine: "faster-whisper-medium" },
+      zh: {
+        ready: chineseReady,
+        engine: "funasr-seaco-paraformer-zh",
+        env: zhComponent?.env ?? null
+      },
+      legacy: {
+        installed: legacy,
+        engine: "faster-whisper-small",
+        dir: join12(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
+        mb: manifest.legacy?.mb ?? null
+      },
+      compliant: englishReady || chineseReady
+    },
+    disk
+  };
+}
+async function probePython(python) {
+  try {
+    const result = await new Promise((ok, bad) => {
+      const child = spawn7(python, ["--version"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore"] });
+      child.on("error", bad);
+      child.on("close", (code) => ok(code));
+      setTimeout(() => bad(new Error("timeout")), 1e4).unref?.();
+    });
+    return result === 0 ? "installed" : null;
+  } catch {
+    return null;
+  }
+}
+var EARS_ITEM_IDS = ["base", "separate", "transcribe", "transcribe-zh", "score"];
+function normalizeEarsItems(items, { withBase = true } = {}) {
+  const requested = items === void 0 || items === "all" ? [...EARS_ITEM_IDS] : Array.isArray(items) ? items : [items];
+  const chosen = /* @__PURE__ */ new Set();
+  for (const item of requested) {
+    const id = String(item ?? "").trim();
+    if (id === "all") {
+      for (const known of EARS_ITEM_IDS) chosen.add(known);
+    } else if (EARS_ITEM_IDS.includes(id)) {
+      chosen.add(id);
+    }
+  }
+  if (withBase && chosen.size > 0) chosen.add("base");
+  return EARS_ITEM_IDS.filter((id) => chosen.has(id));
+}
+async function runEarsInstall(options = {}) {
+  const root2 = earsRoot(options);
+  const manifest = options.manifest ?? defaultManifest2();
+  const items = normalizeEarsItems(options.items);
+  if (items.length === 0) {
+    const failure = new Error("no install item selected");
+    failure.code = "BAD_ITEMS";
+    throw failure;
+  }
+  const network = options.fetchImpl ? { proxy: null, source: "injected", noProxy: "" } : await resolveProxy({ proxy: options.proxy, env: options.env });
+  const ctx = {
+    signal: options.signal,
+    fetch: createFetch({
+      fetchImpl: options.fetchImpl,
+      proxy: network.proxy,
+      noProxy: network.noProxy
+    }),
+    network,
+    onProgress: options.onProgress ?? (() => {
+    }),
+    extractImpl: options.extractImpl ?? defaultExtract2,
+    pipImpl: options.pipImpl ?? null,
+    pipSources: options.pipSources,
+    probe: options.probe !== false,
+    probes: /* @__PURE__ */ new Map(),
+    probeBytes: options.probeBytes,
+    probeTimeoutMs: options.probeTimeoutMs,
+    headerTimeoutMs: options.headerTimeoutMs,
+    idleTimeoutMs: options.idleTimeoutMs,
+    item: "base"
+  };
+  const note = (message, extra = {}) => ctx.onProgress?.({ phase: ctx.phase ?? "install", item: ctx.item, message, ...extra });
+  await mkdir7(join12(root2, "downloads"), { recursive: true });
+  if (network.proxy) note(`network: ${network.source} proxy ${proxyLabel(network.proxy)}`);
+  const pending = [];
+  if (items.includes("base")) {
+    const archive = join12(root2, "downloads", manifest.runtime.file);
+    if (!existsSync4(archive)) pending.push(manifest.runtime.bytes);
+    if (!options.skipPip) pending.push(140 * 1024 * 1024);
+  }
+  for (const component of manifest.components) {
+    if (!items.includes(component.id)) continue;
+    let installed = true;
+    for (const spec of component.files) {
+      const path6 = join12(root2, spec.path);
+      if (!existsSync4(path6) || await fileSize2(path6) !== spec.bytes) {
+        installed = false;
+        break;
+      }
+    }
+    if (installed) continue;
+    if (component.env) {
+      const ready = existsSync4(earsZhPython(root2)) && existsSync4(join12(root2, component.env.dir, "deps.ok"));
+      if (!ready) pending.push((component.pipMb ?? ZH_ENV_MB) * 1024 * 1024);
+    }
+    if (component.archive) {
+      const archivePath = join12(root2, "downloads", component.archive.file);
+      const archiveReady = existsSync4(archivePath) && await fileSize2(archivePath) === component.archive.bytes;
+      pending.push((archiveReady ? 0 : component.archive.bytes) + sum(component.files));
+    } else {
+      for (const spec of component.files) {
+        if (!existsSync4(join12(root2, spec.path))) pending.push(spec.bytes);
+      }
+    }
+  }
+  const status = await earsStatus({ root: root2, manifest });
+  const needed = pending.reduce((total, bytes) => total + bytes, 0);
+  if (status.disk && needed > 0 && status.disk.freeBytes < needed * 1.1) {
+    const failure = new Error(
+      `not enough disk space: need about ${mb(needed)} MB, ${mb(status.disk.freeBytes)} MB free on ${root2}`
+    );
+    failure.code = "NO_SPACE";
+    failure.status = status;
+    throw failure;
+  }
+  if (items.includes("base")) {
+    ctx.item = "base";
+    ctx.phase = "runtime";
+    const python = earsPython(root2);
+    if (!existsSync4(python)) {
+      const archive = join12(root2, "downloads", manifest.runtime.file);
+      await ensureArchive(manifest.runtime, archive, ctx);
+      note("extracting Python runtime");
+      const staging = join12(root2, ".runtime-stage");
+      await rm3(staging, { recursive: true, force: true });
+      await ctx.extractImpl(archive, staging, { ...ctx, phase: "runtime-extract" });
+      const extracted = await findChildWith2(staging, async (candidate) => existsSync4(join12(candidate, platform3() === "win32" ? "python.exe" : "python"))) ?? staging;
+      await rm3(join12(root2, "runtime"), { recursive: true, force: true });
+      await rename5(extracted, join12(root2, "runtime"));
+      await rm3(staging, { recursive: true, force: true });
+    } else {
+      note("runtime already present, skipping");
+    }
+    ctx.phase = "pip";
+    const baseDepsReady = existsSync4(join12(root2, "deps.ok"));
+    if (baseDepsReady) {
+      note("python packages already installed, skipping");
+    } else if (options.pipImpl && !options.pipSources) {
+      await options.pipImpl(python, { ...ctx, pipIndex: PIP_INDEX2 });
+    } else if (!options.skipPip) {
+      const order = await rankPipSources(ctx);
+      const errors = [];
+      let chosen = null;
+      for (const item of order) {
+        if (options.signal?.aborted) throw new Error("install cancelled");
+        const speed = item.ok ? ` (${formatSpeed(item.speed)})` : " (probe failed)";
+        note(`installing ${PIP_SPECS.length} python packages from ${item.source.label ?? item.source.id}${speed}`);
+        try {
+          const runner = options.pipImpl ?? defaultPip2;
+          await runner(python, { ...ctx, pipIndex: item.source.url });
+          chosen = item.source;
+          break;
+        } catch (error) {
+          errors.push(`${item.source.id}: ${errorMessage(error)}`);
+          note(`${item.source.id} failed, trying the next package index`);
+        }
+      }
+      if (!chosen) {
+        const failure = new Error(`all pip sources failed: ${errors.join(" | ")}`);
+        failure.code = "PIP_FAILED";
+        throw failure;
+      }
+      ctx.pipSource = chosen.id;
+    }
+    if ((!options.skipPip || options.pipImpl) && !baseDepsReady) {
+      await writeFile4(join12(root2, "deps.ok"), `${(/* @__PURE__ */ new Date()).toISOString()}
+`, "utf8");
+    }
+  }
+  if (items.includes("transcribe-zh")) {
+    const component = manifest.components.find((item) => item.id === "transcribe-zh");
+    await ensureZhEnvironment(root2, component, ctx, options);
+  }
+  for (const component of manifest.components) {
+    if (!items.includes(component.id)) continue;
+    ctx.item = component.id;
+    ctx.phase = component.id;
+    const missing = await missingFiles(component, root2);
+    if (missing.length === 0) {
+      note(`${component.id} already installed, skipping`);
+      continue;
+    }
+    const importSources = options.importFrom?.[component.id];
+    if (importSources) {
+      await importModels(root2, component, importSources, ctx);
+      const stillMissing = await missingFiles(component, root2);
+      if (stillMissing.length === 0) {
+        note(`${component.id} imported from the local folders`);
+        continue;
+      }
+    }
+    let installed = false;
+    if (component.archive && options.noArchive !== true) {
+      installed = await installFromArchive(component, root2, ctx);
+    }
+    if (!installed) {
+      for (const spec of component.files) await ensureFile(spec, root2, ctx);
+    }
+    note(`installed ${component.id}`);
+  }
+  const after = await earsStatus({ root: root2, manifest });
+  const record = {
+    at: (/* @__PURE__ */ new Date()).toISOString(),
+    items,
+    base: manifest.base.mb,
+    components: manifest.components.map((component) => ({ id: component.id, mb: component.mb }))
+  };
+  await writeFile4(join12(root2, "install.json"), `${JSON.stringify(record, null, 2)}
+`, "utf8").catch(() => {
+  });
+  return after;
+}
+async function removeEarsInstall(options = {}) {
+  const root2 = earsRoot(options);
+  const manifest = options.manifest ?? defaultManifest2();
+  const remove = options.items ?? EARS_ITEM_IDS;
+  await rm3(join12(root2, "downloads"), { recursive: true, force: true }).catch(() => {
+  });
+  for (const component of manifest.components) {
+    if (!remove.includes(component.id)) continue;
+    const dirs = new Set(component.files.map((file) => join12(root2, dirname8(file.path))));
+    for (const dir of dirs) await rm3(dir, { recursive: true, force: true });
+    if (component.env) await rm3(join12(root2, component.env.dir), { recursive: true, force: true });
+    if (component.dirs) {
+      const parents = new Set(Object.values(component.dirs).map((path6) => join12(root2, dirname8(path6))));
+      for (const parent of parents) await rm3(parent, { recursive: true, force: true });
+    }
+  }
+  if (manifest.components.every((component) => remove.includes(component.id)) || remove.includes("base")) {
+    await rm3(join12(root2, "runtime"), { recursive: true, force: true });
+    await rm3(join12(root2, "deps.ok"), { force: true });
+    await rm3(join12(root2, "install.json"), { force: true });
+  }
+  return earsStatus({ root: root2, manifest });
+}
+
+// src/audio/ears-process.js
+import { spawn as spawn8 } from "node:child_process";
+import { spawnSync as spawnSync3 } from "node:child_process";
+import { existsSync as existsSync5, readFileSync as readFileSync5 } from "node:fs";
+import { mkdir as mkdir8, mkdtemp as mkdtemp4, open as open4, rm as rm4, writeFile as writeFile5 } from "node:fs/promises";
+import { basename as basename10, dirname as dirname9, extname as extname3, isAbsolute as isAbsolute3, join as join13, resolve as resolve7 } from "node:path";
+import { tmpdir as tmpdir4 } from "node:os";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+var here = dirname9(fileURLToPath2(import.meta.url));
+var DEFAULT_WORKER = resolve7(here, "..", "..", "engine", "ears_worker.py");
+var ZH_WORKER = resolve7(here, "..", "..", "engine", "ears_funasr.py");
+var EARS_TASKS = ["separate", "transcribe", "score"];
+var DEFAULT_TIMEOUT_MS = 45 * 60 * 1e3;
+var NATIVE_FORMATS = /* @__PURE__ */ new Set([".wav", ".flac"]);
+function canRun(command) {
+  if (!command) return false;
+  if (looksLikePath2(command)) return existsSync5(command);
+  try {
+    const result = spawnSync3(command, ["-version"], { windowsHide: true, stdio: "ignore" });
+    return result.status === 0;
+  } catch {
+    return false;
+  }
+}
+var EarsError = class extends Error {
+  constructor(message, { code = "EARS_ERROR", component, hint } = {}) {
+    super(message);
+    this.name = "EarsError";
+    this.code = code;
+    this.component = component;
+    this.hint = hint;
+  }
+};
+function resolveEarsConfig(options = {}) {
+  const root2 = earsRoot(options);
+  const paths = earsPaths(root2, options.manifest);
+  const injected = Boolean(options.command || options.args);
+  const worker = options.worker ?? (process.env.ANYAUDIO_EARS_WORKER || DEFAULT_WORKER);
+  return {
+    root: root2,
+    worker,
+    injected,
+    python: options.python ?? earsPython(root2),
+    command: options.command ?? options.python ?? earsPython(root2),
+    args: options.args ?? ["-X", "utf8", "-B", worker],
+    paths,
+    zhPython: options.zhPython ?? paths.zhPython,
+    zhWorker: options.zhWorker ?? ZH_WORKER,
+    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  };
+}
+function looksLikePath2(value) {
+  return isAbsolute3(value) || value.includes("/") || value.includes("\\");
+}
+function readWorkerOutput(path6) {
+  try {
+    return JSON.parse(readFileSync5(path6, "utf8"));
+  } catch {
+    return null;
+  }
+}
+async function runEarsJob(options = {}) {
+  const config = resolveEarsConfig(options);
+  const input = String(options.input ?? "").trim();
+  if (!input) throw new EarsError("input audio is required", { code: "INPUT_REQUIRED" });
+  const source = isAbsolute3(input) ? input : resolve7(options.workspaceRoot ?? process.cwd(), input);
+  if (!existsSync5(source)) {
+    throw new EarsError(`input audio not found: ${source}`, { code: "INPUT_NOT_FOUND" });
+  }
+  const tasks = (options.tasks ?? EARS_TASKS).filter((task) => EARS_TASKS.includes(task));
+  if (tasks.length === 0) throw new EarsError("no task selected", { code: "BAD_TASKS" });
+  const ffmpeg = options.ffmpeg ?? process.env.ANYAUDIO_FFMPEG ?? "ffmpeg";
+  if (!NATIVE_FORMATS.has(extname3(source).toLowerCase()) && !canRun(ffmpeg)) {
+    throw new EarsError(
+      `this input (${extname3(source) || "unknown format"}) needs ffmpeg, which was not found. Install ffmpeg (or point ANYAUDIO_FFMPEG at it), or convert the file to WAV first.`,
+      { code: "FFMPEG_MISSING", hint: "install ffmpeg, or convert the audio to WAV" }
+    );
+  }
+  const outDir = options.outDir ? isAbsolute3(options.outDir) ? options.outDir : resolve7(options.workspaceRoot ?? process.cwd(), options.outDir) : join13(options.workspaceRoot ?? process.cwd(), ".anyaudio", "ears", `${basename10(source).replace(/\.[^.]+$/, "")}-${Date.now()}`);
+  await mkdir8(outDir, { recursive: true });
+  if (!config.injected) {
+    if (looksLikePath2(config.command) && !existsSync5(config.command)) {
+      throw new EarsError(
+        `ears runtime not found: ${config.command}
+Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run again.`,
+        { code: "ENV_MISSING", component: "base", hint: "Settings \u2192 AnyAudio \u2192 Ears \u2192 install" }
+      );
+    }
+    if (!existsSync5(config.worker)) {
+      throw new EarsError(`ears worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
+    }
+  }
+  const effective = {
+    uvr: options.uvr ?? config.paths.uvr,
+    whisper: options.whisper ?? config.paths.whisper,
+    whisperLegacy: config.paths.whisperLegacy,
+    funasr: config.paths.funasr,
+    zhPython: config.zhPython,
+    zhWorker: config.zhWorker,
+    game: options.game ?? config.paths.game
+  };
+  const englishReady = Boolean(effective.whisper && existsSync5(effective.whisper));
+  const legacyReady = Boolean(effective.whisperLegacy && existsSync5(effective.whisperLegacy));
+  const chineseReady = Boolean(
+    effective.zhPython && existsSync5(effective.zhPython) && config.paths.zhDeps && existsSync5(config.paths.zhDeps) && effective.zhWorker && existsSync5(effective.zhWorker) && ["asr", "vad", "punc"].every((key) => effective.funasr?.[key] && existsSync5(effective.funasr[key]))
+  );
+  const language = String(options.language ?? "auto");
+  const chineseNeed = {
+    what: "the Chinese transcription environment (FunASR models plus the ears' own Chinese Python)",
+    component: "transcribe-zh"
+  };
+  const englishNeed = { what: "the English transcription model", component: "transcribe" };
+  const needs = {
+    separate: Boolean(effective.uvr && existsSync5(effective.uvr)) ? null : { what: "the separation model", component: "separate" },
+    // A compatibility model may still read the track (the worker says so in its
+    // answer), so it counts as "can start" here and never as accepted.
+    transcribe: language === "zh" ? chineseReady || legacyReady ? null : chineseNeed : language === "en" ? englishReady || legacyReady ? null : englishNeed : englishReady || chineseReady || legacyReady ? null : { what: "a transcription model", component: "transcribe" },
+    score: Boolean(effective.game && existsSync5(effective.game)) ? null : { what: "the score model", component: "score" }
+  };
+  for (const task of tasks) {
+    const need = needs[task];
+    if (!need) continue;
+    throw new EarsError(
+      `${need.what} is not installed: open Settings \u2192 AnyAudio \u2192 Ears and install "${need.component}".`,
+      {
+        code: "MISSING_COMPONENT",
+        component: need.component,
+        hint: `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${need.component}`
+      }
+    );
+  }
+  const requestPath = join13(outDir, "job.json");
+  const resultPath = join13(outDir, "result.json");
+  const job = {
+    input: source,
+    outDir,
+    tasks,
+    language: options.language ?? "auto",
+    lyrics: options.lyrics ?? "",
+    triple: Boolean(options.triple),
+    pitch: options.pitch !== false,
+    threads: Number(options.threads ?? 4),
+    ffmpeg,
+    uvr: effective.uvr,
+    whisper: effective.whisper,
+    // The compatibility model and the Chinese pair travel separately, so the
+    // worker can pick one engine per language and say which one it used.
+    whisperLegacy: effective.whisperLegacy,
+    funasr: effective.funasr,
+    zhPython: effective.zhPython,
+    funasrWorker: effective.zhWorker,
+    cacheDir: config.paths.cache,
+    game: effective.game,
+    resultPath
+  };
+  await writeFile5(requestPath, `${JSON.stringify(job, null, 2)}
+`, "utf8");
+  await rm4(resultPath, { force: true });
+  options.onProgress?.({ phase: "start", tasks, outDir, message: `running ${tasks.join(", ")}` });
+  const started = Date.now();
+  const scratch = await mkdtemp4(join13(tmpdir4(), "anyaudio-ears-run-"));
+  const outPath = join13(scratch, "stdout");
+  const errPath = join13(scratch, "stderr");
+  const out = await open4(outPath, "w");
+  const err = await open4(errPath, "w");
+  try {
+    await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn8(config.command, [...config.args, "--request", requestPath], {
+        windowsHide: true,
+        stdio: ["ignore", out.fd, err.fd]
+      });
+      const timer = setTimeout(() => {
+        child.kill();
+        rejectPromise(new EarsError(`ears job timed out after ${Math.round(config.timeoutMs / 6e4)} minutes`, { code: "TIMEOUT" }));
+      }, config.timeoutMs);
+      const onAbort = () => child.kill();
+      options.signal?.addEventListener?.("abort", onAbort, { once: true });
+      const cleanup = () => {
+        clearTimeout(timer);
+        options.signal?.removeEventListener?.("abort", onAbort);
+      };
+      child.on("error", (error) => {
+        cleanup();
+        rejectPromise(new EarsError(`could not start the ears worker: ${error.message}`, { code: "SPAWN_FAILED" }));
+      });
+      child.on("close", (code) => {
+        cleanup();
+        resolvePromise(code);
+      });
+    });
+  } finally {
+    await out.close().catch(() => {
+    });
+    await err.close().catch(() => {
+    });
+  }
+  const result = readWorkerOutput(resultPath);
+  if (!result) {
+    let detail = "";
+    try {
+      detail = readFileSync5(errPath, "utf8");
+    } catch {
+    }
+    try {
+      detail += readFileSync5(outPath, "utf8");
+    } catch {
+    }
+    await rm4(scratch, { recursive: true, force: true }).catch(() => {
+    });
+    throw new EarsError(
+      `the ears worker produced no result${detail ? `: ${detail.trim().slice(-600)}` : ""}`,
+      { code: "NO_RESULT" }
+    );
+  }
+  await rm4(scratch, { recursive: true, force: true }).catch(() => {
+  });
+  if (!result.ok) {
+    const hint = result.component ? ` Install it in Settings \u2192 AnyAudio \u2192 Ears \u2192 ${result.component}.` : "";
+    throw new EarsError(`${result.error ?? "the ears worker failed"}${hint}`, {
+      code: result.code ?? "TASK_FAILED",
+      component: result.component,
+      hint: result.component ? `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${result.component}` : void 0
+    });
+  }
+  return { ...result, outDir, requestPath, seconds: result.seconds ?? Math.round((Date.now() - started) / 1e3) };
+}
+async function checkEarsPython(options = {}) {
+  const config = resolveEarsConfig(options);
+  if (!config.injected && looksLikePath2(config.command) && !existsSync5(config.command)) {
+    throw new EarsError(
+      "the ears runtime is not installed: install the base environment in Settings \u2192 AnyAudio \u2192 Ears",
+      { code: "ENV_MISSING", component: "base", hint: "Settings \u2192 AnyAudio \u2192 Ears \u2192 install base" }
+    );
+  }
+  const scratch = await mkdtemp4(join13(tmpdir4(), "anyaudio-ears-check-"));
+  const outPath = join13(scratch, "stdout");
+  const out = await open4(outPath, "w");
+  try {
+    const code = await new Promise((ok, bad) => {
+      const child = spawn8(config.command, [...config.args, "--check"], { windowsHide: true, stdio: ["ignore", out.fd, "ignore"] });
+      child.on("error", bad);
+      child.on("close", ok);
+    });
+    const text3 = readFileSync5(outPath, "utf8").trim();
+    if (code !== 0 || !text3) return { ok: false, error: "the ears Python environment is not importable" };
+    return JSON.parse(text3);
+  } finally {
+    await out.close().catch(() => {
+    });
+    await rm4(scratch, { recursive: true, force: true }).catch(() => {
+    });
+  }
+}
+
+// src/audio/vst3-install.js
+import { createReadStream as createReadStream3, createWriteStream as createWriteStream3, existsSync as existsSync6, readFileSync as readFileSync6 } from "node:fs";
+import { spawn as spawn9 } from "node:child_process";
+import { mkdir as mkdir9, mkdtemp as mkdtemp5, open as open5, readdir as readdir7, rename as rename6, rm as rm5, stat as stat9 } from "node:fs/promises";
+import { homedir as homedir3, platform as platform4, tmpdir as tmpdir5 } from "node:os";
+import { basename as basename11, dirname as dirname10, join as join14, resolve as resolve8 } from "node:path";
+var PROXIES2 = ["https://gh-proxy.com/", "https://ghproxy.net/"];
+var PIP_INDEX3 = "https://pypi.tuna.tsinghua.edu.cn/simple/";
+var VST3_PIP_SPECS = ["pedalboard", "numpy", "mido"];
+var VST3_PIP_GROUP = { label: "VST3 render dependencies", index: PIP_INDEX3, specs: VST3_PIP_SPECS };
+function defaultManifest3() {
   const runtime = defaultManifest().runtime;
   const official = runtime.urls[runtime.urls.length - 1];
   return {
@@ -28232,21 +30207,21 @@ function defaultManifest2() {
 function vst3Root(options = {}) {
   const fromEnv = process.env.ANYAUDIO_VST3_DIR;
   const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("vst3");
-  return resolve6(root2);
+  return resolve8(root2);
 }
 function vst3RuntimeExe(root2) {
-  return join11(root2, "runtime", platform3() === "win32" ? "python.exe" : "python");
+  return join14(root2, "runtime", platform4() === "win32" ? "python.exe" : "python");
 }
-async function fileSize2(path6) {
+async function fileSize3(path6) {
   try {
-    return (await stat8(path6)).size;
+    return (await stat9(path6)).size;
   } catch {
     return 0;
   }
 }
-async function downloadUrl2(url, dest, { fetchImpl, signal, sha256, onProgress, label }) {
+async function downloadUrl3(url, dest, { fetchImpl, signal, sha256, onProgress, label }) {
   const part = `${dest}.part`;
-  let start = await fileSize2(part);
+  let start = await fileSize3(part);
   const headers = start > 0 ? { Range: `bytes=${start}-` } : {};
   const doFetch = fetchImpl ?? fetch;
   const response = await doFetch(url, { headers, signal });
@@ -28274,9 +30249,9 @@ async function downloadUrl2(url, dest, { fetchImpl, signal, sha256, onProgress, 
     }
     if (append && !fullFromRange) total += start;
     let received = start;
-    await mkdir7(dirname8(dest), { recursive: true }).catch(() => {
+    await mkdir9(dirname10(dest), { recursive: true }).catch(() => {
     });
-    const out = createWriteStream2(part, { flags: append ? "a" : "w" });
+    const out = createWriteStream3(part, { flags: append ? "a" : "w" });
     const reader = response.body?.getReader ? response.body.getReader() : response.body;
     if (reader && typeof reader.read === "function") {
       for (; ; ) {
@@ -28305,22 +30280,22 @@ async function downloadUrl2(url, dest, { fetchImpl, signal, sha256, onProgress, 
     await new Promise((ok, bad) => out.end((err) => err ? bad(err) : ok()));
     const digest = await sha256File(part);
     if (sha256 && digest !== sha256) {
-      await rm2(part, { force: true });
+      await rm5(part, { force: true });
       throw new Error(`SHA-256 mismatch for ${label}: expected ${sha256}, got ${digest}`);
     }
-    await rename5(part, dest);
+    await rename6(part, dest);
     return { received, sha256: digest, url };
   } finally {
     response.body?.cancel?.().catch?.(() => {
     });
   }
 }
-async function downloadArtifact2(spec, dest, ctx) {
+async function downloadArtifact3(spec, dest, ctx) {
   const errors = [];
   for (const url of spec.urls) {
-    ctx.onProgress?.({ phase: `${ctx.phase}-download`, message: `downloading ${spec.file} from ${urlLabel2(url)}`, url });
+    ctx.onProgress?.({ phase: `${ctx.phase}-download`, message: `downloading ${spec.file} from ${urlLabel3(url)}`, url });
     try {
-      const info2 = await downloadUrl2(url, dest, {
+      const info2 = await downloadUrl3(url, dest, {
         fetchImpl: ctx.fetchImpl,
         signal: ctx.signal,
         sha256: spec.sha256,
@@ -28329,7 +30304,7 @@ async function downloadArtifact2(spec, dest, ctx) {
       });
       return { ...info2, path: dest };
     } catch (error) {
-      errors.push(`${urlLabel2(url)}: ${error instanceof Error ? error.message : String(error)}`);
+      errors.push(`${urlLabel3(url)}: ${error instanceof Error ? error.message : String(error)}`);
       ctx.onProgress?.({ phase: `${ctx.phase}-download`, message: `mirror failed, trying next: ${errors.at(-1)}` });
     }
   }
@@ -28337,22 +30312,22 @@ async function downloadArtifact2(spec, dest, ctx) {
   failure.code = "DOWNLOAD_FAILED";
   throw failure;
 }
-function urlLabel2(url) {
+function urlLabel3(url) {
   try {
     return new URL(url).host;
   } catch {
     return String(url);
   }
 }
-async function runProcess2(command, args, { signal, onLine, cwd } = {}) {
-  const scratch = await mkdtemp2(join11(tmpdir2(), "anyaudio-vst3-proc-"));
-  const outPath = join11(scratch, "stdout");
-  const errPath = join11(scratch, "stderr");
-  const out = await open2(outPath, "w");
-  const err = await open2(errPath, "w");
+async function runProcess3(command, args, { signal, onLine, cwd } = {}) {
+  const scratch = await mkdtemp5(join14(tmpdir5(), "anyaudio-vst3-proc-"));
+  const outPath = join14(scratch, "stdout");
+  const errPath = join14(scratch, "stderr");
+  const out = await open5(outPath, "w");
+  const err = await open5(errPath, "w");
   try {
     const code = await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn6(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
+      const child = spawn9(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
       const onAbort = () => child.kill();
       signal?.addEventListener?.("abort", onAbort, { once: true });
       const cleanup = () => signal?.removeEventListener?.("abort", onAbort);
@@ -28368,11 +30343,11 @@ async function runProcess2(command, args, { signal, onLine, cwd } = {}) {
     let stdout = "";
     let stderr = "";
     try {
-      stdout = readFileSync3(outPath, "utf8");
+      stdout = readFileSync6(outPath, "utf8");
     } catch {
     }
     try {
-      stderr = readFileSync3(errPath, "utf8");
+      stderr = readFileSync6(errPath, "utf8");
     } catch {
     }
     for (const line of `${stdout}${stderr}`.split(/\r?\n/)) {
@@ -28384,12 +30359,12 @@ async function runProcess2(command, args, { signal, onLine, cwd } = {}) {
     });
     await err.close().catch(() => {
     });
-    await rm2(scratch, { recursive: true, force: true });
+    await rm5(scratch, { recursive: true, force: true });
   }
 }
-async function defaultExtract2(archive, destDir, ctx) {
-  await mkdir7(destDir, { recursive: true });
-  const { code, stdout, stderr } = await runProcess2("tar", ["-xf", archive, "-C", destDir], {
+async function defaultExtract3(archive, destDir, ctx) {
+  await mkdir9(destDir, { recursive: true });
+  const { code, stdout, stderr } = await runProcess3("tar", ["-xf", archive, "-C", destDir], {
     signal: ctx.signal,
     onLine: (line) => ctx.onProgress?.({ phase: ctx.phase, message: line })
   });
@@ -28400,9 +30375,9 @@ async function defaultExtract2(archive, destDir, ctx) {
     throw failure;
   }
 }
-async function defaultPip2(python, group, ctx) {
+async function defaultPip3(python, group, ctx) {
   const args = ["-m", "pip", "install", "--disable-pip-version-check", "-i", group.index, ...group.specs];
-  const { code, stdout, stderr } = await runProcess2(python, args, {
+  const { code, stdout, stderr } = await runProcess3(python, args, {
     signal: ctx.signal,
     onLine: (line) => ctx.onProgress?.({ phase: "pip", message: `[${group.label}] ${line}` })
   });
@@ -28418,7 +30393,7 @@ async function defaultProbe(python, ctx) {
     const timeout = AbortSignal.timeout(8e3);
     return ctx?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([ctx.signal, timeout]) : timeout;
   };
-  const versionRun = await runProcess2(python, ["--version"], { signal: probeSignal() }).catch(() => null);
+  const versionRun = await runProcess3(python, ["--version"], { signal: probeSignal() }).catch(() => null);
   const version = versionRun && versionRun.code === 0 ? `${versionRun.stdout}${versionRun.stderr}`.trim().split(/\r?\n/)[0] || null : null;
   const script = [
     "import json",
@@ -28431,7 +30406,7 @@ async function defaultProbe(python, ctx) {
     "        out[name] = False",
     "print(json.dumps(out))"
   ].join("\n");
-  const depsRun = await runProcess2(python, ["-c", script], { signal: probeSignal() }).catch(() => null);
+  const depsRun = await runProcess3(python, ["-c", script], { signal: probeSignal() }).catch(() => null);
   const deps = { pedalboard: false, numpy: false, mido: false };
   if (depsRun && depsRun.code === 0) {
     try {
@@ -28442,11 +30417,11 @@ async function defaultProbe(python, ctx) {
   }
   return { version, deps };
 }
-async function findChildWith2(dir, predicate) {
-  if (!existsSync4(dir)) return null;
-  for (const entry of await readdir6(dir, { withFileTypes: true })) {
+async function findChildWith3(dir, predicate) {
+  if (!existsSync6(dir)) return null;
+  for (const entry of await readdir7(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const candidate = join11(dir, entry.name);
+    const candidate = join14(dir, entry.name);
     if (await predicate(candidate)) return candidate;
   }
   return null;
@@ -28454,7 +30429,7 @@ async function findChildWith2(dir, predicate) {
 async function vst3Status(options = {}) {
   const root2 = vst3Root(options);
   const python = vst3RuntimeExe(root2);
-  const installed = existsSync4(python);
+  const installed = existsSync6(python);
   const probe = options.probeImpl ?? defaultProbe;
   const probed = installed ? await probe(python, { signal: options.signal }).catch(() => ({ version: null, deps: {} })) : { version: null, deps: {} };
   const deps = {
@@ -28472,31 +30447,31 @@ async function vst3Status(options = {}) {
 }
 async function runVst3Install(options = {}) {
   const root2 = vst3Root(options);
-  const manifest = options.manifest ?? defaultManifest2();
-  const downloads = join11(root2, "downloads");
+  const manifest = options.manifest ?? defaultManifest3();
+  const downloads = join14(root2, "downloads");
   const ctx = {
     signal: options.signal,
     fetchImpl: options.fetchImpl,
     onProgress: options.onProgress ?? (() => {
     }),
-    extractImpl: options.extractImpl ?? defaultExtract2,
-    pipImpl: options.pipImpl ?? defaultPip2
+    extractImpl: options.extractImpl ?? defaultExtract3,
+    pipImpl: options.pipImpl ?? defaultPip3
   };
-  await mkdir7(downloads, { recursive: true });
+  await mkdir9(downloads, { recursive: true });
   const note = (phase, message) => ctx.onProgress?.({ phase, message });
   const python = vst3RuntimeExe(root2);
-  if (!existsSync4(python)) {
-    const archive = join11(downloads, manifest.runtime.file);
-    await downloadArtifact2(manifest.runtime, archive, { ...ctx, phase: "runtime" });
+  if (!existsSync6(python)) {
+    const archive = join14(downloads, manifest.runtime.file);
+    await downloadArtifact3(manifest.runtime, archive, { ...ctx, phase: "runtime" });
     note("runtime-extract", "extracting Python runtime");
-    const staging = join11(root2, ".runtime-stage");
-    await rm2(staging, { recursive: true, force: true });
+    const staging = join14(root2, ".runtime-stage");
+    await rm5(staging, { recursive: true, force: true });
     await ctx.extractImpl(archive, staging, { ...ctx, phase: "runtime-extract" });
-    const exeName = platform3() === "win32" ? "python.exe" : "python";
-    const extracted = await findChildWith2(staging, async (candidate) => existsSync4(join11(candidate, exeName))) ?? staging;
-    await rm2(join11(root2, "runtime"), { recursive: true, force: true });
-    await rename5(extracted, join11(root2, "runtime"));
-    await rm2(staging, { recursive: true, force: true });
+    const exeName = platform4() === "win32" ? "python.exe" : "python";
+    const extracted = await findChildWith3(staging, async (candidate) => existsSync6(join14(candidate, exeName))) ?? staging;
+    await rm5(join14(root2, "runtime"), { recursive: true, force: true });
+    await rename6(extracted, join14(root2, "runtime"));
+    await rm5(staging, { recursive: true, force: true });
   } else {
     note("runtime", "runtime already present, skipping");
   }
@@ -28516,27 +30491,27 @@ async function runVst3Install(options = {}) {
 }
 
 // src/audio/vst3-process.js
-import { spawn as spawn7 } from "node:child_process";
-import { existsSync as existsSync5 } from "node:fs";
-import { dirname as dirname9, resolve as resolve7 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { spawn as spawn10 } from "node:child_process";
+import { existsSync as existsSync7 } from "node:fs";
+import { dirname as dirname11, resolve as resolve9 } from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 var DEFAULT_IDLE_SEC = 60;
 var DEFAULT_RENDER_TIMEOUT_MS = 12e4;
 var READY_TIMEOUT_MS = 6e4;
 var STDIO = ["pipe", "pipe", "inherit"];
-var here = dirname9(fileURLToPath2(import.meta.url));
-var REPO_ROOT = resolve7(here, "..", "..");
-var DEFAULT_WORKER = resolve7(REPO_ROOT, "engine", "vst3_worker.py");
-var REPO_VENV_PYTHON = process.platform === "win32" ? resolve7(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve7(REPO_ROOT, ".venv", "bin", "python");
+var here2 = dirname11(fileURLToPath3(import.meta.url));
+var REPO_ROOT = resolve9(here2, "..", "..");
+var DEFAULT_WORKER2 = resolve9(REPO_ROOT, "engine", "vst3_worker.py");
+var REPO_VENV_PYTHON = process.platform === "win32" ? resolve9(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve9(REPO_ROOT, ".venv", "bin", "python");
 function envPath(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve7(value.trim()) : null;
+  return value && value.trim() ? resolve9(value.trim()) : null;
 }
 function resolveVst3Python(options = {}) {
   const explicit = options.python ?? envPath("ANYAUDIO_VST3_PYTHON");
   if (explicit) return explicit;
   const installed = vst3RuntimeExe(vst3Root());
-  if (existsSync5(installed)) return installed;
+  if (existsSync7(installed)) return installed;
   return REPO_VENV_PYTHON;
 }
 var Vst3ProcessError = class extends Error {
@@ -28549,7 +30524,7 @@ var Vst3ProcessError = class extends Error {
 };
 function resolveVst3Config(options = {}) {
   const injected = Boolean(options.command || options.args);
-  const worker = options.worker ?? DEFAULT_WORKER;
+  const worker = options.worker ?? DEFAULT_WORKER2;
   const python = resolveVst3Python(options);
   const idleSec = Number.isFinite(Number(options.idleSec)) ? Number(options.idleSec) : DEFAULT_IDLE_SEC;
   const idleMs = Math.max(100, Number.isFinite(Number(options.idleMs)) ? Number(options.idleMs) : idleSec * 1e3);
@@ -28561,13 +30536,13 @@ function resolveVst3Config(options = {}) {
 }
 function validateConfig(config) {
   if (config.injected) return;
-  if (!existsSync5(config.command)) {
+  if (!existsSync7(config.command)) {
     throw new Vst3ProcessError(
       `VST3 \u8FD0\u884C\u65F6\u672A\u5B89\u88C5\uFF0C\u8BF7\u5230 \u8BBE\u7F6E \u2192 AnyAudio \u2192 \u97F3\u6E90 \u5B89\u88C5\uFF08\u627E\u4E0D\u5230 ${config.command}\uFF09`,
       { code: "ENV_MISSING", kind: "load" }
     );
   }
-  if (!existsSync5(config.worker)) {
+  if (!existsSync7(config.worker)) {
     throw new Vst3ProcessError(`VST3 worker script not found: ${config.worker}`, {
       code: "WORKER_MISSING",
       kind: "load"
@@ -28813,7 +30788,7 @@ var Vst3Process = class {
       }
       let child;
       try {
-        child = spawn7(config.command, config.args, { stdio: STDIO, windowsHide: true });
+        child = spawn10(config.command, config.args, { stdio: STDIO, windowsHide: true });
       } catch (err) {
         rejectStart(new Vst3ProcessError(`Cannot spawn VST3 worker: ${err.message}`, {
           code: "SPAWN_FAILED",
@@ -28948,7 +30923,7 @@ var Vst3Process = class {
     if (!child?.pid) return;
     if (process.platform === "win32") {
       try {
-        const killer = spawn7("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        const killer = spawn10("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
           windowsHide: true,
           stdio: "ignore"
         });
@@ -29021,10 +30996,12 @@ var Vst3Process = class {
 };
 
 // src/host/clipbay-routes.js
-import { basename as basename10, join as join16, resolve as resolve9 } from "node:path";
+import { createHash as createHash7 } from "node:crypto";
+import { basename as basename15, join as join24, resolve as resolve15 } from "node:path";
 
 // src/project/paths.js
-import { isAbsolute as isAbsolute3, join as join12, normalize, resolve as resolve8, sep } from "node:path";
+import { randomBytes as randomBytes2 } from "node:crypto";
+import { isAbsolute as isAbsolute4, join as join15, normalize, resolve as resolve10, sep } from "node:path";
 var PROJECTS_DIRNAME = ".anyaudio";
 var PROJECTS_SUBDIR = "projects";
 var PROJECT_FILE = "project.json";
@@ -29038,13 +31015,13 @@ var ProjectPathError = class extends Error {
   }
 };
 function projectsRoot(workspaceRoot) {
-  return join12(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
+  return join15(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
 }
 function projectDir(workspaceRoot, projectId) {
-  return join12(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
+  return join15(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
 }
 function projectFile(workspaceRoot, projectId) {
-  return join12(projectDir(workspaceRoot, projectId), PROJECT_FILE);
+  return join15(projectDir(workspaceRoot, projectId), PROJECT_FILE);
 }
 function assertId(value, what = "id") {
   const raw = typeof value === "string" ? value.trim() : "";
@@ -29057,17 +31034,27 @@ function assertId(value, what = "id") {
 function resolveInside(projectDirPath, relativePath, what = "path") {
   const raw = typeof relativePath === "string" ? relativePath.trim() : "";
   if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (isAbsolute3(raw) || /^[A-Za-z]:/.test(raw)) {
+  if (isAbsolute4(raw) || /^[A-Za-z]:/.test(raw)) {
     throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
   }
   const segments = raw.replace(/\\/g, "/").split("/");
   if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
-  const base = resolve8(projectDirPath);
-  const target = resolve8(base, normalize(raw));
+  const base = resolve10(projectDirPath);
+  const target = resolve10(base, normalize(raw));
   if (target !== base && !target.startsWith(base + sep)) {
     throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
   }
   return target;
+}
+var ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+function token(length) {
+  const bytes = randomBytes2(length);
+  let out = "";
+  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
+  return out;
+}
+function newMaterialId() {
+  return `mat_${token(8)}`;
 }
 function safeName(value, fallback = "project") {
   const raw = typeof value === "string" ? value.trim() : "";
@@ -29076,13 +31063,59 @@ function safeName(value, fallback = "project") {
 }
 
 // src/project/materials.js
-import { existsSync as existsSync6 } from "node:fs";
-import { readFile as readFile7, readdir as readdir8, rm as rm4, stat as stat10 } from "node:fs/promises";
+import { existsSync as existsSync8 } from "node:fs";
+import { readFile as readFile8, readdir as readdir9, rm as rm7, stat as stat11 } from "node:fs/promises";
+
+// src/audio/peaks.js
+import { readFile as readFile6, writeFile as writeFile6 } from "node:fs/promises";
+var BUCKETS_PER_SECOND = 50;
+function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER_SECOND } = {}) {
+  const frames = channels?.[0]?.length ?? 0;
+  if (!frames) throw new Error("computePeaks needs at least one non-empty channel");
+  const total = Math.max(1, Math.ceil((Number(durationSec) || frames / 48e3) * bucketsPerSecond));
+  const framesPerBucket = frames / total;
+  const min = new Array(total);
+  const max = new Array(total);
+  let peak = 0;
+  let squares = 0;
+  let samples = 0;
+  for (let bucket = 0; bucket < total; bucket++) {
+    const start = Math.floor(bucket * framesPerBucket);
+    const end = bucket === total - 1 ? frames : Math.min(frames, Math.floor((bucket + 1) * framesPerBucket));
+    let low = 0;
+    let high = 0;
+    for (let i = start; i < end; i++) {
+      for (const channel of channels) {
+        const value = channel[i];
+        if (value < low) low = value;
+        if (value > high) high = value;
+        const magnitude = value < 0 ? -value : value;
+        if (magnitude > peak) peak = magnitude;
+        squares += value * value;
+        samples++;
+      }
+    }
+    min[bucket] = Number(low.toFixed(4));
+    max[bucket] = Number(high.toFixed(4));
+  }
+  const rms = samples > 0 ? Math.sqrt(squares / samples) : 0;
+  return {
+    peaks: { bucketsPerSecond, buckets: total, durationSec: Number(durationSec), min, max },
+    peakDb: peak > 0 ? Number((20 * Math.log10(peak)).toFixed(2)) : null,
+    rmsDb: rms > 0 ? Number((20 * Math.log10(rms)).toFixed(3)) : null
+  };
+}
+async function writePeaks(path6, series) {
+  await writeFile6(path6, `${JSON.stringify(series)}
+`, "utf8");
+  return series;
+}
 
 // src/project/schema.js
 var SCHEMA_VERSION = 1;
 var LIMITS = { durationSec: 15 * 60, tracks: 20 };
 var TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
+var MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
 var FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
 var MAX_FX_PER_CHAIN = 8;
 var MAX_EQ_BANDS = 6;
@@ -29332,8 +31365,8 @@ function stampForSave(project, { by = "user", note = "" } = {}) {
 }
 
 // src/project/store.js
-import { mkdir as mkdir8, readFile as readFile6, readdir as readdir7, rename as rename6, rm as rm3, stat as stat9, writeFile as writeFile4 } from "node:fs/promises";
-import { dirname as dirname10, join as join13 } from "node:path";
+import { mkdir as mkdir10, readFile as readFile7, readdir as readdir8, rename as rename7, rm as rm6, stat as stat10, writeFile as writeFile7 } from "node:fs/promises";
+import { dirname as dirname12, join as join16 } from "node:path";
 var ProjectStoreError = class extends Error {
   constructor(message) {
     super(message);
@@ -29341,20 +31374,20 @@ var ProjectStoreError = class extends Error {
   }
 };
 async function atomicWriteJson(path6, value) {
-  await mkdir8(dirname10(path6), { recursive: true });
+  await mkdir10(dirname12(path6), { recursive: true });
   const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
   try {
-    await writeFile4(temporary, `${JSON.stringify(value, null, 2)}
+    await writeFile7(temporary, `${JSON.stringify(value, null, 2)}
 `, "utf8");
-    await rename6(temporary, path6);
+    await rename7(temporary, path6);
   } catch (error) {
-    await rm3(temporary, { force: true }).catch(() => {
+    await rm6(temporary, { force: true }).catch(() => {
     });
     throw error;
   }
 }
 async function readJson(path6) {
-  const text3 = await readFile6(path6, "utf8");
+  const text3 = await readFile7(path6, "utf8");
   try {
     return JSON.parse(text3);
   } catch (error) {
@@ -29398,7 +31431,7 @@ async function saveProject(workspaceRoot, project, { by = "user", note = "" } = 
   return stamped;
 }
 function draftFile(workspaceRoot, projectId) {
-  return join13(projectDir(workspaceRoot, projectId), "project.draft.json");
+  return join16(projectDir(workspaceRoot, projectId), "project.draft.json");
 }
 async function readDraft(workspaceRoot, projectId) {
   try {
@@ -29412,10 +31445,10 @@ async function writeDraft(workspaceRoot, projectId, project) {
   await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
 }
 async function deleteDraft(workspaceRoot, projectId) {
-  await rm3(draftFile(workspaceRoot, projectId), { force: true });
+  await rm6(draftFile(workspaceRoot, projectId), { force: true });
 }
 async function readMaterialIndex(workspaceRoot, projectId) {
-  const path6 = join13(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
+  const path6 = join16(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
   try {
     const raw = await readJson(path6);
     return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
@@ -29427,14 +31460,14 @@ async function readMaterialIndex(workspaceRoot, projectId) {
 }
 async function writeMaterialIndex(workspaceRoot, projectId, index) {
   const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
-  await atomicWriteJson(join13(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
+  await atomicWriteJson(join16(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
   return value;
 }
 async function listProjects(workspaceRoot) {
   const root2 = projectsRoot(workspaceRoot);
   let entries;
   try {
-    entries = await readdir7(root2, { withFileTypes: true });
+    entries = await readdir8(root2, { withFileTypes: true });
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -29444,7 +31477,7 @@ async function listProjects(workspaceRoot) {
     if (!entry.isDirectory()) continue;
     try {
       const project = await readProject(workspaceRoot, entry.name);
-      const info2 = await stat9(projectFile(workspaceRoot, entry.name));
+      const info2 = await stat10(projectFile(workspaceRoot, entry.name));
       let materialCount = 0;
       try {
         const index = await readMaterialIndex(workspaceRoot, entry.name);
@@ -29453,7 +31486,7 @@ async function listProjects(workspaceRoot) {
       }
       let hasDraft = false;
       try {
-        await stat9(draftFile(workspaceRoot, entry.name));
+        await stat10(draftFile(workspaceRoot, entry.name));
         hasDraft = true;
       } catch {
       }
@@ -29475,7 +31508,7 @@ async function listProjects(workspaceRoot) {
 }
 async function projectExists(workspaceRoot, projectId) {
   try {
-    const info2 = await stat9(projectFile(workspaceRoot, projectId));
+    const info2 = await stat10(projectFile(workspaceRoot, projectId));
     return info2.isFile();
   } catch {
     return false;
@@ -29491,6 +31524,59 @@ var MaterialError = class extends Error {
 };
 function findMaterial(index, materialId) {
   return (index?.materials ?? []).find((entry) => entry.id === materialId) ?? null;
+}
+function validateMaterial(entry, path6 = "material") {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new ProjectSchemaError(`${path6} must be an object`);
+  if (typeof entry.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(entry.id)) {
+    throw new ProjectSchemaError(`${path6}.id may only contain letters, digits, "-" and "_"`);
+  }
+  assertRelativePath(entry.file, `${path6}.file`);
+  if (typeof entry.durationSec !== "number" || !(entry.durationSec > 0)) {
+    throw new ProjectSchemaError(`${path6}.durationSec must be a positive number`);
+  }
+  if (!MATERIAL_KINDS.includes(entry.kind)) {
+    throw new ProjectSchemaError(`${path6}.kind must be one of ${MATERIAL_KINDS.join(" | ")}`);
+  }
+  for (const field of ["peakDb", "rmsDb"]) {
+    const value = entry[field];
+    if (value === void 0 || value === null) continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new ProjectSchemaError(`${path6}.${field} must be a finite number or null`);
+    }
+  }
+  if (entry.source && typeof entry.source === "object" && entry.source.snapshot !== void 0) {
+    assertRelativePath(entry.source.snapshot, `${path6}.source.snapshot`);
+  }
+  if (entry.source && typeof entry.source === "object" && entry.source.score !== void 0) {
+    assertRelativePath(entry.source.score, `${path6}.source.score`);
+  }
+  if (entry.source?.kind === "library") {
+    for (const field of ["packId", "soundName"]) {
+      if (typeof entry.source[field] !== "string" || !entry.source[field]) {
+        throw new ProjectSchemaError(`${path6}.source.${field} must be a non-empty string for a library material`);
+      }
+    }
+  }
+  return entry;
+}
+async function registerMaterial(workspaceRoot, projectId, entry) {
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const record = validateMaterial({ ...entry, id: entry.id ?? newMaterialId() });
+  if (findMaterial(index, record.id)) {
+    throw new MaterialError(`material "${record.id}" already exists in project "${projectId}"`);
+  }
+  index.materials.push(record);
+  await writeMaterialIndex(workspaceRoot, projectId, index);
+  return record;
+}
+async function updateMaterial(workspaceRoot, projectId, materialId, patch) {
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const existing = findMaterial(index, materialId);
+  if (!existing) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
+  const merged = validateMaterial({ ...existing, ...patch, id: existing.id });
+  index.materials = index.materials.map((row) => row.id === materialId ? merged : row);
+  await writeMaterialIndex(workspaceRoot, projectId, index);
+  return merged;
 }
 async function removeMaterialRecord(workspaceRoot, projectId, materialId) {
   const index = await readMaterialIndex(workspaceRoot, projectId);
@@ -29525,12 +31611,12 @@ async function deleteMaterial(workspaceRoot, projectId, materialId, { deleteFile
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   if (deleteFiles) {
     const dir = projectDir(workspaceRoot, projectId);
-    await rm4(resolveInside(dir, entry.file), { force: true });
-    await rm4(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
+    await rm7(resolveInside(dir, entry.file), { force: true });
+    await rm7(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
     const sources = resolveInside(dir, SOURCES_DIR);
-    if (existsSync6(sources)) {
-      for (const name of await readdir8(sources)) {
-        if (name.startsWith(`${materialId}.`)) await rm4(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
+    if (existsSync8(sources)) {
+      for (const name of await readdir9(sources)) {
+        if (name.startsWith(`${materialId}.`)) await rm7(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
       }
     }
   }
@@ -29542,13 +31628,2047 @@ async function materialPath(workspaceRoot, projectId, materialId) {
   const entry = findMaterial(index, materialId);
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   const path6 = resolveInside(projectDir(workspaceRoot, projectId), entry.file);
-  await stat10(path6);
+  await stat11(path6);
   return path6;
 }
 
+// src/project/score.js
+import { readFile as readFile9 } from "node:fs/promises";
+import { join as join17 } from "node:path";
+var SCORE_KIND = "anyaudio-sing-score";
+var SCORE_VERSION = 1;
+var MAX_SCORE_NOTES = 2e4;
+var MAX_SCORE_SECONDS = 15 * 60;
+var MIN_NOTE_SEC = 0.02;
+var MAX_LYRIC_LENGTH = 64;
+var NOTE_ID = /^n[1-9][0-9]*$/;
+var EPS = 1e-6;
+var ScoreError2 = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ScoreError";
+  }
+};
+function fail2(message) {
+  throw new ScoreError2(message);
+}
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+function round6(value) {
+  return Math.round(value * 1e6) / 1e6;
+}
+function sameNumber(a, b) {
+  return Math.abs(Number(a) - Number(b)) <= 1e-9;
+}
+function sameNote(a, b) {
+  return Boolean(a && b) && sameNumber(a.start, b.start) && sameNumber(a.dur, b.dur) && a.midi === b.midi && String(a.lyric ?? "") === String(b.lyric ?? "");
+}
+function readLyric(value, label) {
+  if (value === void 0 || value === null) return "";
+  if (typeof value !== "string") fail2(`${label}\u7684\u6B4C\u8BCD\u5FC5\u987B\u662F\u5B57\u7B26\u4E32`);
+  if (value.length > MAX_LYRIC_LENGTH) fail2(`${label}\u7684\u6B4C\u8BCD\u8D85\u8FC7 ${MAX_LYRIC_LENGTH} \u4E2A\u5B57\u7B26`);
+  return value;
+}
+function readNote(raw, label) {
+  if (Array.isArray(raw)) {
+    if (raw.length < 3) fail2(`${label}\u5FC5\u987B\u662F [\u8D77\u59CB, \u65F6\u957F, \u97F3\u9AD8, \u6B4C\u8BCD]`);
+    raw = { start: raw[0], dur: raw[1], midi: raw[2], lyric: raw[3] };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail2(`${label}\u4E0D\u662F\u6709\u6548\u5BF9\u8C61`);
+  if (!isFiniteNumber(raw.start) || raw.start < 0) fail2(`${label}\u7684\u8D77\u59CB\u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 0 \u7684\u79D2\u6570`);
+  if (!isFiniteNumber(raw.dur) || raw.dur < MIN_NOTE_SEC - EPS) fail2(`${label}\u7684\u65F6\u957F\u4E0D\u80FD\u77ED\u4E8E ${MIN_NOTE_SEC} \u79D2`);
+  if (!Number.isInteger(raw.midi) || raw.midi < 0 || raw.midi > 127) fail2(`${label}\u7684\u97F3\u9AD8\u5FC5\u987B\u662F 0-127 \u7684\u6574\u6570`);
+  const note = { start: round6(raw.start), dur: round6(raw.dur), midi: raw.midi, lyric: readLyric(raw.lyric, label) };
+  if (note.start + note.dur > MAX_SCORE_SECONDS + EPS) fail2(`${label}\u8D85\u51FA\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
+  if (raw.id !== void 0) {
+    if (typeof raw.id !== "string" || !NOTE_ID.test(raw.id)) fail2(`${label}\u7684\u6807\u8BC6\u65E0\u6548`);
+    note.id = raw.id;
+  }
+  return note;
+}
+function sortNotes(notes) {
+  return notes.map((note, index) => ({ note, index })).sort((a, b) => a.note.start - b.note.start || a.index - b.index).map((entry) => entry.note);
+}
+function requireUniqueIds(notes) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const note of notes) {
+    if (!note.id) continue;
+    if (seen.has(note.id)) fail2(`\u97F3\u7B26\u6807\u8BC6\u300C${note.id}\u300D\u91CD\u590D`);
+    seen.add(note.id);
+  }
+}
+function assignIds(rawNotes) {
+  const notes = sortNotes(rawNotes);
+  requireUniqueIds(notes);
+  let max = 0;
+  for (const note of notes) {
+    if (note.id) max = Math.max(max, Number(note.id.slice(1)));
+  }
+  let next = max + 1;
+  for (const note of notes) {
+    if (!note.id) note.id = `n${next++}`;
+  }
+  return notes;
+}
+function notesEndSec(notes) {
+  return notes.reduce((end, note) => Math.max(end, note.start + note.dur), 0);
+}
+function derivePhrases(notes, {
+  maxGapSec = 0.05,
+  maxSpanSec = Infinity,
+  minEdgeSec = 3,
+  isSafeCut = null
+} = {}) {
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  const blocks = [];
+  let current = null;
+  for (const note of sorted) {
+    if (current && note.start <= current.scoreEnd + maxGapSec + EPS) {
+      current.scoreEnd = Math.max(current.scoreEnd, note.start + note.dur);
+      current.notes.push(note);
+      continue;
+    }
+    current = { scoreStart: note.start, scoreEnd: note.start + note.dur, notes: [note] };
+    blocks.push(current);
+  }
+  const cut = (piece) => {
+    const from = piece[0].start;
+    const to = piece[piece.length - 1].start + piece[piece.length - 1].dur;
+    if (!(maxSpanSec > 0) || to - from <= maxSpanSec + EPS || piece.length < 2) return [piece];
+    const candidates = [];
+    for (let index = 1; index < piece.length; index++) {
+      const attack = piece[index].start;
+      const pause = attack - (piece[index - 1].start + piece[index - 1].dur);
+      const edge = Math.min(attack - from, to - attack);
+      candidates.push({
+        index,
+        attack,
+        edge,
+        score: Math.min(pause, 0.6) - 0.025 * Math.abs(attack - (from + to) / 2)
+      });
+    }
+    const preferred = candidates.filter((candidate) => candidate.edge >= minEdgeSec);
+    const pool = (preferred.length ? preferred : candidates).sort((a, b) => b.score - a.score);
+    let chosen = null;
+    for (const candidate of pool) {
+      if (!isSafeCut || isSafeCut(candidate.attack, piece[candidate.index - 1], piece[candidate.index])) {
+        chosen = candidate;
+        break;
+      }
+    }
+    if (!chosen) return [piece];
+    return [
+      ...cut(piece.slice(0, chosen.index)),
+      ...cut(piece.slice(chosen.index))
+    ];
+  };
+  const phrases = blocks.flatMap((block) => cut(block.notes));
+  return phrases.map((piece, index) => ({
+    index,
+    scoreStart: round6(piece[0].start),
+    scoreEnd: round6(piece[piece.length - 1].start + piece[piece.length - 1].dur),
+    materialStart: round6(piece[0].start),
+    materialEnd: round6(piece[piece.length - 1].start + piece[piece.length - 1].dur)
+  }));
+}
+var LONG_PHRASE_MAX_SPAN = 14;
+var LONG_PHRASE_REST = 0.5;
+var LONG_PHRASE_MIN_EDGE = 3;
+var SILENCE_FRAME_SEC = 0.02;
+var SILENCE_MIN_SEC = 0.12;
+var SILENCE_SEARCH_SEC = 1.6;
+var SILENCE_FLOOR = 2e-3;
+var SILENCE_CAP = 0.012;
+function createSilenceProbe(audio, sampleRate) {
+  const channels = Array.isArray(audio?.channels) ? audio.channels : null;
+  if (!channels || channels.length === 0) return null;
+  const rate = Number(sampleRate) || 0;
+  const frames = channels[0]?.length ?? 0;
+  if (!(rate > 0) || frames <= rate * SILENCE_MIN_SEC) return null;
+  const hop = Math.max(1, Math.round(SILENCE_FRAME_SEC * rate));
+  const count = Math.floor(frames / hop);
+  const level = new Float32Array(count);
+  let total = 0;
+  for (let frame = 0; frame < count; frame++) {
+    let sum2 = 0;
+    const from = frame * hop;
+    const to = Math.min(frames, from + hop);
+    for (let index = from; index < to; index++) {
+      let value = 0;
+      for (const channel of channels) value += channel[index] ?? 0;
+      value /= channels.length;
+      sum2 += value * value;
+    }
+    level[frame] = Math.sqrt(sum2 / Math.max(1, to - from));
+    total += level[frame] * level[frame];
+  }
+  const global = Math.sqrt(total / Math.max(1, count));
+  const threshold = Math.max(SILENCE_FLOOR, Math.min(SILENCE_CAP, global * 0.08));
+  const runs = [];
+  let runStart = -1;
+  for (let frame = 0; frame <= count; frame++) {
+    const quiet = frame < count && level[frame] <= threshold;
+    if (quiet) {
+      if (runStart < 0) runStart = frame;
+      continue;
+    }
+    if (runStart >= 0) {
+      const fromSec = runStart * SILENCE_FRAME_SEC;
+      const toSec = frame * SILENCE_FRAME_SEC;
+      if (toSec - fromSec >= SILENCE_MIN_SEC - EPS) runs.push({ fromSec, toSec });
+      runStart = -1;
+    }
+  }
+  const cache2 = /* @__PURE__ */ new Map();
+  const onsetNear = (atSec, spanSec = 1) => {
+    const target = Number(atSec);
+    if (!Number.isFinite(target)) return null;
+    const fromFrame = Math.max(0, Math.round((target - spanSec) / SILENCE_FRAME_SEC));
+    for (let frame = fromFrame; frame < count; frame++) {
+      if (level[frame] > threshold * 1.5) {
+        const onset = frame * SILENCE_FRAME_SEC;
+        if (onset > target + spanSec) return null;
+        return { onset: round6(onset), materialStart: round6(Math.max(0, onset - SILENCE_FRAME_SEC)) };
+      }
+    }
+    return null;
+  };
+  const resolve17 = (atSec, minRunSec = SILENCE_MIN_SEC) => {
+    const target = Number(atSec);
+    if (!Number.isFinite(target)) return null;
+    const key = `${round6(target)}|${round6(minRunSec)}`;
+    if (cache2.has(key)) return cache2.get(key);
+    const candidates = [];
+    for (const run of runs) {
+      if (run.toSec < target - SILENCE_SEARCH_SEC) continue;
+      if (run.fromSec > target + SILENCE_SEARCH_SEC) break;
+      const length = run.toSec - run.fromSec;
+      if (length < minRunSec - EPS) continue;
+      candidates.push({ run, length });
+    }
+    candidates.sort((a, b) => {
+      const tolerance = Math.max(0.05, Math.max(a.length, b.length) * 0.1);
+      if (Math.abs(a.length - b.length) > tolerance) return b.length - a.length;
+      return Math.abs(a.run.toSec - target) - Math.abs(b.run.toSec - target);
+    });
+    for (const candidate of candidates) {
+      const run = candidate.run;
+      let onset = null;
+      const fromFrame = Math.max(0, Math.round(run.toSec / SILENCE_FRAME_SEC));
+      for (let frame = fromFrame; frame < count; frame++) {
+        if (level[frame] > threshold * 1.5) {
+          onset = frame * SILENCE_FRAME_SEC;
+          break;
+        }
+        if (frame * SILENCE_FRAME_SEC > run.toSec + 0.5) break;
+      }
+      if (onset === null) continue;
+      const hit = {
+        materialStart: round6(Math.max(0, onset - SILENCE_FRAME_SEC)),
+        quietFrom: round6(run.fromSec),
+        quietTo: round6(run.toSec),
+        onset: round6(onset)
+      };
+      cache2.set(key, hit);
+      return hit;
+    }
+    cache2.set(key, null);
+    return null;
+  };
+  return { threshold, runs, resolve: resolve17, onsetNear };
+}
+function minSilenceForGap(gapSec) {
+  return Math.min(0.5, Math.max(SILENCE_MIN_SEC, Number(gapSec) * 0.35));
+}
+function planLongPhrase(score, {
+  audio,
+  sampleRate,
+  maxSpanSec = LONG_PHRASE_MAX_SPAN,
+  restSec = LONG_PHRASE_REST,
+  minEdgeSec = LONG_PHRASE_MIN_EDGE
+} = {}) {
+  const notes = score?.notes;
+  const phrases = score?.phrases;
+  if (!Array.isArray(notes) || notes.length < 2) return null;
+  if (!Array.isArray(phrases) || phrases.length !== 1) return null;
+  const base = phrases[0];
+  if (base.scoreEnd - base.scoreStart <= maxSpanSec + EPS) return null;
+  const firstNote = notes.reduce((min, note) => Math.min(min, note.start), Infinity);
+  const lastNote = notes.reduce((max, note) => Math.max(max, note.start + note.dur), 0);
+  if (firstNote < base.scoreStart - 0.5 || lastNote > base.scoreEnd + 0.5) return null;
+  const probe = createSilenceProbe(audio, sampleRate);
+  if (!probe) return null;
+  const scorePhrases = derivePhrases(notes, {
+    maxGapSec: restSec,
+    maxSpanSec,
+    minEdgeSec,
+    isSafeCut: (cutSec, before, after) => {
+      const hit = probe.resolve(cutSec, minSilenceForGap(after.start - (before.start + before.dur)));
+      return Boolean(hit) && hit.materialStart >= before.start + before.dur + 0.02;
+    }
+  });
+  if (scorePhrases.length < 2) return null;
+  const merged = [scorePhrases[0]];
+  for (let index = 1; index < scorePhrases.length; index++) {
+    const next = scorePhrases[index];
+    const previous = merged[merged.length - 1];
+    const hit = probe.resolve(next.scoreStart, minSilenceForGap(next.scoreStart - previous.scoreEnd));
+    if (hit && hit.materialStart >= previous.scoreEnd + 0.02) {
+      merged.push({ ...next });
+    } else {
+      merged[merged.length - 1] = { ...previous, scoreEnd: next.scoreEnd };
+    }
+  }
+  if (merged.length < 2) return null;
+  const out = [];
+  let materialStart = base.materialStart;
+  const firstHit = probe.onsetNear(merged[0].scoreStart, 1);
+  if (firstHit && firstHit.materialStart <= merged[0].scoreStart + 0.5) {
+    materialStart = firstHit.materialStart;
+  }
+  for (let index = 0; index < merged.length; index++) {
+    const phrase = merged[index];
+    const next = merged[index + 1];
+    let materialEnd = base.materialEnd;
+    if (next) {
+      const gap = next.scoreStart - phrase.scoreEnd;
+      const hit = probe.resolve(next.scoreStart, minSilenceForGap(gap));
+      if (!hit) return null;
+      materialEnd = hit.materialStart;
+    }
+    materialEnd = Math.min(base.materialEnd, Math.max(materialStart + MIN_NOTE_SEC, materialEnd));
+    if (!(materialEnd > materialStart + EPS)) return null;
+    out.push({
+      scoreStart: round6(phrase.scoreStart),
+      scoreEnd: round6(phrase.scoreEnd),
+      materialStart: round6(materialStart),
+      materialEnd: round6(materialEnd)
+    });
+    materialStart = materialEnd;
+  }
+  return out;
+}
+function readPhrases(raw, notes, materialDurationSec) {
+  if (raw === void 0 || raw === null) return derivePhrases(notes);
+  if (!Array.isArray(raw)) fail2("phrases \u5FC5\u987B\u662F\u6570\u7EC4");
+  const phrases = raw.map((phrase, index) => {
+    const label = `\u7B2C ${index + 1} \u53E5`;
+    if (!phrase || typeof phrase !== "object" || Array.isArray(phrase)) fail2(`${label}\u4E0D\u662F\u6709\u6548\u5BF9\u8C61`);
+    const scoreStart = isFiniteNumber(phrase.scoreStart) ? phrase.scoreStart : phrase.start;
+    const scoreEnd = isFiniteNumber(phrase.scoreEnd) ? phrase.scoreEnd : phrase.end;
+    if (!isFiniteNumber(scoreStart) || scoreStart < -EPS) fail2(`${label}\u7684\u8D77\u70B9\u65E0\u6548`);
+    if (!isFiniteNumber(scoreEnd) || scoreEnd <= scoreStart + EPS) fail2(`${label}\u7684\u7EC8\u70B9\u5FC5\u987B\u665A\u4E8E\u8D77\u70B9`);
+    const materialStart = isFiniteNumber(phrase.materialStart) ? phrase.materialStart : scoreStart;
+    const materialEnd = isFiniteNumber(phrase.materialEnd) ? phrase.materialEnd : scoreEnd;
+    if (materialStart < -EPS) fail2(`${label}\u7684\u7D20\u6750\u8D77\u70B9\u65E0\u6548`);
+    if (materialEnd < materialStart - EPS) fail2(`${label}\u7684\u7D20\u6750\u7EC8\u70B9\u4E0D\u80FD\u65E9\u4E8E\u8D77\u70B9`);
+    return {
+      index,
+      scoreStart: round6(scoreStart),
+      scoreEnd: round6(scoreEnd),
+      materialStart: round6(materialStart),
+      materialEnd: round6(Math.max(materialStart, materialEnd))
+    };
+  });
+  for (const phrase of phrases) {
+    if (phrase.scoreStart > materialDurationSec + EPS) fail2("\u5206\u53E5\u8D85\u51FA\u4E86\u7D20\u6750\u65F6\u957F");
+  }
+  return phrases.sort((a, b) => a.materialStart - b.materialStart).map((phrase, index) => ({ ...phrase, index }));
+}
+function normalizeScore(raw, { materialId } = {}) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail2("\u8C31\u4E0D\u662F\u6709\u6548\u5BF9\u8C61");
+  if (raw.kind !== void 0 && raw.kind !== SCORE_KIND) fail2(`\u8FD9\u4E0D\u662F\u6F14\u5531\u8C31\uFF08kind=${String(raw.kind)}\uFF09`);
+  const version = raw.version === void 0 ? SCORE_VERSION : raw.version;
+  if (version !== SCORE_VERSION) fail2(`\u8C31\u7248\u672C ${String(version)} \u4E0D\u53D7\u652F\u6301\uFF0C\u9700\u8981\u7B2C ${SCORE_VERSION} \u7248`);
+  if (!Array.isArray(raw.notes)) fail2("\u8C31\u7F3A\u5C11 notes");
+  if (raw.notes.length === 0) fail2("\u8C31\u91CC\u6CA1\u6709\u97F3\u7B26");
+  if (raw.notes.length > MAX_SCORE_NOTES) fail2(`\u8C31\u91CC\u7684\u97F3\u7B26\u8D85\u8FC7 ${MAX_SCORE_NOTES} \u4E2A`);
+  const notes = assignIds(raw.notes.map((note, index) => readNote(note, `\u7B2C ${index + 1} \u4E2A\u97F3\u7B26`)));
+  const scoreEnd = notesEndSec(notes);
+  const durationSec = isFiniteNumber(raw.durationSec) ? raw.durationSec : Math.max(scoreEnd, 0);
+  if (!isFiniteNumber(durationSec) || durationSec <= 0) fail2("\u8C31\u7684\u65F6\u957F\u5FC5\u987B\u662F\u6B63\u6570\u79D2");
+  if (durationSec > MAX_SCORE_SECONDS + EPS) fail2(`\u8C31\u8D85\u8FC7\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
+  const materialDurationSec = isFiniteNumber(raw.materialDurationSec) ? raw.materialDurationSec : durationSec;
+  if (materialDurationSec <= 0) fail2("\u7D20\u6750\u65F6\u957F\u5FC5\u987B\u662F\u6B63\u6570\u79D2");
+  let seq = Number.isInteger(raw.seq) && raw.seq > 0 ? raw.seq : 1;
+  for (const note of notes) seq = Math.max(seq, Number(note.id.slice(1)) + 1);
+  const voicebank = raw.voicebank === void 0 || raw.voicebank === null ? null : typeof raw.voicebank === "string" && raw.voicebank.trim() ? raw.voicebank.trim() : fail2("voicebank \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32\u6216 null");
+  const device = raw.device === void 0 || raw.device === null ? null : ["auto", "cpu", "cuda"].includes(raw.device) ? raw.device : fail2("device \u5FC5\u987B\u662F auto / cpu / cuda");
+  const sampleRate = raw.sampleRate === void 0 || raw.sampleRate === null ? null : Number.isInteger(raw.sampleRate) && raw.sampleRate >= 8e3 && raw.sampleRate <= 192e3 ? raw.sampleRate : fail2("sampleRate \u65E0\u6548");
+  return {
+    kind: SCORE_KIND,
+    version: SCORE_VERSION,
+    materialId: materialId ?? (typeof raw.materialId === "string" ? raw.materialId : null),
+    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim() : "unknown",
+    // 这份谱是怎么唱出来的：耳朵引用来源走达标版，直创与旧工程保持原行为。
+    // 旧谱没有这个字段，一律按直创处理。
+    method: raw.method === "ears" ? "ears" : "direct",
+    estimated: raw.estimated === true,
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : nowIso(),
+    timebase: raw.timebase === "phrase-relative" ? "phrase-relative" : "absolute",
+    durationSec: round6(Math.max(durationSec, scoreEnd)),
+    materialDurationSec: round6(materialDurationSec),
+    sampleRate,
+    voicebank,
+    device,
+    notes: notes.map((note) => ({ id: note.id, start: note.start, dur: note.dur, midi: note.midi, lyric: note.lyric })),
+    phrases: readPhrases(raw.phrases, notes, Math.max(durationSec, scoreEnd, materialDurationSec)),
+    seq
+  };
+}
+function planRegions(baseScore, nextNotes, {
+  audio = null,
+  sampleRate = 0,
+  maxSpanSec = LONG_PHRASE_MAX_SPAN
+} = {}) {
+  if (!baseScore || !Array.isArray(baseScore.notes)) fail2("\u7F3A\u5C11\u539F\u8C31\uFF0C\u65E0\u6CD5\u8BA1\u7B97\u91CD\u5531\u8303\u56F4");
+  if (!Array.isArray(nextNotes)) fail2("\u7F3A\u5C11\u4FEE\u6539\u540E\u7684\u97F3\u7B26");
+  const baseNotes = baseScore.notes;
+  const baseById = new Map(baseNotes.map((note) => [note.id, note]));
+  const changes = [];
+  for (const note of nextNotes) {
+    const before = baseById.get(note.id);
+    if (!before) changes.push({ before: null, after: note });
+    else {
+      if (!sameNote(before, note)) changes.push({ before, after: note });
+      baseById.delete(note.id);
+    }
+  }
+  for (const before of baseById.values()) changes.push({ before, after: null });
+  if (changes.length === 0) return [];
+  const rate = Number(sampleRate) || Number(audio?.sampleRate) || 0;
+  const longPlan = audio ? planLongPhrase(baseScore, { audio, sampleRate: rate, maxSpanSec }) : null;
+  const basePhrases = longPlan ?? (baseScore.phrases?.length ? baseScore.phrases : derivePhrases(baseNotes));
+  const originalPhrase = longPlan && baseScore.phrases?.length === 1 ? baseScore.phrases[0] : null;
+  const measuredPhrases = !longPlan && Array.isArray(baseScore.phrases) && baseScore.phrases.some((phrase) => Math.abs(phrase.materialStart - phrase.scoreStart) > 0.05);
+  const fallbackSpanSec = Math.max(maxSpanSec, LONG_PHRASE_MAX_SPAN) * 2;
+  const phraseAt = (start) => {
+    const phrase = basePhrases.find((entry) => start >= entry.scoreStart - EPS && start < entry.scoreEnd - EPS) ?? null;
+    if (!phrase) return null;
+    if (longPlan && phrase.scoreEnd - phrase.scoreStart > fallbackSpanSec && originalPhrase) {
+      return { ...originalPhrase, phrasePlan: null };
+    }
+    if (longPlan) return { ...phrase, phrasePlan: longPlan };
+    return measuredPhrases ? { ...phrase, clampToPhrase: true } : phrase;
+  };
+  const regions = [];
+  const push = (region) => {
+    if (region.materialEnd - region.materialStart < MIN_NOTE_SEC) return;
+    const entry = {
+      scoreStart: round6(region.scoreStart),
+      scoreEnd: round6(region.scoreEnd),
+      materialStart: round6(region.materialStart),
+      materialEnd: round6(region.materialEnd)
+    };
+    if (Array.isArray(region.phrasePlan)) entry.phrasePlan = region.phrasePlan;
+    if (region.clampToPhrase === true) entry.clampToPhrase = true;
+    regions.push(entry);
+  };
+  for (const change of changes) {
+    const beforePhrase = change.before ? phraseAt(change.before.start) : null;
+    if (beforePhrase) {
+      push({ ...beforePhrase });
+    } else if (change.before) {
+      push({
+        scoreStart: change.before.start,
+        scoreEnd: change.before.start + change.before.dur,
+        materialStart: change.before.start,
+        materialEnd: change.before.start + change.before.dur
+      });
+    }
+    const afterPhrase = change.after ? phraseAt(change.after.start) : null;
+    if (afterPhrase) {
+      push({ ...afterPhrase });
+    } else if (change.after) {
+      push({
+        scoreStart: change.after.start,
+        scoreEnd: change.after.start + change.after.dur,
+        materialStart: change.after.start,
+        materialEnd: change.after.start + change.after.dur
+      });
+    }
+  }
+  regions.sort((a, b) => a.materialStart - b.materialStart);
+  const merged = [];
+  for (const region of regions) {
+    const last = merged[merged.length - 1];
+    if (last && region.materialStart <= last.materialEnd + 1e-3) {
+      last.materialEnd = Math.max(last.materialEnd, region.materialEnd);
+      last.scoreStart = Math.min(last.scoreStart, region.scoreStart);
+      last.scoreEnd = Math.max(last.scoreEnd, region.scoreEnd);
+      if (last.phrasePlan !== region.phrasePlan) delete last.phrasePlan;
+      if (last.clampToPhrase !== region.clampToPhrase) delete last.clampToPhrase;
+      continue;
+    }
+    merged.push({ ...region });
+  }
+  return merged.map((region, index) => {
+    const notes = nextNotes.filter((note) => note.start < region.scoreEnd + 1e-3 && note.start + note.dur > region.scoreStart - 1e-3).map((note) => ({ ...note, offsetStart: round6(Math.max(0, note.start - region.scoreStart)) }));
+    return { index, ...region, notes };
+  });
+}
+function allPhraseRegions(score) {
+  const phrases = score.phrases?.length ? score.phrases : derivePhrases(score.notes);
+  return phrases.map((phrase, index) => ({
+    index,
+    scoreStart: phrase.scoreStart,
+    scoreEnd: phrase.scoreEnd,
+    materialStart: phrase.materialStart,
+    materialEnd: phrase.materialEnd,
+    notes: score.notes.filter((note) => note.start < phrase.scoreEnd + 1e-3 && note.start + note.dur > phrase.scoreStart - 1e-3).map((note) => ({ ...note, offsetStart: round6(Math.max(0, note.start - phrase.scoreStart)) }))
+  }));
+}
+function scoreRelPath(materialId) {
+  return `${SOURCES_DIR}/${assertId(materialId, "material id")}.score.json`;
+}
+function scorePath(projectDirPath, materialId) {
+  return resolveInside(projectDirPath, scoreRelPath(materialId), "score path");
+}
+async function writeScoreFile(projectDirPath, materialId, rawScore) {
+  const score = normalizeScore(rawScore, { materialId });
+  const path6 = scorePath(projectDirPath, materialId);
+  await atomicWriteJson(path6, score);
+  return { score, relPath: scoreRelPath(materialId), path: path6 };
+}
+async function resolveMaterialScore(projectDirPath, material) {
+  if (!material || typeof material !== "object") fail2("\u7F3A\u5C11\u7D20\u6750\u8BB0\u5F55");
+  const source = material.source ?? {};
+  const kind = material.kind ?? source.kind ?? null;
+  const base = {
+    materialId: material.id,
+    materialKind: kind,
+    durationSec: material.durationSec,
+    editable: false,
+    origin: "none",
+    score: null,
+    legacy: null,
+    reasonCode: "none",
+    reason: ""
+  };
+  const scoreRel = typeof source.score === "string" ? source.score : null;
+  if (scoreRel) {
+    try {
+      const path6 = resolveInside(projectDirPath, scoreRel, "material source.score");
+      const raw = JSON.parse(await readFile9(path6, "utf8"));
+      const score = normalizeScore(raw, { materialId: material.id });
+      return { ...base, editable: true, origin: "score", score, reason: "" };
+    } catch (error) {
+      return {
+        ...base,
+        editable: false,
+        origin: "broken-score",
+        reasonCode: "score-unreadable",
+        reason: `\u8C31\u6587\u4EF6\u8BFB\u4E0D\u51FA\u6765\uFF1A${error.message}`
+      };
+    }
+  }
+  const snapshotRel = typeof source.snapshot === "string" ? source.snapshot : null;
+  let snapshot = null;
+  if (snapshotRel) {
+    try {
+      snapshot = JSON.parse(await readFile9(resolveInside(projectDirPath, snapshotRel, "material source.snapshot"), "utf8"));
+    } catch {
+      snapshot = null;
+    }
+  }
+  if (snapshot && Array.isArray(snapshot.notes) && snapshot.notes.length > 0) {
+    try {
+      const score = normalizeScore({ ...snapshot, source: snapshot.source ?? "sing-snapshot" }, { materialId: material.id });
+      return { ...base, editable: true, origin: "snapshot", score, reason: "" };
+    } catch (error) {
+      return {
+        ...base,
+        editable: false,
+        origin: "legacy",
+        reasonCode: "snapshot-incomplete",
+        reason: `\u65E7\u5FEB\u7167\u91CC\u7684\u8C31\u4E0D\u5B8C\u6574\uFF1A${error.message}`,
+        legacy: legacyInfo(snapshot, snapshotRel)
+      };
+    }
+  }
+  if (kind === "sing") {
+    return {
+      ...base,
+      editable: false,
+      origin: "legacy",
+      reasonCode: "legacy-no-score",
+      reason: "\u65E7\u6F14\u5531\u7D20\u6750\u53EA\u4FDD\u5B58\u4E86\u6B4C\u8BCD\u548C\u6E32\u67D3\u8BBE\u5907\uFF0C\u6CA1\u6709\u97F3\u9AD8\u4E0E\u65F6\u503C\uFF1B\u53EF\u4EE5\u5BFC\u5165\u5DF2\u6709\u8C31\uFF0C\u6216\u6062\u590D\u6210\u4F30\u7B97\u8C31\u540E\u518D\u6539\u3002",
+      legacy: legacyInfo(snapshot, snapshotRel)
+    };
+  }
+  return {
+    ...base,
+    editable: false,
+    origin: "none",
+    reasonCode: "no-score",
+    reason: kind === "imported" || kind === "tts" ? "\u8FD9\u6BB5\u58F0\u97F3\u6CA1\u6709\u8C31\u3002\u53EF\u4EE5\u5BFC\u5165\u5DF2\u6709\u8C31\uFF0C\u6216\u7B49\u8033\u6735\u5B89\u88C5\u540E\u4ECE\u4EBA\u58F0\u6062\u590D\u3002" : "\u8FD9\u4E2A\u7D20\u6750\u6CA1\u6709\u53EF\u7F16\u8F91\u7684\u6F14\u5531\u8C31\u3002"
+  };
+}
+function legacyInfo(snapshot, snapshotRel) {
+  return {
+    text: typeof snapshot?.text === "string" ? snapshot.text : "",
+    device: typeof snapshot?.device === "string" ? snapshot.device : null,
+    voicebank: typeof snapshot?.voicebank === "string" ? snapshot.voicebank : null,
+    snapshot: snapshotRel
+  };
+}
+function prepareImportedScore(raw, {
+  materialId,
+  materialDurationSec,
+  source = "imported",
+  method = "direct",
+  estimated = false
+} = {}) {
+  const body = Array.isArray(raw) ? { notes: raw } : raw;
+  if (!body || typeof body !== "object" || Array.isArray(body)) fail2("\u5BFC\u5165\u7684\u8C31\u5FC5\u987B\u662F\u5BF9\u8C61\u6216\u97F3\u7B26\u6570\u7EC4");
+  const notes = body.notes;
+  if (!Array.isArray(notes) || notes.length === 0) fail2("\u5BFC\u5165\u7684\u8C31\u6CA1\u6709\u97F3\u7B26");
+  const durationSec = isFiniteNumber(body.durationSec) ? body.durationSec : Math.max(notesEndSec(notes.map((note, index) => readNote(note, `\u7B2C ${index + 1} \u4E2A\u97F3\u7B26`))), 0);
+  return normalizeScore({
+    kind: SCORE_KIND,
+    version: SCORE_VERSION,
+    source,
+    method: method === "ears" ? "ears" : "direct",
+    estimated: estimated === true,
+    createdAt: nowIso(),
+    notes,
+    phrases: body.phrases,
+    durationSec,
+    materialDurationSec: isFiniteNumber(materialDurationSec) ? materialDurationSec : durationSec,
+    voicebank: body.voicebank ?? null,
+    device: body.device ?? null,
+    sampleRate: body.sampleRate ?? null
+  }, { materialId });
+}
+function draftFilePath(projectDirPath) {
+  return join17(projectDirPath, "project.roll-drafts.json");
+}
+function validateDraftEntry(entry, key) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) fail2(`\u8349\u7A3F\u300C${key}\u300D\u65E0\u6548`);
+  if (typeof entry.itemId !== "string" || !entry.itemId) fail2(`\u8349\u7A3F\u300C${key}\u300D\u7F3A\u5C11\u7247\u6BB5\u6807\u8BC6`);
+  if (typeof entry.materialId !== "string" || !entry.materialId) fail2(`\u8349\u7A3F\u300C${key}\u300D\u7F3A\u5C11\u7D20\u6750\u6807\u8BC6`);
+  const score = normalizeScore(entry.score, { materialId: entry.materialId });
+  return {
+    itemId: entry.itemId,
+    trackId: typeof entry.trackId === "string" ? entry.trackId : null,
+    materialId: entry.materialId,
+    updatedAt: typeof entry.updatedAt === "string" ? entry.updatedAt : nowIso(),
+    score
+  };
+}
+async function readRollDrafts(projectDirPath) {
+  let raw;
+  try {
+    raw = JSON.parse(await readFile9(draftFilePath(projectDirPath), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    fail2(`\u6539\u8C31\u8349\u7A3F\u8BFB\u4E0D\u51FA\u6765\uFF1A${error.message}`);
+  }
+  const drafts = raw?.drafts;
+  if (!drafts || typeof drafts !== "object" || Array.isArray(drafts)) fail2("\u6539\u8C31\u8349\u7A3F\u6587\u4EF6\u683C\u5F0F\u65E0\u6548");
+  const out = {};
+  for (const [key, entry] of Object.entries(drafts)) {
+    try {
+      out[key] = validateDraftEntry(entry, key);
+    } catch {
+    }
+  }
+  return out;
+}
+async function writeRollDraft(projectDirPath, itemId, entry) {
+  if (!itemId || typeof itemId !== "string") fail2("\u7F3A\u5C11\u7247\u6BB5\u6807\u8BC6");
+  const drafts = await readRollDrafts(projectDirPath);
+  drafts[itemId] = validateDraftEntry({ ...entry, itemId }, itemId);
+  await atomicWriteJson(draftFilePath(projectDirPath), { drafts });
+  return drafts[itemId];
+}
+async function deleteRollDraft(projectDirPath, itemId) {
+  const drafts = await readRollDrafts(projectDirPath);
+  if (!(itemId in drafts)) return false;
+  delete drafts[itemId];
+  await atomicWriteJson(draftFilePath(projectDirPath), { drafts });
+  return true;
+}
+
+// src/project/score-render.js
+import { mkdir as mkdir11, readFile as readFile10, rm as rm8, writeFile as writeFile8 } from "node:fs/promises";
+import { randomBytes as randomBytes3 } from "node:crypto";
+import { join as join19 } from "node:path";
+
+// src/audio/singing-process.js
+import { spawn as spawn11 } from "node:child_process";
+import { existsSync as existsSync9, statSync as statSync2 } from "node:fs";
+import { dirname as dirname13, isAbsolute as isAbsolute5, join as join18, resolve as resolve11 } from "node:path";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
+var DEFAULT_IDLE_SEC2 = 60;
+var DEFAULT_VOICEBANK = "Qixuan_v2.7.0_DiffSinger_OpenUtau";
+var READY_TIMEOUT_MS2 = 12e4;
+var SING_TIMEOUT_MS = 6e5;
+var STDIO2 = ["pipe", "pipe", "inherit"];
+var here3 = dirname13(fileURLToPath4(import.meta.url));
+var DEFAULT_WORKER3 = resolve11(here3, "..", "..", "engine", "worker.py");
+var SingingProcessError = class extends Error {
+  constructor(message, { code = "SINGING_ERROR", kind = "infer" } = {}) {
+    super(message);
+    this.name = "SingingProcessError";
+    this.code = code;
+    this.kind = kind;
+  }
+};
+function envPath2(name) {
+  const value = process.env[name];
+  return value && value.trim() ? resolve11(value.trim()) : null;
+}
+function resolveSingingConfig(options = {}) {
+  const injected = Boolean(options.command || options.args);
+  const root2 = envPath2("ANYAUDIO_SINGING_DIR") ?? storagePath("singing");
+  const requestedBank = options.voicebank ?? (process.env.ANYAUDIO_SINGING_VOICEBANK || DEFAULT_VOICEBANK);
+  const bareName = !isAbsolute5(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
+  const voicebank = bareName ? join18(root2, "voicebank", requestedBank) : resolve11(requestedBank);
+  const worker = options.worker ?? envPath2("ANYAUDIO_SINGING_WORKER") ?? DEFAULT_WORKER3;
+  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join18(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
+  const device = ["auto", "cpu", "cuda"].includes(options.device) ? options.device : "auto";
+  const idleSec = Number.isFinite(Number(options.idleSec)) ? Number(options.idleSec) : DEFAULT_IDLE_SEC2;
+  const idleMs = Math.max(100, Number.isFinite(Number(options.idleMs)) ? Number(options.idleMs) : idleSec * 1e3);
+  const command = options.command ?? python;
+  const args = options.args ?? ["-X", "utf8", worker, voicebank, device];
+  return {
+    command,
+    args,
+    worker,
+    python,
+    voicebank,
+    device,
+    root: root2,
+    idleMs,
+    injected,
+    readyTimeoutMs: options.readyTimeoutMs ?? READY_TIMEOUT_MS2,
+    singTimeoutMs: options.singTimeoutMs ?? SING_TIMEOUT_MS
+  };
+}
+function validateConfig2(config) {
+  if (config.injected) return;
+  const looksLikePath3 = isAbsolute5(config.command) || config.command.includes("/") || config.command.includes("\\");
+  if (looksLikePath3 && !existsSync9(config.command)) {
+    throw new SingingProcessError(
+      `Singing runtime not found: ${config.command}. Install the singing engine first (Settings \u2192 AnyAudio \u2192 Singing).`,
+      { code: "ENV_MISSING" }
+    );
+  }
+  if (!existsSync9(config.voicebank) || !statSync2(config.voicebank).isDirectory()) {
+    throw new SingingProcessError(
+      `Voicebank not found: ${config.voicebank}. Install a voicebank in Settings \u2192 AnyAudio \u2192 Singing first.`,
+      { code: "VOICEBANK_MISSING" }
+    );
+  }
+  if (!existsSync9(config.worker)) {
+    throw new SingingProcessError(`Singing worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
+  }
+}
+function createSingingProcess(options = {}) {
+  return new SingingProcess(options);
+}
+var SingingProcess = class _SingingProcess {
+  constructor(options) {
+    this.base = options;
+    this.child = null;
+    this.key = null;
+    this.config = null;
+    this.ready = null;
+    this.buffer = "";
+    this.seq = 0;
+    this.pending = /* @__PURE__ */ new Map();
+    this.idleTimer = null;
+    this.queue = Promise.resolve();
+    this.stats = { starts: 0, recycles: 0, lastDevice: null };
+  }
+  _configFor(call = {}) {
+    return resolveSingingConfig({
+      ...this.base,
+      ...call.device !== void 0 ? { device: call.device } : {},
+      ...call.voicebank !== void 0 ? { voicebank: call.voicebank } : {}
+    });
+  }
+  static _keyOf(config) {
+    return JSON.stringify([config.command, config.args, config.device, config.voicebank]);
+  }
+  // Serialise every operation: two concurrent sing() calls must never start two
+  // processes or race on the same stdin.
+  _enqueue(fn) {
+    const result = this.queue.then(fn, fn);
+    this.queue = result.catch(() => {
+    });
+    return result;
+  }
+  /** Public API used by M2. `task` is forwarded verbatim to the worker.
+   *  Returns the result object (without the protocol envelope).
+   *  `call` = { device, voicebank } for per-call overrides. */
+  sing(task, call = {}) {
+    return this._enqueue(async () => {
+      const config = this._configFor(call);
+      if (!task || !Array.isArray(task.notes) || task.notes.length === 0) {
+        throw new SingingProcessError(
+          "notes must be a non-empty array of [startSec, durSec, midi|null, lyric]",
+          { code: "BAD_NOTES", kind: "param" }
+        );
+      }
+      if (!task.out || typeof task.out !== "string") {
+        throw new SingingProcessError("out must be a WAV output path", { code: "BAD_OUTPUT", kind: "param" });
+      }
+      const key = _SingingProcess._keyOf(config);
+      if (this.key && this.key !== key) {
+        await this._stopNow();
+        this.stats.recycles += 1;
+      }
+      if (!this.child) await this._start(config);
+      this._cancelIdle();
+      const id = ++this.seq;
+      const payload = { op: "sing", id, ...task };
+      const waited = this._waitFor(id, config.singTimeoutMs);
+      this.child.stdin.write(Buffer.from(JSON.stringify(payload) + "\n", "utf8"));
+      let result;
+      try {
+        result = await waited;
+      } finally {
+        this._armIdle(config.idleMs);
+      }
+      return result;
+    });
+  }
+  /** Absorb startup + warmup cost before the first user-visible task (optional). */
+  ensureReady(call = {}) {
+    return this._enqueue(async () => {
+      const config = this._configFor(call);
+      const key = _SingingProcess._keyOf(config);
+      if (this.key && this.key !== key) {
+        await this._stopNow();
+        this.stats.recycles += 1;
+      }
+      if (!this.child) await this._start(config);
+      this._armIdle(config.idleMs);
+      return { ...this.ready };
+    });
+  }
+  _waitFor(id, timeoutMs) {
+    return new Promise((resolvePromise, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new SingingProcessError(
+          `Singing synthesis timed out after ${Math.round(timeoutMs / 1e3)}s (id=${id}).`,
+          { code: "SING_TIMEOUT" }
+        ));
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolvePromise(value);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      });
+    });
+  }
+  _start(config) {
+    return new Promise((resolveStart, rejectStart) => {
+      try {
+        validateConfig2(config);
+      } catch (err) {
+        rejectStart(err);
+        return;
+      }
+      let child;
+      try {
+        child = spawn11(config.command, config.args, { stdio: STDIO2, windowsHide: true });
+      } catch (err) {
+        rejectStart(new SingingProcessError(`Cannot spawn singing worker: ${err.message}`, { code: "SPAWN_FAILED" }));
+        return;
+      }
+      this.child = child;
+      this.config = config;
+      this.key = _SingingProcess._keyOf(config);
+      this.buffer = "";
+      this.ready = null;
+      let settled = false;
+      const settleReady = (info2) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.ready = info2;
+        this.stats.starts += 1;
+        this.stats.lastDevice = info2?.device ?? config.device;
+        resolveStart(info2);
+      };
+      const settleFail = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        rejectStart(err);
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settleFail(new SingingProcessError(
+          `Singing worker did not become ready within ${Math.round(config.readyTimeoutMs / 1e3)}s. Check that the runtime and voicebank are installed correctly.`,
+          { code: "START_TIMEOUT" }
+        ));
+        this._kill(child);
+      }, config.readyTimeoutMs);
+      timer.unref?.();
+      this._settleReady = { settleReady, settleFail, settled: () => settled };
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        this.buffer += chunk;
+        let idx;
+        while ((idx = this.buffer.indexOf("\n")) >= 0) {
+          const line = this.buffer.slice(0, idx);
+          this.buffer = this.buffer.slice(idx + 1);
+          if (line.trim()) this._onLine(line);
+        }
+      });
+      child.stdin.on("error", (err) => this._failAll(err));
+      child.on("error", (err) => {
+        const wrapped = new SingingProcessError(
+          `Cannot start singing worker (${config.command}): ${err.message}. Install the singing runtime or set ANYAUDIO_SINGING_PYTHON.`,
+          { code: "SPAWN_FAILED" }
+        );
+        this._failAll(wrapped);
+        settleFail(wrapped);
+      });
+      child.on("exit", () => {
+        if (this.child === child) {
+          this.child = null;
+          this.key = null;
+          this.config = null;
+          this.ready = null;
+          this._settleReady = null;
+        }
+        if (!settled) {
+          settleFail(new SingingProcessError("Singing worker exited before it was ready.", { code: "WORKER_EXITED" }));
+        } else {
+          this._failAll(new SingingProcessError("Singing worker exited unexpectedly.", { code: "WORKER_EXITED" }));
+        }
+      });
+    });
+  }
+  _onLine(line) {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (msg.type === "ready") {
+      this._settleReady?.settleReady(msg);
+      return;
+    }
+    if (msg.type === "fatal") {
+      const err = new SingingProcessError(msg.error || "Singing worker fatal error", {
+        code: "WORKER_FATAL",
+        kind: "infer"
+      });
+      this._settleReady?.settleFail(err);
+      this._failAll(err);
+      this._kill(this.child);
+      return;
+    }
+    if (msg.type === "result") {
+      const waiter = this.pending.get(msg.id);
+      if (!waiter) return;
+      this.pending.delete(msg.id);
+      if (msg.ok) {
+        const { type, id, ok, ...result } = msg;
+        waiter.resolve(result);
+      } else {
+        waiter.reject(new SingingProcessError(msg.error || "Singing synthesis failed", {
+          code: msg.kind === "param" ? "BAD_REQUEST" : "INFER_FAILED",
+          kind: msg.kind === "param" ? "param" : "infer"
+        }));
+      }
+    }
+  }
+  _failAll(error) {
+    for (const waiter of this.pending.values()) waiter.reject(error);
+    this.pending.clear();
+  }
+  _kill(child) {
+    if (!child?.pid) return;
+    if (process.platform === "win32") {
+      try {
+        const killer = spawn11("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+          windowsHide: true,
+          stdio: "ignore"
+        });
+        killer.on("error", () => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+          }
+        });
+        return;
+      } catch {
+      }
+    }
+    try {
+      child.kill("SIGKILL");
+    } catch {
+    }
+  }
+  _cancelIdle() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+  _armIdle(idleMs) {
+    this._cancelIdle();
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.stop().catch(() => {
+      });
+    }, idleMs);
+    this.idleTimer.unref?.();
+  }
+  _stopNow() {
+    this._cancelIdle();
+    const child = this.child;
+    this.child = null;
+    this.key = null;
+    this.config = null;
+    this.ready = null;
+    this.buffer = "";
+    this._settleReady = null;
+    this._failAll(new SingingProcessError("Singing worker stopped.", { code: "STOPPED" }));
+    if (!child) return Promise.resolve();
+    return new Promise((resolveStop) => {
+      let done = false;
+      const finish = () => {
+        if (!done) {
+          done = true;
+          resolveStop();
+        }
+      };
+      child.once("exit", finish);
+      this._kill(child);
+      setTimeout(finish, 3e3).unref?.();
+    });
+  }
+  /** Explicitly stop the worker (idempotent). */
+  stop() {
+    return this._enqueue(() => this._stopNow());
+  }
+  /** Diagnostics for tests / M2 — never exposes the child or its pipes. */
+  getState() {
+    return {
+      running: Boolean(this.child),
+      device: this.ready?.device ?? this.config?.device ?? null,
+      voicebank: this.config?.voicebank ?? null,
+      pending: this.pending.size,
+      lastDevice: this.stats.lastDevice,
+      starts: this.stats.starts,
+      recycles: this.stats.recycles,
+      idleArmed: Boolean(this.idleTimer),
+      stdio: STDIO2.slice()
+    };
+  }
+};
+
+// src/project/score-render.js
+var defaultProcessFactory = (options) => createSingingProcess(options);
+var processFactory = defaultProcessFactory;
+var sharedProcess = null;
+var lifecycle = Promise.resolve();
+async function managerFor(options) {
+  await lifecycle.catch(() => {
+  });
+  if (!sharedProcess) sharedProcess = processFactory(options);
+  return sharedProcess;
+}
+function token2() {
+  return `${Date.now().toString(36)}${randomBytes3(4).toString("hex")}`;
+}
+function mixToMono(channels) {
+  if (channels.length === 1) return channels[0];
+  const frames = channels[0].length;
+  const mono = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    let sum2 = 0;
+    for (const channel of channels) sum2 += channel[i];
+    mono[i] = sum2 / channels.length;
+  }
+  return mono;
+}
+async function readMaterialAudio(path6) {
+  const wav = parseWav(await readFile10(path6));
+  return { channels: conformChannels(wav.channels, 2), sampleRate: wav.sampleRate };
+}
+async function renderRegions({
+  workspaceRoot,
+  projectId,
+  regions,
+  voicebank = null,
+  device = "auto",
+  maxSeconds = 300,
+  method = "direct"
+} = {}) {
+  if (!Array.isArray(regions)) throw new ScoreError2("\u6E32\u67D3\u9700\u8981\u533A\u57DF\u6570\u7EC4");
+  const todo = regions.filter((region) => Array.isArray(region.notes) && region.notes.length > 0);
+  if (todo.length === 0) return regions.map(() => null);
+  const dir = projectDir(workspaceRoot, projectId);
+  const scratch = join19(dir, ".resing", token2());
+  await mkdir11(scratch, { recursive: true });
+  const rendered = /* @__PURE__ */ new Map();
+  try {
+    const manager = await managerFor({ device, voicebank });
+    for (let index = 0; index < todo.length; index++) {
+      const region = todo[index];
+      const notes = region.notes.map((note) => [Math.max(0, Number((note.start - region.scoreStart).toFixed(6))), note.dur, note.midi, note.lyric]);
+      const out = join19(scratch, `region-${index + 1}.wav`);
+      let result;
+      try {
+        result = await manager.sing(
+          {
+            notes,
+            out,
+            maxSeconds,
+            ...method === "ears" ? { method: "ears" } : {}
+          },
+          // Per-call overrides: the shared process recycles itself when the
+          // person changes device or voicebank, never GPU then CPU in one worker.
+          { device, voicebank }
+        );
+      } catch (error) {
+        throw new ScoreError2(`\u7B2C ${region.index + 1} \u4E2A\u6539\u52A8\u7247\u6BB5\u91CD\u5531\u5931\u8D25\uFF1A${error.message}`);
+      }
+      const wav = parseWav(await readFile10(out));
+      const mono = mixToMono(wav.channels);
+      rendered.set(region.index, {
+        index: region.index,
+        channels: [mono],
+        sampleRate: wav.sampleRate,
+        seconds: result?.seconds ?? mono.length / wav.sampleRate,
+        device: result?.device ?? device
+      });
+    }
+  } finally {
+    await rm8(scratch, { recursive: true, force: true });
+  }
+  return regions.map((region) => rendered.get(region.index) ?? null);
+}
+function composeMaterial({ channels, sampleRate, regions, rendered, nextNotes, baseScore }) {
+  if (!Array.isArray(channels) || channels.length !== 2) throw new ScoreError2("\u539F\u7D20\u6750\u5FC5\u987B\u662F\u53CC\u58F0\u9053");
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new ScoreError2("\u539F\u7D20\u6750\u91C7\u6837\u7387\u65E0\u6548");
+  if (!Array.isArray(regions) || regions.length !== rendered?.length) throw new ScoreError2("\u533A\u57DF\u4E0E\u6E32\u67D3\u7ED3\u679C\u6570\u91CF\u4E0D\u4E00\u81F4");
+  let frames = channels[0].length;
+  const placed = [];
+  const ends = [];
+  for (let index = 0; index < regions.length; index++) {
+    const region = regions[index];
+    const audio = rendered[index];
+    if (!audio) {
+      placed.push({ region, endFrame: Math.round(region.materialEnd * sampleRate) });
+      ends.push(region.materialEnd);
+      continue;
+    }
+    const mono = audio.sampleRate === sampleRate ? audio.channels[0] : resample(audio.channels, audio.sampleRate, sampleRate)[0];
+    const startFrame = Math.max(0, Math.round(region.materialStart * sampleRate));
+    const limitFrames = Array.isArray(region.phrasePlan) || region.clampToPhrase === true ? Math.max(0, Math.round(region.materialEnd * sampleRate) - startFrame) : Infinity;
+    const written = Math.min(mono.length, limitFrames);
+    const endFrame = startFrame + written;
+    frames = Math.max(frames, Math.round(region.materialEnd * sampleRate), endFrame);
+    placed.push({ region, mono, startFrame, endFrame, written });
+    ends.push(endFrame / sampleRate);
+  }
+  const left = new Float32Array(frames);
+  const right = new Float32Array(frames);
+  left.set(channels[0]);
+  right.set(channels[1]);
+  for (const item of placed) {
+    const clearFrom = Math.max(0, Math.round(item.region.materialStart * sampleRate));
+    const clearTo = Math.min(frames, Math.max(clearFrom, Math.round(item.region.materialEnd * sampleRate)));
+    left.fill(0, clearFrom, clearTo);
+    right.fill(0, clearFrom, clearTo);
+    if (!item.mono) continue;
+    for (let i = 0; i < item.written && item.startFrame + i < frames; i++) {
+      const value = item.mono[i];
+      left[item.startFrame + i] = value;
+      right[item.startFrame + i] = value;
+    }
+  }
+  const durationSec = Number((frames / sampleRate).toFixed(6));
+  const phrases = updatedPhrases({ baseScore, nextNotes, regions, ends });
+  return { channels: [left, right], sampleRate, durationSec, phrases };
+}
+function updatedPhrases({ baseScore, nextNotes, regions, ends }) {
+  const plan = regions.find((region) => Array.isArray(region.phrasePlan))?.phrasePlan;
+  const phrases = plan ? plan.map((phrase) => ({ ...phrase })) : (baseScore?.phrases ?? derivePhrases(baseScore?.notes ?? [])).map((phrase) => ({ ...phrase }));
+  for (let index = 0; index < regions.length; index++) {
+    const region = regions[index];
+    const endSec = Number.isFinite(ends?.[index]) ? ends[index] : region.materialEnd;
+    const notesHere = nextNotes.filter((note) => note.start < Math.max(region.scoreEnd, region.materialEnd) + 1e-3 && note.start + note.dur > Math.min(region.scoreStart, region.materialStart) - 1e-3);
+    const scoreEnd = notesHere.reduce((end, note) => Math.max(end, note.start + note.dur), region.scoreStart + MIN_NOTE_SEC);
+    const existing = phrases.find((phrase) => plan ? Math.abs(phrase.scoreStart - region.scoreStart) <= 1e-3 : Math.abs(phrase.materialStart - region.materialStart) <= 1e-3);
+    if (existing) {
+      existing.materialEnd = Math.max(existing.materialEnd, endSec);
+      existing.scoreEnd = Math.max(existing.scoreEnd, scoreEnd);
+      continue;
+    }
+    phrases.push({
+      scoreStart: region.scoreStart,
+      scoreEnd,
+      materialStart: region.materialStart,
+      materialEnd: endSec
+    });
+  }
+  return phrases.sort((a, b) => a.materialStart - b.materialStart).map((phrase, index) => ({
+    index,
+    scoreStart: Number(phrase.scoreStart.toFixed(6)),
+    scoreEnd: Number(Math.max(phrase.scoreEnd, phrase.scoreStart + MIN_NOTE_SEC).toFixed(6)),
+    materialStart: Number(phrase.materialStart.toFixed(6)),
+    materialEnd: Number(Math.max(phrase.materialEnd, phrase.materialStart + MIN_NOTE_SEC).toFixed(6))
+  }));
+}
+function encodeMaterial({ channels, sampleRate }) {
+  return encodeWav({ sampleRate, channels, bitDepth: 16 });
+}
+async function writePreviewWav(workspaceRoot, projectId, previewId, buffer) {
+  const dir = join19(projectDir(workspaceRoot, projectId), ".resing");
+  await mkdir11(dir, { recursive: true });
+  const path6 = join19(dir, `${previewId}.wav`);
+  await writeFile8(path6, buffer);
+  return path6;
+}
+async function removePreviewWav(workspaceRoot, projectId, previewId) {
+  await rm8(join19(projectDir(workspaceRoot, projectId), ".resing", `${previewId}.wav`), { force: true });
+}
+
+// src/project/import.js
+import { copyFile as copyFile3, mkdir as mkdir12, readFile as readFile11, rename as rename8, stat as stat12, writeFile as writeFile9 } from "node:fs/promises";
+import { basename as basename12, extname as extname4, isAbsolute as isAbsolute6, resolve as resolve12 } from "node:path";
+var IMPORT_SAMPLE_RATE = 48e3;
+var IMPORT_CHANNELS = 2;
+var ImportError = class extends Error {
+  constructor(message, { stderr = "" } = {}) {
+    super(message);
+    this.name = "ImportError";
+    this.stderr = stderr;
+  }
+};
+async function readWavChannels(path6) {
+  const wav = parseWav(await readFile11(path6));
+  let channels = conformChannels(wav.channels, IMPORT_CHANNELS);
+  if (wav.sampleRate !== IMPORT_SAMPLE_RATE) channels = resample(channels, wav.sampleRate, IMPORT_SAMPLE_RATE);
+  return { channels, durationSec: channels[0].length / IMPORT_SAMPLE_RATE };
+}
+async function assertReadableFile(path6) {
+  let info2;
+  try {
+    info2 = await stat12(path6);
+  } catch {
+    throw new ImportError(`cannot import "${path6}": no such file`);
+  }
+  if (!info2.isFile()) throw new ImportError(`cannot import "${path6}": not a file`);
+  if (info2.size === 0) throw new ImportError(`cannot import "${path6}": the file is empty`);
+  return info2;
+}
+async function readAudioForPeaks(path6) {
+  try {
+    return await readWavChannels(path6);
+  } catch (error) {
+    throw new ImportError(`the internal copy ${basename12(path6)} is not a readable WAV: ${error.message}`);
+  }
+}
+async function importGeneratedMaterial(workspaceRoot, projectId, {
+  sourcePath,
+  kind,
+  snapshotKind,
+  snapshot,
+  score,
+  tool,
+  label,
+  peakDb,
+  rmsDb
+}) {
+  const dir = projectDir(workspaceRoot, projectId);
+  await assertReadableFile(sourcePath);
+  const id = newMaterialId();
+  const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
+  await mkdir12(resolve12(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir12(resolve12(dir, SOURCES_DIR), { recursive: true });
+  await copyFile3(sourcePath, materialCopy);
+  const decoded = await readAudioForPeaks(materialCopy);
+  const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
+  const analysis = analyzeChannels(decoded.channels, decoded.durationSec);
+  await writePeaks(resolveInside(dir, peaksRel), analysis.peaks);
+  let snapshotRel = null;
+  if (snapshot && snapshotKind) {
+    snapshotRel = `${SOURCES_DIR}/${id}.${snapshotKind}.json`;
+    await writeFile9(resolveInside(dir, snapshotRel), `${JSON.stringify(snapshot, null, 2)}
+`, "utf8");
+  }
+  let scoreRel = null;
+  if (score) {
+    const normalized = normalizeScore(score, { materialId: id });
+    scoreRel = `${SOURCES_DIR}/${id}.score.json`;
+    await writeFile9(resolveInside(dir, scoreRel), `${JSON.stringify(normalized, null, 2)}
+`, "utf8");
+  }
+  const material = await registerMaterial(workspaceRoot, projectId, {
+    id,
+    file: `${MATERIALS_DIR}/${id}.wav`,
+    durationSec: decoded.durationSec,
+    sampleRate: IMPORT_SAMPLE_RATE,
+    channels: IMPORT_CHANNELS,
+    kind,
+    bytes: (await stat12(materialCopy)).size,
+    // A caller that already walked these samples hands its numbers over; the
+    // import measures only when it was given none (improvement plan 03, I-36).
+    peakDb: peakDb === void 0 ? analysis.peakDb : peakDb,
+    rmsDb: rmsDb === void 0 ? analysis.rmsDb : rmsDb,
+    source: {
+      kind: "generated",
+      snapshot: snapshotRel,
+      ...scoreRel ? { score: scoreRel, scoreVersion: 1 } : {},
+      tool: tool ?? null,
+      label: label ?? null
+    }
+  });
+  return { material, peaks: peaksRel };
+}
+
+// src/audio/ears-score-ref.js
+import { existsSync as existsSync10, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
+import { readFile as readFile12 } from "node:fs/promises";
+import { basename as basename13, isAbsolute as isAbsolute7, join as join20, relative as relative3, resolve as resolve13, sep as sep2 } from "node:path";
+var EARS_JOB_DIR = join20(".anyaudio", "ears");
+var MAX_JOB_NAME = 120;
+var MAX_SCORE_BYTES = 32 * 1024 * 1024;
+var MAX_NOTES = 2e4;
+var MAX_LYRIC_LENGTH2 = 64;
+var EPS2 = 1e-6;
+function earsJobsRoot(workspaceRoot) {
+  return join20(resolve13(workspaceRoot), EARS_JOB_DIR);
+}
+function realPath(path6) {
+  try {
+    return realpathSync2.native(path6);
+  } catch {
+    return realpathSync2(path6);
+  }
+}
+function inside(parent, child) {
+  const rel = relative3(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute7(rel) && !rel.includes(`..${sep2}`);
+}
+function normalizeEarsJobName(value) {
+  const name = String(value ?? "").trim();
+  if (!name) throw new Error("earsJob \u9700\u8981 .anyaudio/ears/ \u4E0B\u7684\u4EFB\u52A1\u6587\u4EF6\u5939\u540D");
+  if (name.length > MAX_JOB_NAME) throw new Error(`earsJob \u540D\u79F0\u592A\u957F\uFF08\u4E0A\u9650 ${MAX_JOB_NAME} \u5B57\u7B26\uFF09`);
+  if (name.includes("..") || name === "." || name === "..") throw new Error("earsJob \u4E0D\u80FD\u5305\u542B ..");
+  if (/[\\/]/.test(name) || isAbsolute7(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("\\\\")) {
+    throw new Error("earsJob \u53EA\u80FD\u662F\u4EFB\u52A1\u6587\u4EF6\u5939\u540D\uFF0C\u4E0D\u80FD\u662F\u8DEF\u5F84");
+  }
+  if (/[\u0000-\u001f<>:"|?*]/.test(name)) throw new Error("earsJob \u542B\u6709\u4E0D\u80FD\u7528\u4E8E\u6587\u4EF6\u540D\u7684\u5B57\u7B26");
+  if (/[. ]$/.test(name)) throw new Error("earsJob \u4E0D\u80FD\u4EE5\u70B9\u6216\u7A7A\u683C\u7ED3\u5C3E");
+  return name;
+}
+function resolveEarsJobDir(workspaceRoot, value) {
+  const name = normalizeEarsJobName(value);
+  const root2 = earsJobsRoot(workspaceRoot);
+  if (!existsSync10(root2)) throw new Error(`\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\uFF1A${root2}`);
+  const dir = join20(root2, name);
+  if (!existsSync10(dir)) throw new Error(`\u6CA1\u6709\u8FD9\u4E2A\u8033\u6735\u4EFB\u52A1\uFF1A.anyaudio/ears/${name}`);
+  if (!statSync3(dir).isDirectory()) throw new Error(`.anyaudio/ears/${name} \u4E0D\u662F\u4EFB\u52A1\u76EE\u5F55`);
+  const realRoot = realPath(root2);
+  const realDir = realPath(dir);
+  if (!inside(realRoot, realDir)) throw new Error(`\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\u4E0D\u5728\u5DE5\u4F5C\u533A\u7684 .anyaudio/ears \u91CC\uFF1A${realDir}`);
+  const scorePath2 = join20(realDir, "score.json");
+  if (!existsSync10(scorePath2)) throw new Error(`\u4EFB\u52A1 ${name} \u6CA1\u6709 score.json\uFF1A\u5148\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1`);
+  return { name, dir: realDir, root: realRoot, scorePath: scorePath2 };
+}
+function earsJobNameOfDir(workspaceRoot, dir) {
+  try {
+    const root2 = realPath(earsJobsRoot(workspaceRoot));
+    const real = realPath(resolve13(dir));
+    const rel = relative3(root2, real);
+    if (!rel || rel.startsWith("..") || isAbsolute7(rel) || rel.includes(sep2)) return null;
+    normalizeEarsJobName(rel);
+    return rel;
+  } catch {
+    return null;
+  }
+}
+async function readJson2(path6, label) {
+  let size = 0;
+  try {
+    size = statSync3(path6).size;
+  } catch {
+    throw new Error(`${label} \u8BFB\u4E0D\u5230\uFF1A${path6}`);
+  }
+  if (size > MAX_SCORE_BYTES) throw new Error(`${label} \u592A\u5927\uFF08${size} \u5B57\u8282\uFF09`);
+  let text3;
+  try {
+    text3 = await readFile12(path6, "utf8");
+  } catch (error) {
+    throw new Error(`${label} \u8BFB\u4E0D\u5230\uFF1A${error.message}`);
+  }
+  try {
+    return JSON.parse(text3);
+  } catch (error) {
+    throw new Error(`${label} \u4E0D\u662F\u6709\u6548\u7684 JSON\uFF1A${error.message}`);
+  }
+}
+function readLyric2(raw, label) {
+  if (raw === void 0 || raw === null) return "";
+  if (typeof raw !== "string") throw new Error(`${label}\u7684\u6B4C\u8BCD\u5FC5\u987B\u662F\u5B57\u7B26\u4E32`);
+  if (raw.length > MAX_LYRIC_LENGTH2) throw new Error(`${label}\u7684\u6B4C\u8BCD\u8D85\u8FC7 ${MAX_LYRIC_LENGTH2} \u4E2A\u5B57\u7B26`);
+  return raw;
+}
+function readNote2(raw, index) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(`score.json \u7684 notes[${index}] \u5FC5\u987B\u662F {start,dur,midi,lyric}`);
+  }
+  const start = Number(raw.start);
+  const dur = Number(raw.dur);
+  const midi = Number(raw.midi);
+  if (!Number.isFinite(start) || start < 0) throw new Error(`notes[${index}] \u7684 start \u65E0\u6548`);
+  if (!Number.isFinite(dur) || dur <= 0) throw new Error(`notes[${index}] \u7684 dur \u65E0\u6548`);
+  if (!Number.isInteger(midi) || midi < 0 || midi > 127) throw new Error(`notes[${index}] \u7684 midi \u65E0\u6548`);
+  return { index, start, dur, midi, lyric: readLyric2(raw.lyric, `notes[${index}]`) };
+}
+function readPhrase(raw, index) {
+  const start = Number(raw?.start);
+  const end = Number(raw?.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+    throw new Error(`\u5206\u53E5 ${index + 1} \u7684\u8D77\u6B62\u65F6\u95F4\u65E0\u6548`);
+  }
+  const words = Array.isArray(raw?.words) ? raw.words.map(String) : [];
+  const unmatched = Array.isArray(raw?.unmatched) ? raw.unmatched.map(String) : [];
+  const repair = Array.isArray(raw?.repair) ? raw.repair.filter((op) => op && typeof op === "object").slice(0, 6).map((op) => {
+    const row = { how: String(op.how ?? ""), word: String(op.word ?? "") };
+    if (Number.isFinite(Number(op.at))) row.at = Number(op.at);
+    if (Number.isFinite(Number(op.from))) row.from = Number(op.from);
+    return row;
+  }) : [];
+  return {
+    index: Number.isInteger(raw?.index) ? raw.index : index + 1,
+    start,
+    end,
+    words,
+    unmatched,
+    repair,
+    leadingEmpty: raw?.no_initial_lyric === true
+  };
+}
+async function loadEarsScore(workspaceRoot, earsJobValue) {
+  const job = resolveEarsJobDir(workspaceRoot, earsJobValue);
+  const document2 = await readJson2(job.scorePath, "score.json");
+  if (!document2 || typeof document2 !== "object" || Array.isArray(document2)) {
+    throw new Error("score.json \u4E0D\u662F\u8C31\u9762\u5BF9\u8C61");
+  }
+  if (document2.kind !== void 0 && document2.kind !== "anyaudio-roll-score") {
+    throw new Error(`score.json \u4E0D\u662F\u8033\u6735\u8C31\u9762\uFF08kind=${document2.kind}\uFF09`);
+  }
+  if (!Array.isArray(document2.notes) || document2.notes.length === 0) {
+    throw new Error("score.json \u6CA1\u6709\u97F3\u7B26");
+  }
+  if (document2.notes.length > MAX_NOTES) throw new Error(`score.json \u7684\u97F3\u7B26\u8D85\u8FC7 ${MAX_NOTES} \u4E2A`);
+  const notes = document2.notes.map((raw, index) => readNote2(raw, index));
+  for (let i = 1; i < notes.length; i++) {
+    if (notes[i].start < notes[i - 1].start - EPS2) {
+      throw new Error("score.json \u7684\u97F3\u7B26\u6CA1\u6709\u6309\u65F6\u95F4\u6392\u5E8F\uFF0C\u4E0D\u80FD\u6309\u7D22\u5F15\u6539\u8BCD");
+    }
+  }
+  const reportPath = join20(job.dir, "report.json");
+  const report = existsSync10(reportPath) ? await readJson2(reportPath, "report.json") : null;
+  const phraseSource = Array.isArray(document2.review) && document2.review.length ? document2.review : Array.isArray(report?.phrases_detail) && report.phrases_detail.length ? report.phrases_detail : null;
+  if (!phraseSource) {
+    throw new Error(
+      `\u4EFB\u52A1 ${job.name} \u6CA1\u6709\u5206\u53E5\u4FE1\u606F\uFF08score.json \u7684 review / report.json \u7684 phrases_detail\uFF09\uFF1B\u8BF7\u91CD\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1\uFF0C\u6309\u6574\u6BB5\u5531\u4F1A\u5408\u5E76\u53E5\u5B50`
+    );
+  }
+  const phrases = phraseSource.map(readPhrase);
+  const stray = [];
+  let cursor = 0;
+  for (const phrase of phrases) phrase.notes = [];
+  const nearest = (start) => {
+    let best = phrases[0];
+    let bestDistance = Infinity;
+    for (const phrase of phrases) {
+      const distance = start < phrase.start ? phrase.start - start : start >= phrase.end ? start - phrase.end : 0;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = phrase;
+      }
+    }
+    return best;
+  };
+  for (const note of notes) {
+    while (cursor < phrases.length - 1 && note.start >= phrases[cursor].end + EPS2) cursor++;
+    let phrase = phrases[cursor];
+    if (note.start < phrase.start - EPS2 || note.start >= phrase.end + EPS2) {
+      stray.push({ index: note.index, start: note.start, phrase: phrase.index });
+      phrase = nearest(note.start);
+      stray[stray.length - 1].phrase = phrase.index;
+    }
+    phrase.notes.push(note);
+  }
+  for (const phrase of phrases) {
+    const indexes = phrase.notes.map((note) => note.index);
+    phrase.noteFrom = indexes.length ? Math.min(...indexes) : -1;
+    phrase.noteTo = indexes.length ? Math.max(...indexes) + 1 : -1;
+    phrase.contiguous = indexes.length === 0 || phrase.noteTo - phrase.noteFrom === indexes.length;
+    phrase.text = phrase.notes.map((note) => note.lyric).join("");
+    phrase.sung = phrase.notes.some((note) => note.lyric !== "");
+  }
+  const warnings = [];
+  for (const item of Array.isArray(report?.missing) ? report.missing.slice(0, 6) : []) {
+    warnings.push(`\u7B2C ${item.phrase} \u53E5\u300C${item.text}\u300D\u6302\u4E0D\u4E0A\u97F3\uFF08${item.at}\uFF09`);
+  }
+  for (const flag2 of Array.isArray(report?.flags) ? report.flags.slice(0, 6) : []) {
+    warnings.push(`\u7B2C ${flag2.phrase} \u53E5\uFF1A${flag2.kind}${flag2.detail === void 0 ? "" : ` ${flag2.detail}`}`);
+  }
+  const kept = Array.isArray(report?.boundary_kept) ? report.boundary_kept.length : 0;
+  if (kept) warnings.push(`${kept} \u5904\u53E5\u754C\u6709\u8BCD\u8DE8\u8D8A\uFF0C\u4ECD\u6309\u8033\u6735\u7684\u539F\u53E5\u754C\uFF0C\u6CA1\u6709\u642C\u8BCD`);
+  const broken = phrases.filter((phrase) => phrase.contiguous === false);
+  if (broken.length) {
+    warnings.push(`${broken.length} \u4E2A\u5206\u53E5\u7684\u97F3\u7B26\u4E0B\u6807\u4E0D\u8FDE\u7EED\uFF0C\u6539\u8BCD\u4EE5\u5404\u53E5\u5B9E\u9645\u4E0B\u6807\u4E3A\u51C6`);
+  }
+  if (stray.length) {
+    warnings.push(`${stray.length} \u4E2A\u97F3\u4E0D\u5728\u4EFB\u4F55\u5206\u53E5\u533A\u95F4\u5185\uFF0C\u5DF2\u5F52\u5165\u6700\u8FD1\u7684\u5206\u53E5\uFF08\u7B2C ${stray[0].phrase} \u53E5\u8D77\uFF09`);
+  }
+  const durationSec = Number(Math.max(...notes.map((note) => note.start + note.dur)).toFixed(3));
+  return {
+    earsJob: job.name,
+    dir: job.dir,
+    scorePath: job.scorePath,
+    reportPath: report ? reportPath : null,
+    notes,
+    phrases,
+    durationSec,
+    meta: {
+      kind: document2.kind ?? null,
+      version: document2.version ?? null,
+      source: typeof document2.source === "string" ? document2.source : null,
+      language: document2.meta?.language ?? report?.language ?? null,
+      songDurationSec: Number(document2.meta?.song_dur ?? report?.song_dur ?? durationSec)
+    },
+    warnings,
+    strayNotes: stray,
+    // The report keeps the facts a review needs; the handoff exposes them in a
+    // compact form instead of asking the Agent to read a whole JSON file.
+    review: {
+      missing: Array.isArray(report?.missing) ? report.missing : [],
+      flags: Array.isArray(report?.flags) ? report.flags : [],
+      boundaryKept: Array.isArray(report?.boundary_kept) ? report.boundary_kept : []
+    }
+  };
+}
+function summarizeEarsScore(loaded) {
+  const review = loaded.review ?? {};
+  const missing = Array.isArray(review.missing) ? review.missing.slice(0, 25) : [];
+  const flags = Array.isArray(review.flags) ? review.flags.slice(0, 25) : [];
+  const boundaryKept = Array.isArray(review.boundaryKept) ? review.boundaryKept.slice(0, 6) : [];
+  const detail = loaded.phrases.map((phrase) => {
+    const row = {
+      index: phrase.index,
+      start: phrase.start,
+      end: phrase.end,
+      notes: phrase.notes.length,
+      from: phrase.noteFrom,
+      to: phrase.notes.length ? phrase.noteTo - 1 : -1,
+      text: phrase.text
+    };
+    if (phrase.words?.length) row.words = phrase.words.length;
+    if (phrase.unmatched?.length) row.unmatched = phrase.unmatched;
+    if (phrase.repair?.length) row.repair = phrase.repair;
+    if (phrase.leadingEmpty) row.leadingEmpty = true;
+    return row;
+  });
+  return {
+    earsJob: loaded.earsJob,
+    scoreFile: loaded.scorePath,
+    notes: loaded.notes.length,
+    phrases: loaded.phrases.length,
+    sungPhrases: loaded.phrases.filter((phrase) => phrase.sung).length,
+    durationSec: loaded.durationSec,
+    language: loaded.meta.language,
+    emptyPhrases: loaded.phrases.filter((phrase) => !phrase.sung).map((phrase) => ({ index: phrase.index, start: phrase.start, end: phrase.end })),
+    leadingEmpty: loaded.phrases.filter((phrase) => phrase.notes[0]?.lyric === "").map((phrase) => phrase.index),
+    phrases_detail: detail,
+    ...missing.length ? { missing } : {},
+    ...flags.length ? { flags } : {},
+    ...boundaryKept.length ? { boundaryKept } : {},
+    warnings: loaded.warnings
+  };
+}
+
+// src/tools/ears.js
+import { existsSync as existsSync11, readFileSync as readFileSync7 } from "node:fs";
+import { basename as basename14, isAbsolute as isAbsolute8, join as join21, resolve as resolve14 } from "node:path";
+var STEP_LABEL = {
+  fingerprint: "\u6838\u9A8C",
+  separate: "\u5206\u8F68",
+  decode: "\u8BFB\u97F3\u9891",
+  transcribe: "\u542C\u5199",
+  score: "\u8BC6\u8C31"
+};
+var BASE_LABEL = "\u8033\u6735\u57FA\u7840\u73AF\u5883";
+var COMPONENT_LABEL = {
+  base: BASE_LABEL,
+  separate: "\u5206\u8F68",
+  transcribe: "\u82F1\u6587\u542C\u5199\uFF08Whisper Medium\uFF09",
+  "transcribe-zh": "\u4E2D\u6587\u542C\u5199\uFF08FunASR\uFF09",
+  score: "\u8BC6\u8C31"
+};
+var SEPARATION_REASON = {
+  "input-changed": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u7684\u4EBA\u58F0\u4E0D\u662F\u4ECE\u5F53\u524D\u97F3\u9891\u5206\u79BB\u51FA\u6765\u7684\uFF08\u6E90\u6587\u4EF6\u88AB\u6362\u8FC7\u6216\u6539\u8FC7\uFF09",
+  "vocal-corrupt": "\u5206\u8F68\u4EBA\u58F0\u6587\u4EF6\u5DF2\u635F\u574F\uFF0C\u6216\u8005\u548C\u5206\u8F68\u8BB0\u5F55\u5BF9\u4E0D\u4E0A",
+  "vocal-missing": "\u5206\u8F68\u8BB0\u5F55\u91CC\u5199\u7740\u7684\u4EBA\u58F0\u6587\u4EF6\u4E0D\u89C1\u4E86",
+  "record-unreadable": "\u5206\u8F68\u8BB0\u5F55\u8BFB\u4E0D\u51FA\u6765",
+  "record-outdated": "\u5206\u8F68\u8BB0\u5F55\u6765\u81EA\u65E7\u7248\u672C\u7684\u8033\u6735",
+  "unverified-stems": "\u76EE\u5F55\u91CC\u6709\u5206\u8F68\u6587\u4EF6\uFF0C\u4F46\u6CA1\u6709\u53EF\u6838\u9A8C\u7684\u8BB0\u5F55",
+  "source-modified-after-separation": "\u6E90\u6587\u4EF6\u5728\u5206\u8F68\u4E4B\u540E\u88AB\u6539\u52A8\u8FC7",
+  "no-model-record": "\u8FD9\u4E2A\u65E7\u4EFB\u52A1\u76EE\u5F55\u6CA1\u6709\u8BB0\u5F55\u5206\u79BB\u6A21\u578B",
+  "params-changed": "\u8FD9\u6B21\u8981\u6C42\u7684\u904D\u6570\u548C\u8BB0\u5F55\u91CC\u7684\u4E0D\u4E00\u81F4",
+  "model-changed": "\u5206\u79BB\u6A21\u578B\u548C\u5206\u8F68\u65F6\u7528\u7684\u4E0D\u662F\u540C\u4E00\u4E2A",
+  "words-for-another-signal": "\u76EE\u5F55\u91CC\u7684\u542C\u5199\u5C5E\u4E8E\u53E6\u4E00\u6BB5\u97F3\u9891",
+  "words-unreadable": "\u76EE\u5F55\u91CC\u7684\u542C\u5199\u8BFB\u4E0D\u51FA\u6765",
+  "no-separation": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u6CA1\u6709\u5206\u8F68",
+  "no-words": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u6CA1\u6709\u542C\u5199"
+};
+var jobRunner = (options) => runEarsJob(options);
+function describeInstall(status) {
+  const missing = [];
+  if (!status?.base?.installed) missing.push(BASE_LABEL);
+  for (const component of status?.components ?? []) {
+    if (!component.installed) missing.push(COMPONENT_LABEL[component.id] ?? component.id);
+  }
+  return missing;
+}
+var ENGINE_LABEL = {
+  "funasr-seaco-paraformer-zh": "\u4E2D\u6587\u542C\u5199\uFF08FunASR\uFF09",
+  "faster-whisper-medium": "\u82F1\u6587\u542C\u5199\uFF08Whisper Medium\uFF09",
+  "faster-whisper-small": "\u517C\u5BB9\u5C0F\u6A21\u578B\uFF08Whisper small\uFF09"
+};
+function transcribeSummary(result) {
+  const info2 = result?.transcribe;
+  if (!info2 || typeof info2 !== "object" || !info2.engine) return null;
+  const legacySmall = info2.compliant === false || info2.engine === "faster-whisper-small";
+  const wordsState = result?.reuse?.words;
+  const fresh = wordsState === "fresh";
+  const reused = typeof wordsState === "string" && !["fresh", "estimated", "absent", "none", "stale"].includes(wordsState);
+  const language = info2.language === "zh" || info2.language === "en" ? info2.language : null;
+  const label = ENGINE_LABEL[info2.engine] ?? String(info2.engine);
+  const item = language === "zh" ? "\u4E2D\u6587\u542C\u5199\uFF08FunASR\uFF09" : language === "en" ? "\u82F1\u6587\u542C\u5199\uFF08Whisper Medium\uFF09" : "\u5BF9\u5E94\u8BED\u8A00\u7684\u542C\u5199\uFF08\u4E2D\u6587 FunASR / \u82F1\u6587 Whisper Medium\uFF09";
+  const message = legacySmall ? reused ? `\u8FD9\u6B21\u6CBF\u7528\u7684\u542C\u5199\u6765\u81EA\u517C\u5BB9\u5C0F\u6A21\u578B\uFF08Whisper small\uFF09\uFF0C\u4E0D\u662F\u6B63\u5F0F\u914D\u7F6E\uFF1B\u8981\u66F4\u51C6\u8BF7\u5230\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735 \u88C5\u300C${item}\u300D\u540E\u91CD\u8DD1\u542C\u5199\u3002` : fresh ? `\u8FD9\u6B21\u542C\u5199\u7528\u7684\u662F\u517C\u5BB9\u5C0F\u6A21\u578B\uFF08Whisper small\uFF09\uFF0C\u4E0D\u662F\u6B63\u5F0F\u914D\u7F6E\uFF1B\u8981\u66F4\u51C6\u8BF7\u5230\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735 \u88C5\u300C${item}\u300D\u3002` : `\u8FD9\u6B21\u8BB0\u5F55\u91CC\u7684\u542C\u5199\u6765\u81EA\u517C\u5BB9\u5C0F\u6A21\u578B\uFF08Whisper small\uFF09\uFF0C\u4E0D\u662F\u6B63\u5F0F\u914D\u7F6E\uFF1B\u8981\u66F4\u51C6\u8BF7\u5230\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735 \u88C5\u300C${item}\u300D\u3002` : void 0;
+  return {
+    engine: String(info2.engine),
+    label,
+    language,
+    accepted: !legacySmall,
+    legacySmall,
+    fresh,
+    reused,
+    reusedLegacy: legacySmall && reused,
+    ...info2.note ? { note: String(info2.note) } : {},
+    ...message ? { message } : {}
+  };
+}
+function jobDirFor(workspaceRoot, source, requested) {
+  const value = typeof requested === "string" ? requested.trim() : "";
+  if (value) return isAbsolute8(value) ? value : resolve14(workspaceRoot, value);
+  const stem = basename14(source).replace(/\.[^.]+$/, "") || "job";
+  return join21(workspaceRoot, ".anyaudio", "ears", `${stem}-${Date.now()}`);
+}
+function displayPath(workspaceRoot, path6) {
+  return path6 ? relativeToWorkspace(workspaceRoot, path6) ?? path6 : void 0;
+}
+function timingLine(timings) {
+  if (!timings) return null;
+  const order = ["separate", "decode", "transcribe", "score"];
+  const parts = order.filter((key) => Number(timings[key]) > 0).map((key) => `${STEP_LABEL[key]} ${Number(timings[key]).toFixed(1)}s`);
+  if (!parts.length && !(Number(timings.total) > 0)) return null;
+  if (Number.isFinite(timings.total)) parts.push(`\u5408\u8BA1 ${Number(timings.total).toFixed(1)}s`);
+  return parts.length ? parts.join(" \xB7 ") : null;
+}
+function readWorkerFailure(outDir, error) {
+  try {
+    const payload = JSON.parse(readFileSync7(join21(outDir, "result.json"), "utf8"));
+    if (!payload || payload.ok !== false) return null;
+    if (error?.code && payload.code !== error.code) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+function failureMessage({ error, status, outDir, workspaceRoot, separated, vocalPath, workerFailure }) {
+  const code = error?.code ?? workerFailure?.code ?? "TASK_FAILED";
+  const component = error?.component ?? workerFailure?.component ?? null;
+  const reason = workerFailure?.reason ?? null;
+  const display = (path6) => displayPath(workspaceRoot, path6);
+  const lines = [];
+  if (code === "SEPARATION_STALE") {
+    const why = SEPARATION_REASON[reason] ?? "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u5DF2\u6709\u7684\u5206\u8F68\u4E0D\u80FD\u518D\u7528\u6765\u5206\u6790\u5F53\u524D\u97F3\u9891";
+    lines.push(`\u8033\u6735\u6CA1\u6709\u7EE7\u7EED\uFF1A${why}\u3002`);
+    lines.push("\u4E3A\u4E86\u4E0D\u628A\u539F\u66F2\u5F53\u6210\u5DF2\u5206\u79BB\u4EBA\u58F0\u53BB\u8BC6\u8C31\uFF08\u90A3\u4F1A\u628A\u95F4\u594F\u542C\u6210\u6B4C\u8BCD\uFF09\uFF0C\u8FD9\u6B21\u505C\u5728\u8FD9\u91CC\uFF0C\u6CA1\u6709\u5077\u5077\u6539\u542C\u539F\u66F2\u3002");
+    lines.push(`\u6B63\u786E\u505A\u6CD5\uFF1A\u5E26 outDir="${display(outDir)}" \u91CD\u8DD1\u5206\u8F68\uFF08tasks \u542B separate\uFF09\uFF0C\u6216\u6362\u4E00\u4E2A\u65B0\u4EFB\u52A1\u76EE\u5F55\u3002`);
+  } else if (code === "STALE_WORDS") {
+    lines.push("\u8033\u6735\u6CA1\u6709\u7EE7\u7EED\uFF1A\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u7684\u542C\u5199\u5C5E\u4E8E\u53E6\u4E00\u6BB5\u97F3\u9891\uFF0C\u4E0D\u80FD\u62FF\u6765\u914D\u73B0\u5728\u7684\u4EBA\u58F0\u6216\u539F\u66F2\u3002");
+    lines.push(`\u6B63\u786E\u505A\u6CD5\uFF1A\u5E26 outDir="${display(outDir)}" \u91CD\u8DD1\u542C\u5199\uFF08tasks \u542B transcribe\uFF09\uFF0C\u8BC6\u8C31\u4F1A\u63A5\u7740\u7528\u8FD9\u6B21\u7684\u542C\u5199\u3002`);
+  } else if (code === "MISSING_COMPONENT") {
+    const missing = describeInstall(status);
+    lines.push(`\u8033\u6735\u7F3A\u5C11${COMPONENT_LABEL[component] ?? "\u9700\u8981\u7684\u7EC4\u4EF6"}\uFF0C\u8FD9\u6B21\u6CA1\u6709\u5F00\u59CB\u3002`);
+    if (missing.length) lines.push(`\u8FD8\u6CA1\u88C5\uFF1A${missing.join("\u3001")}\u3002\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u6309\u9700\u52FE\u9009\u540E\u4E00\u952E\u5B89\u88C5\u3002`);
+    else lines.push("\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u88C5\u597D\u5BF9\u5E94\u7EC4\u4EF6\u540E\u91CD\u8BD5\u3002");
+  } else if (code === "ENV_MISSING") {
+    lines.push(`\u8033\u6735\u57FA\u7840\u73AF\u5883\u8FD8\u6CA1\u88C5\u597D\uFF0C\u8FD9\u6B21\u6CA1\u6709\u5F00\u59CB\u3002\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735 \u2192 ${BASE_LABEL}\u3002`);
+  } else if (code === "FFMPEG_MISSING") {
+    lines.push("\u8FD9\u4E2A\u8F93\u5165\u683C\u5F0F\u9700\u8981 ffmpeg \u624D\u80FD\u8BFB\uFF1A\u5148\u88C5 ffmpeg\uFF08\u6216\u8BBE\u7F6E ANYAUDIO_FFMPEG \u6307\u5411\u5B83\uFF09\uFF0C\u6216\u628A\u97F3\u9891\u8F6C\u6210 WAV \u518D\u8BD5\u3002");
+  } else if (code === "TIMEOUT") {
+    lines.push("\u8033\u6735\u8FD9\u6B21\u8D85\u65F6\u88AB\u505C\u4E0B\u4E86\u3002");
+  } else if (code === "INPUT_NOT_FOUND" || code === "INPUT_REQUIRED") {
+    lines.push("\u627E\u4E0D\u5230\u8981\u542C\u7684\u97F3\u9891\u6587\u4EF6\uFF0C\u8BF7\u786E\u8BA4\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002");
+  } else if (code === "NO_WORDS") {
+    lines.push("\u8FD9\u6B21\u65E2\u6CA1\u6709\u542C\u5199\u4E5F\u6CA1\u6709\u6B4C\u8BCD\uFF0C\u8C31\u9762\u6CA1\u6709\u53EF\u6302\u7684\u8BCD\u3002\u8BF7\u63D0\u4F9B\u6B4C\u8BCD\uFF0C\u6216\u5148\u628A\u542C\u5199\u8DD1\u5B8C\u518D\u8BC6\u8C31\u3002");
+  } else if (code === "NO_RESULT") {
+    lines.push("\u8033\u6735\u8FDB\u7A0B\u6CA1\u6709\u4EA4\u56DE\u7ED3\u679C\uFF0C\u8FD9\u6B21\u6CA1\u6709\u53EF\u786E\u8BA4\u7684\u4EA7\u7269\u3002");
+  } else {
+    lines.push(`\u8033\u6735\u8FD9\u6B21\u6CA1\u6709\u5B8C\u6210\uFF08${code}\uFF09\u3002`);
+    if (error?.message) lines.push(`\u539F\u59CB\u4FE1\u606F\uFF1A${error.message}`);
+  }
+  if (separated && code !== "SEPARATION_STALE") {
+    lines.push(`\u5206\u8F68\u5DF2\u5B8C\u6210\uFF0C\u4EBA\u58F0\u5728 ${display(vocalPath)}\u3002`);
+  }
+  if (code === "SEPARATION_STALE" || code === "STALE_WORDS") {
+  } else if (separated) {
+    lines.push(`\u91CD\u8BD5\u65F6\u628A outDir="${display(outDir)}" \u4F20\u56DE\u5E76\u4FDD\u7559\u539F tasks\uFF1A\u5DF2\u5B8C\u6210\u7684\u6B65\u9AA4\u4F1A\u590D\u7528\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u5206\u8F68\u3002`);
+  } else {
+    lines.push(`\u539F\u4EFB\u52A1\u76EE\u5F55\uFF1A${display(outDir)}\uFF1B\u91CD\u8BD5\u65F6\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u4F1A\u63A5\u7740\u8FD9\u4E2A\u76EE\u5F55\u7EE7\u7EED\u3002`);
+  }
+  const spent = timingLine(workerFailure?.timings);
+  if (spent) lines.push(`\u5DF2\u7528\u65F6\uFF1A${spent}\u3002`);
+  return lines.join("\n");
+}
+var earsToolDefinition = finalizeTool({
+  name: "anyaudio_ears",
+  description: 'Analyse local audio. Choose tasks independently or combine them in order: separate (vocal and backing stems), transcribe (timed words), score (vocal notes with lyrics, phrase boundaries and alignment flags). Results are local files and timing data. No project or voicebank is required. For a vocal score from a mixed song run all three. For a dry vocal use transcribe + score. For dialogue or timed words use transcribe only. For stems alone use separate. Use language:"zh" for Chinese or "en" for English, "auto" if unknown. Chinese is read by FunASR and English by Whisper Medium. A leftover Whisper small is a compatibility fallback. The result identifies the engine that actually read the words. The upgrade hint applies only when the old small ran. Default workspace jobs return product paths and, for a score, earsJob and a compact handoff with note ranges, unmatched words and warnings. The reference is accepted by anyaudio_sing. Check analysis for the actual signal used. To retry the same input pass retry.outDir as outDir. Missing components are named under Settings \u2192 AnyAudio \u2192 \u8033\u6735. Never download models yourself.',
+  parameters: {
+    type: "object",
+    properties: {
+      input: {
+        type: "string",
+        description: "Local audio to listen to: absolute path, or a path relative to the workspace."
+      },
+      tasks: {
+        type: "array",
+        items: { type: "string", enum: EARS_TASKS },
+        description: "Default: all three in order. For a mixed song select separate alone for stems or all three for a vocal score. A dry vocal needs transcribe + score. Dialogue needs transcribe only. Selecting score alone runs transcription as needed."
+      },
+      language: {
+        type: "string",
+        enum: ["auto", "zh", "en"],
+        description: `Spoken language for transcription: "zh" (FunASR) for Chinese, "en" (Whisper Medium) for English. "auto" decides from the lyrics or the first half-minute and routes to that language's engine; pin it whenever the words are Chinese or English, because short clips are where detection errs.`
+      },
+      lyrics: {
+        type: "string",
+        description: "Known lyrics, when the person supplied them. Only used if no transcript can be produced; timing is then estimated, which the report labels. With a transcript available, the transcript wins (that is what was actually sung); a difference from the supplied lyrics is a doubt to report, not proof that the supplied text is the correction."
+      },
+      triple: {
+        type: "boolean",
+        description: "Three-pass separation (slower, fewer artefacts in the vocal). Default false: one pass."
+      },
+      outDir: {
+        type: "string",
+        description: "Job folder. Omit to start a new job under .anyaudio/ears/<name>-<timestamp>; pass the previous answer's retry.outDir to retry that same task and reuse the already separated vocal (finished stages are reused, with no second separation). This is also how to confirm which vocal the score came from; a retry that omits it starts a new job."
+      }
+    },
+    required: ["input"]
+  },
+  output: {
+    schema: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        ok: { type: "boolean" },
+        input: { type: "string" },
+        outDir: { type: "string" },
+        tasks: { type: "array", items: { type: "string" } },
+        durationSec: { oneOf: [{ type: "number" }, { type: "null" }] },
+        sampleRate: { type: "number" },
+        language: { oneOf: [{ type: "string" }, { type: "null" }] },
+        transcribe: {
+          type: "object",
+          description: "The engine that actually produced this job's words, taken from the run itself: engine id, label, language, accepted/legacySmall, fresh/reused/reusedLegacy, and (only for the old small) a ready Chinese hint. Absent when no dictation ran and no stored engine record exists; never inferred from install state.",
+          properties: {
+            engine: { type: "string" },
+            label: { type: "string" },
+            language: { oneOf: [{ type: "string" }, { type: "null" }] },
+            accepted: { type: "boolean" },
+            legacySmall: { type: "boolean" },
+            fresh: { type: "boolean" },
+            reused: { type: "boolean" },
+            reusedLegacy: { type: "boolean" },
+            note: { type: "string" },
+            message: { type: "string" }
+          }
+        },
+        wordCount: { oneOf: [{ type: "number" }, { type: "null" }] },
+        seconds: { type: "number" },
+        products: { type: "object", additionalProperties: true },
+        score: { type: "object", additionalProperties: true },
+        missing: {
+          type: "array",
+          items: { type: "object", additionalProperties: true },
+          description: "Words the score could not place: phrase, text, time and the reason. Review targets, not errors to hide."
+        },
+        flags: {
+          type: "array",
+          items: { type: "object", additionalProperties: true },
+          description: "Report flags that need a person's ear."
+        },
+        notes: {
+          type: "array",
+          description: "Four-field notes [startSec, durSec, midi, lyric] ready for anyaudio_sing.",
+          items: {
+            type: "array",
+            items: { oneOf: [{ type: "number" }, { type: "string" }] }
+          }
+        },
+        notesNote: { type: "string" },
+        earsJob: { type: "string", description: "Job folder name to pass to anyaudio_sing as earsJob (present when the job sits under .anyaudio/ears/)." },
+        handoff: {
+          oneOf: [{ type: "object" }, { type: "null" }],
+          description: "Compact score handoff and review evidence: note/phrase counts, per-phrase note index ranges with text, words that found no note, flags and automatic review operations. The reference preserves the source score without copying notes."
+        },
+        warnings: { type: "array", items: { type: "string" } },
+        analysis: {
+          description: 'Which signal was analysed: kind "vocal" (separated) or "mix" (original), reused, source path and a note.',
+          oneOf: [
+            {
+              type: "object",
+              properties: {
+                kind: { type: "string" },
+                label: { type: "string" },
+                source: { type: "string" },
+                reused: { type: "boolean" },
+                origin: { type: "string" },
+                modelChanged: { oneOf: [{ type: "boolean" }, { type: "null" }] },
+                note: { type: "string" }
+              }
+            },
+            { type: "null" }
+          ]
+        },
+        timings: { type: "object", additionalProperties: true, description: "Seconds per stage plus the total." },
+        reuse: { oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }], description: "What was reused: the separation and/or the transcript." },
+        retry: {
+          type: "object",
+          description: "The job folder to pass back as outDir when retrying this same task.",
+          properties: {
+            outDir: { type: "string" },
+            separated: { type: "boolean" },
+            note: { type: "string" }
+          }
+        },
+        installHint: { type: "string" },
+        workspaceRoot: { type: "string" }
+      }
+    },
+    render: textRenderer((args, value) => {
+      const lines = [];
+      if (value.analysis) {
+        const how = value.analysis.reused ? "\uFF08\u590D\u7528\u5DF2\u6709\u5206\u8F68\uFF09" : value.analysis.kind === "vocal" ? "\uFF08\u672C\u6B21\u5206\u79BB\uFF09" : "";
+        lines.push(`\u5206\u6790\u6765\u6E90\uFF1A${value.analysis.label}${how}`);
+      }
+      if (value.transcribe) {
+        const when = value.transcribe.reused ? "\uFF08\u6CBF\u7528\u672C\u4EFB\u52A1\u5DF2\u6709\u542C\u5199\uFF09" : value.transcribe.fresh ? "\uFF08\u672C\u6B21\u542C\u5199\uFF09" : "";
+        lines.push(`\u542C\u5199\u5F15\u64CE\uFF1A${value.transcribe.label}${when}`);
+        if (value.transcribe.message) lines.push(value.transcribe.message);
+      }
+      if (value.timings) {
+        const spent = timingLine(value.timings);
+        if (spent) lines.push(`\u5206\u6B65\u8017\u65F6\uFF1A${spent}`);
+      }
+      if (value.score) {
+        lines.push(`\u5E26\u8BCD\u8C31\uFF1A${value.score.notes} \u4E2A\u97F3\uFF0C${value.score.phrases} \u53E5\uFF0C${value.score.matched}/${value.score.words} \u4E2A\u8BCD\u6302\u4E0A`);
+        if (value.score.missing) lines.push(`\u7F3A\u97F3\u8BCD ${value.score.missing} \u4E2A\uFF08\u89C1 report.json\uFF09`);
+      }
+      if (value.products?.stems) lines.push(`\u5206\u8F68\uFF1A${value.products.stems.vocal} / ${value.products.stems.backing}`);
+      if (value.products?.words) lines.push(`\u542C\u5199\uFF1A${value.wordCount ?? 0} \u4E2A\u8BCD \u2192 ${value.products.words}`);
+      if (value.products?.score) lines.push(`\u8C31\u9762\u6587\u4EF6\uFF1A${value.products.score}`);
+      if (value.earsJob) {
+        lines.push(`\u8C31\u9762\u5F15\u7528 earsJob="${value.earsJob}"\uFF0C\u5171 ${value.handoff?.notes ?? 0} \u4E2A\u97F3\u3002\u5982\u9700\u6F14\u5531\uFF0Canyaudio_sing \u53EF\u76F4\u63A5\u5F15\u7528\uFF0C\u4E0D\u8981\u624B\u6284\u97F3\u7B26\u3002`);
+        if (value.handoff?.phrases_detail?.length) {
+          const ranges = value.handoff.phrases_detail.slice(0, 30).map((p) => `${p.index}:${p.from}-${p.to}`);
+          lines.push(`\u5206\u53E5\u4E0E\u97F3\u7B26\u4E0B\u6807\uFF1A${ranges.join("\uFF0C")}${value.handoff.phrases_detail.length > 30 ? " \u2026" : ""}`);
+        }
+        for (const warning of value.handoff?.warnings ?? []) lines.push(`\u6CE8\u610F\uFF1A${warning}`);
+      }
+      for (const warning of value.warnings ?? []) lines.push(`\u6CE8\u610F\uFF1A${warning}`);
+      if (!value.handoff && value.missing?.length) {
+        lines.push("\u9700\u8981\u4EBA\u8033\u786E\u8BA4\u7684\u8BCD\uFF08\u6302\u4E0D\u4E0A\u97F3\uFF09\uFF1A");
+        for (const item of value.missing.slice(0, 8)) lines.push(`- ${item.text} @ ${item.start}s\uFF08${item.at}\uFF09`);
+      }
+      if (!value.handoff && value.flags?.length) {
+        lines.push("\u7591\u70B9\uFF1A");
+        for (const flag2 of value.flags.slice(0, 6)) lines.push(`- \u7B2C ${flag2.phrase} \u53E5\uFF1A${flag2.kind} ${flag2.detail ?? ""}`.trim());
+      }
+      if (value.installHint) lines.push(value.installHint);
+      lines.push(`\u7528\u65F6 ${value.seconds}s\uFF0C\u4EA7\u7269\u76EE\u5F55 ${value.outDir}`);
+      if (value.retry?.outDir) {
+        lines.push(`\u91CD\u8BD5\uFF1A\u4F20 outDir="${value.retry.outDir}"\uFF08\u540C\u4E00\u4EFB\u52A1\u76EE\u5F55\uFF0C\u5DF2\u5B8C\u6210\u7684\u6B65\u9AA4\u4F1A\u590D\u7528\uFF09`);
+      }
+      return lines.join("\n");
+    })
+  },
+  async execute(args, exec) {
+    const workspaceRoot = await workspaceRootOf(exec) ?? process.cwd();
+    const input = typeof args.input === "string" ? args.input.trim() : "";
+    if (!input) throw new Error('anyaudio_ears needs "input": a local audio file path');
+    const sourcePath = isAbsolute8(input) ? input : resolve14(workspaceRoot, input);
+    const jobDir = jobDirFor(workspaceRoot, sourcePath, args.outDir);
+    const tasks = Array.isArray(args.tasks) && args.tasks.length ? args.tasks.filter((task) => EARS_TASKS.includes(task)) : [...EARS_TASKS];
+    if (tasks.length === 0) {
+      throw new Error(`anyaudio_ears: "tasks" must contain at least one of ${EARS_TASKS.join(", ")}`);
+    }
+    const effectiveTasks = tasks.includes("score") && !tasks.includes("transcribe") ? ["transcribe", ...tasks] : tasks;
+    const sortedTasks = EARS_TASKS.filter((task) => effectiveTasks.includes(task));
+    const { config } = await readConfig();
+    const language = args.language ?? config.ears?.language ?? "auto";
+    const status = await earsStatus();
+    const ffmpeg = findFfmpeg();
+    let result;
+    try {
+      result = await jobRunner({
+        input: sourcePath,
+        outDir: jobDir,
+        tasks: sortedTasks,
+        language,
+        lyrics: typeof args.lyrics === "string" ? args.lyrics : "",
+        triple: Boolean(args.triple),
+        ffmpeg: ffmpeg?.command ?? "ffmpeg",
+        workspaceRoot
+      });
+    } catch (error) {
+      const vocalPath = join21(jobDir, "stems", "vocal.wav");
+      const failure = new Error(failureMessage({
+        error,
+        status,
+        outDir: jobDir,
+        workspaceRoot,
+        separated: existsSync11(vocalPath),
+        vocalPath,
+        workerFailure: readWorkerFailure(jobDir, error)
+      }));
+      if (error?.code) failure.code = error.code;
+      throw failure;
+    }
+    const products = result.products ?? {};
+    const resultOutDir = result.outDir ?? jobDir;
+    const relative4 = (path6) => path6 ? relativeToWorkspace(workspaceRoot, path6) : void 0;
+    const display = (path6) => displayPath(workspaceRoot, path6);
+    const analysis = result.analysis ? {
+      kind: result.analysis.kind,
+      label: result.analysis.kind === "vocal" ? "\u5DF2\u5206\u79BB\u4EBA\u58F0" : "\u539F\u66F2",
+      source: display(result.analysis.path),
+      reused: Boolean(result.analysis.reused),
+      origin: result.analysis.origin,
+      modelChanged: result.analysis.modelChanged ?? null,
+      note: result.analysis.kind === "vocal" ? result.analysis.origin === "legacy" ? "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u65E9\u5148\u5206\u8F68\u7684\u4EBA\u58F0\u6309\u65E7\u8BB0\u5F55\u6838\u9A8C\u901A\u8FC7\uFF0C\u672C\u6B21\u76F4\u63A5\u590D\u7528\u5B83\u3002" : result.analysis.reused ? "\u672C\u6B21\u7528\u7684\u662F\u8FD9\u4E2A\u4EFB\u52A1\u5DF2\u5206\u79BB\u597D\u7684\u4EBA\u58F0\uFF0C\u6CA1\u6709\u91CD\u65B0\u5206\u8F68\u3002" : "\u672C\u6B21\u7528\u7684\u662F\u521A\u5206\u79BB\u51FA\u7684\u4EBA\u58F0\u3002" : "\u672C\u6B21\u5206\u6790\u7684\u662F\u539F\u66F2\uFF1A\u8FD9\u4E2A\u4EFB\u52A1\u6CA1\u6709\u5206\u8F68\uFF0C\u542C\u5199\u548C\u8BC6\u8C31\u8BFB\u7684\u5C31\u662F\u539F\u6587\u4EF6\u3002"
+    } : null;
+    const warnings = [];
+    if (analysis?.kind === "mix" && !sortedTasks.includes("separate")) {
+      warnings.push("\u672C\u6B21\u6CA1\u6709\u5206\u8F68\uFF0C\u542C\u5199/\u8BC6\u8C31\u8BFB\u7684\u662F\u539F\u66F2\uFF1B\u5982\u679C\u6E90\u6587\u4EF6\u662F\u6DF7\u5408\u6B4C\u66F2\u3001\u8981\u6293\u4E3B\u5531\uFF0C\u5EFA\u8BAE\u5148\u5206\u8F68\uFF0C\u518D\u5E26\u540C\u4E00\u4E2A outDir \u91CD\u8BD5\u3002");
+    }
+    if (analysis?.modelChanged) {
+      warnings.push("\u5206\u79BB\u6A21\u578B\u5728\u5206\u8F68\u4E4B\u540E\u53D8\u8FC7\uFF1B\u8FD9\u6B21\u4ECD\u7528\u5DF2\u6838\u9A8C\u7684\u4EBA\u58F0\u3002\u8981\u6309\u65B0\u6A21\u578B\u91CD\u65B0\u5206\u8F68\uFF0C\u5E26 outDir \u4F20 tasks \u542B separate\u3002");
+    }
+    if (result.wordsVerified === false) {
+      warnings.push("\u8FD9\u6B21\u6CBF\u7528\u7684\u542C\u5199\u6765\u81EA\u65E7\u4EFB\u52A1\u3001\u6CA1\u6709\u548C\u5F53\u524D\u97F3\u9891\u6838\u9A8C\uFF1B\u5EFA\u8BAE\u5E26 outDir \u91CD\u8DD1\u542C\u5199\u3002");
+    }
+    const separated = Boolean(products.stems?.vocal) || result.analysis?.kind === "vocal" || String(result.reuse?.separation ?? "").startsWith("reused");
+    const retry = {
+      outDir: display(resultOutDir),
+      separated,
+      note: separated ? "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u5206\u8F68\u548C\u5DF2\u5B8C\u6210\u7684\u6B65\u9AA4\u4F1A\u590D\u7528\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u5206\u8F68\u3002" : "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u4F1A\u63A5\u7740\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u7EE7\u7EED\u3002"
+    };
+    let handoff = null;
+    const jobName = result.outDir ? earsJobNameOfDir(workspaceRoot, result.outDir) : null;
+    if (products.score && jobName) {
+      try {
+        const loaded = await loadEarsScore(workspaceRoot, jobName);
+        const summary = summarizeEarsScore(loaded);
+        handoff = {
+          ...summary,
+          scoreFile: relative4(summary.scoreFile) ?? summary.scoreFile,
+          reportFile: relative4(loaded.reportPath) ?? void 0
+        };
+      } catch (error) {
+        warnings.push(`\u8033\u6735\u8C31\u9762\u6CA1\u80FD\u5EFA\u7ACB\u5F15\u7528\uFF1A${error.message}`);
+      }
+    } else if (products.score) {
+      warnings.push("\u4EA7\u7269\u76EE\u5F55\u4E0D\u5728 .anyaudio/ears/ \u4E0B\uFF0C\u65E0\u6CD5\u751F\u6210 earsJob \u5F15\u7528\uFF1B\u5DF2\u6309\u65E7\u65B9\u5F0F\u8FD4\u56DE notes");
+    }
+    let singingNotes = [];
+    if (!handoff && products.singingNotes && existsSync11(products.singingNotes)) {
+      try {
+        const { readFile: readFile17 } = await import("node:fs/promises");
+        singingNotes = JSON.parse(await readFile17(products.singingNotes, "utf8"));
+      } catch {
+        singingNotes = [];
+      }
+    }
+    return {
+      ok: true,
+      input: relative4(result.input) ?? result.input,
+      outDir: display(resultOutDir),
+      tasks: sortedTasks,
+      durationSec: result.durationSec,
+      sampleRate: result.sampleRate,
+      language: result.language ?? language,
+      // Only the run's own record: no entry means no dictation ran (or the
+      // stored transcript predates the engine marker), never a guess.
+      transcribe: transcribeSummary(result) ?? void 0,
+      wordCount: result.wordCount,
+      seconds: result.seconds,
+      products: {
+        stems: products.stems ? { vocal: relative4(products.stems.vocal), backing: relative4(products.stems.backing), peak: products.stems.peak } : void 0,
+        analysis: relative4(products.analysis),
+        words: relative4(products.words),
+        notes: relative4(products.notes),
+        score: relative4(products.score),
+        singingNotes: relative4(products.singingNotes),
+        report: relative4(products.report),
+        pitch: relative4(products.pitch)
+      },
+      score: result.score,
+      missing: result.missing,
+      flags: result.flags,
+      // A handoff reference replaces the note list on purpose: copying a whole
+      // score by hand is what loses the phrase boundaries.
+      earsJob: handoff?.earsJob,
+      handoff,
+      warnings,
+      analysis,
+      timings: result.timings,
+      reuse: result.reuse,
+      retry,
+      // The four-field notes anyaudio_sing takes, unchanged: [startSec, durSec, midi, lyric].
+      // Only filled when no reference can be made (custom outDir outside the workspace ears folder).
+      notes: handoff ? [] : singingNotes,
+      notesNote: handoff ? `\u8C31\u9762\u5F15\u7528 earsJob="${handoff.earsJob}"\uFF0C\u5171 ${handoff.notes} \u4E2A\u97F3\uFF0C\u53EF\u7528\u4E8E anyaudio_sing\u3002` : products.score ? `\u8C31\u9762\u6587\u4EF6\uFF1A${relative4(products.score)}\uFF1B\u53EF\u76F4\u63A5\u628A notes \u4F20\u7ED9 anyaudio_sing\u3002` : void 0,
+      installHint: describeInstall(status).length ? `\u672A\u5B89\u88C5\u7684\u8033\u6735\u7EC4\u4EF6\uFF1A${describeInstall(status).join("\u3001")}\uFF08\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735\uFF09` : void 0,
+      workspaceRoot
+    };
+  }
+});
+
 // src/project/render.js
-import { mkdir as mkdir9, readFile as readFile8, rm as rm5, writeFile as writeFile5 } from "node:fs/promises";
-import { dirname as dirname11 } from "node:path";
+import { mkdir as mkdir13, readFile as readFile13, rm as rm9, writeFile as writeFile10 } from "node:fs/promises";
+import { dirname as dirname14 } from "node:path";
 
 // src/audio/mix.js
 function applyFades(channels, sampleRate, fadeInSec, fadeOutSec) {
@@ -30080,7 +34200,7 @@ function audibleTracks(project) {
   return project.tracks.filter((track) => track.solo);
 }
 async function loadMaterial(sampleRate, path6) {
-  const wav = parseWav(await readFile8(path6));
+  const wav = parseWav(await readFile13(path6));
   let channels = conformChannels(wav.channels, 2);
   if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   return channels;
@@ -30224,11 +34344,11 @@ async function renderProject({ project, workspaceRoot, signal, onProgress } = {}
 }
 async function writeRenderWav(rendered, outputPath, { signal } = {}) {
   throwIfAborted(signal);
-  await mkdir9(dirname11(outputPath), { recursive: true });
+  await mkdir13(dirname14(outputPath), { recursive: true });
   try {
-    await writeFile5(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
+    await writeFile10(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
   } catch (error) {
-    await rm5(outputPath, { force: true });
+    await rm9(outputPath, { force: true });
     throw error;
   }
   return outputPath;
@@ -30240,7 +34360,7 @@ async function transcodeMp3(wavPath, mp3Path, { signal } = {}) {
   try {
     await runFfmpeg(ffmpeg.command, args, { signal });
   } catch (error) {
-    await rm5(mp3Path, { force: true });
+    await rm9(mp3Path, { force: true });
     if (error?.name === "AbortError") throw cancelledError();
     throw error;
   }
@@ -30326,18 +34446,18 @@ async function exportProject({
     onProgress?.({ phase: "done", format: target });
     return { ...rendered, file: outputPath, format: target };
   } catch (error) {
-    await rm5(outputPath, { force: true });
+    await rm9(outputPath, { force: true });
     if (error?.name === "AbortError") throw cancelledError();
     throw error;
   } finally {
-    if (wavPath !== outputPath) await rm5(wavPath, { force: true });
+    if (wavPath !== outputPath) await rm9(wavPath, { force: true });
   }
 }
 
 // src/audio/midi-export.js
-import { createHash as createHash5 } from "node:crypto";
-import { mkdir as mkdir10, readFile as readFile9, rm as rm6, writeFile as writeFile6 } from "node:fs/promises";
-import { join as join14 } from "node:path";
+import { createHash as createHash6 } from "node:crypto";
+import { mkdir as mkdir14, readFile as readFile14, rm as rm10, writeFile as writeFile11 } from "node:fs/promises";
+import { join as join22 } from "node:path";
 var MIDI_DIR = "midi";
 var PPQ = 480;
 var BPM = 120;
@@ -30345,11 +34465,15 @@ function ticksAt(second, { bpm = BPM, ppq = PPQ } = {}) {
   return Math.max(0, Math.round(second * bpm * ppq / 60));
 }
 function buildTrackMidi(track, { bpm = BPM, ppq = PPQ } = {}) {
-  const builder = new MIDIBuilder({ format: 0, name: track.name, timeDivision: ppq, initialTempo: bpm });
+  const builder = new MIDIBuilder({ format: 0, timeDivision: ppq, initialTempo: bpm });
+  if (track.name) builder.addEvent(0, 0, 3, new TextEncoder().encode(track.name));
   const events = [];
   for (const note of track.notes) {
     events.push({ tick: ticksAt(note.start, { bpm, ppq }), order: 2, kind: "on", note });
     events.push({ tick: ticksAt(note.start + note.duration, { bpm, ppq }), order: 1, kind: "off", note });
+    if (note.lyric) {
+      events.push({ tick: ticksAt(note.start, { bpm, ppq }), order: 0.5, kind: "lyric", value: note.lyric });
+    }
   }
   for (const event of track.events) {
     if (event.type !== "cc" || event.controller !== 11) continue;
@@ -30359,6 +34483,8 @@ function buildTrackMidi(track, { bpm = BPM, ppq = PPQ } = {}) {
   for (const event of events) {
     if (event.kind === "cc") {
       builder.controllerChange(event.tick, 0, track.channel, 11, event.value);
+    } else if (event.kind === "lyric") {
+      builder.addEvent(event.tick, 0, 5, new TextEncoder().encode(event.value));
     } else if (event.kind === "on") {
       builder.noteOn(event.tick, 0, track.channel, event.note.midi, event.note.velocity);
     } else {
@@ -30366,6 +34492,59 @@ function buildTrackMidi(track, { bpm = BPM, ppq = PPQ } = {}) {
     }
   }
   return Buffer.from(builder.writeMIDI());
+}
+function vocalNotesForClip(score, item) {
+  const from = Math.max(0, Number(item?.inSec) || 0);
+  const scoreEnd = Number(score?.materialDurationSec) || Number(score?.durationSec) || 0;
+  const to = Math.min(scoreEnd || Infinity, Number(item?.outSec) || scoreEnd);
+  const clipStart = Math.max(0, Number(item?.startSec) || 0);
+  if (!(to > from)) return [];
+  const notes = [];
+  for (const note of score?.notes ?? []) {
+    const start = Math.max(Number(note.start), from);
+    const end = Math.min(Number(note.start) + Number(note.dur), to);
+    if (!(end - start > 1e-3)) continue;
+    notes.push({
+      start: Number((clipStart + start - from).toFixed(6)),
+      duration: Number((end - start).toFixed(6)),
+      midi: note.midi,
+      velocity: 96,
+      lyric: note.lyric ?? ""
+    });
+  }
+  return notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+}
+async function readProjectVocalTracks(workspaceRoot, projectId, { project, index } = {}) {
+  const loadedProject = project ?? await readProject(workspaceRoot, projectId);
+  const loadedIndex = index ?? await readMaterialIndex(workspaceRoot, projectId);
+  const root2 = projectDir(workspaceRoot, projectId);
+  const byId = new Map((loadedIndex.materials ?? []).map((material) => [material.id, material]));
+  const cache2 = /* @__PURE__ */ new Map();
+  const skipped = [];
+  const tracks = [];
+  for (const track of loadedProject.tracks ?? []) {
+    const notes = [];
+    for (const item of track.items ?? []) {
+      const material = byId.get(item.material);
+      const scoreRel = material?.source?.score;
+      if (typeof scoreRel !== "string") continue;
+      let score = cache2.get(item.material);
+      if (score === void 0) {
+        try {
+          const raw = JSON.parse(await readFile14(resolveInside(root2, scoreRel, "material source.score"), "utf8"));
+          score = normalizeScore(raw, { materialId: item.material });
+        } catch (error) {
+          skipped.push(`${track.name || track.id}: ${material?.label || item.material} score unreadable (${error.message})`);
+          score = null;
+        }
+        cache2.set(item.material, score);
+      }
+      if (!score) continue;
+      notes.push(...vocalNotesForClip(score, item));
+    }
+    if (notes.length) tracks.push({ name: track.name, channel: 0, notes, events: [] });
+  }
+  return { tracks, skipped };
 }
 async function readProjectScores(workspaceRoot, projectId) {
   const index = await readMaterialIndex(workspaceRoot, projectId);
@@ -30377,12 +34556,12 @@ async function readProjectScores(workspaceRoot, projectId) {
     if (typeof snapshot !== "string" || !snapshot.endsWith(".score.json")) continue;
     let text3;
     try {
-      text3 = await readFile9(resolveInside(root2, snapshot, "source.snapshot"), "utf8");
+      text3 = await readFile14(resolveInside(root2, snapshot, "source.snapshot"), "utf8");
     } catch {
       skipped.push(`${material?.label ?? material?.id ?? "score"}: snapshot unreadable`);
       continue;
     }
-    const key = createHash5("sha1").update(text3).digest("hex").slice(0, 8);
+    const key = createHash6("sha1").update(text3).digest("hex").slice(0, 8);
     if (scores.has(key)) continue;
     try {
       scores.set(key, { key, score: JSON.parse(text3) });
@@ -30394,8 +34573,14 @@ async function readProjectScores(workspaceRoot, projectId) {
 }
 async function exportProjectMidi({ workspaceRoot, projectId }) {
   const { scores, skipped } = await readProjectScores(workspaceRoot, projectId);
-  const outRoot = join14(projectDir(workspaceRoot, projectId), MIDI_DIR);
+  let project = null;
+  try {
+    project = await readProject(workspaceRoot, projectId);
+  } catch {
+  }
+  const outRoot = join22(projectDir(workspaceRoot, projectId), MIDI_DIR);
   const files = [];
+  let vocalTracks = 0;
   for (const { key, score } of scores) {
     let compiled;
     try {
@@ -30406,28 +34591,61 @@ async function exportProjectMidi({ workspaceRoot, projectId }) {
     }
     const title = safeName(String(score?.title ?? "").trim(), "score");
     const folder = `${title}-${key}`;
-    const dir = join14(outRoot, folder);
-    await rm6(dir, { recursive: true, force: true });
+    const dir = join22(outRoot, folder);
+    await rm10(dir, { recursive: true, force: true });
     const tracks = compiled.tracks.filter((track) => track.notes.length > 0);
     if (tracks.length === 0) continue;
-    await mkdir10(dir, { recursive: true });
+    await mkdir14(dir, { recursive: true });
     const used = /* @__PURE__ */ new Set();
     for (const track of tracks) {
       const base = safeName(track.name, "track");
       let name = base;
       for (let suffix = 2; used.has(name); suffix++) name = `${base}-${suffix}`;
       used.add(name);
-      await writeFile6(join14(dir, `${name}.mid`), buildTrackMidi(track));
+      await writeFile11(join22(dir, `${name}.mid`), buildTrackMidi(track));
       files.push(`${MIDI_DIR}/${folder}/${name}.mid`.replace(/\\/g, "/"));
     }
   }
-  return { dir: scores.length > 0 ? outRoot : null, files, scores: scores.length, skipped };
+  if (project) {
+    const vocal = await readProjectVocalTracks(workspaceRoot, projectId, { project });
+    skipped.push(...vocal.skipped);
+    if (vocal.tracks.length) {
+      const signature = createHash6("sha1").update(JSON.stringify({
+        project: project.id,
+        tracks: vocal.tracks.map((track) => ({
+          name: track.name,
+          notes: track.notes.map((note) => [note.start, note.duration, note.midi, note.lyric])
+        }))
+      })).digest("hex").slice(0, 8);
+      const folder = `${safeName(project.name, "project")}-vocal-${signature}`;
+      const dir = join22(outRoot, folder);
+      await rm10(dir, { recursive: true, force: true });
+      await mkdir14(dir, { recursive: true });
+      const used = /* @__PURE__ */ new Set();
+      for (const track of vocal.tracks) {
+        const base = safeName(track.name, "vocal");
+        let name = base;
+        for (let suffix = 2; used.has(name); suffix++) name = `${base}-${suffix}`;
+        used.add(name);
+        await writeFile11(join22(dir, `${name}.mid`), buildTrackMidi(track));
+        files.push(`${MIDI_DIR}/${folder}/${name}.mid`.replace(/\\/g, "/"));
+        vocalTracks++;
+      }
+    }
+  }
+  return {
+    dir: scores.length > 0 || vocalTracks > 0 ? outRoot : null,
+    files,
+    scores: scores.length,
+    vocalTracks,
+    skipped: [...new Set(skipped)]
+  };
 }
 
 // src/project/rpp-export.js
 import { randomUUID } from "node:crypto";
-import { mkdir as mkdir11, writeFile as writeFile7 } from "node:fs/promises";
-import { join as join15 } from "node:path";
+import { mkdir as mkdir15, writeFile as writeFile12 } from "node:fs/promises";
+import { join as join23 } from "node:path";
 var RPP_DIR = "rpp";
 var REAPER_VERSION = '"7.56/win64"';
 var ASSUMED_VIEWPORT_PX = 3e3;
@@ -30601,12 +34819,12 @@ function buildRpp(project, { lookup, sampleRate }) {
   return lines.join("\n");
 }
 async function exportProjectRpp({ workspaceRoot, projectId, project, lookup }) {
-  const dir = join15(projectDir(workspaceRoot, projectId), RPP_DIR);
+  const dir = join23(projectDir(workspaceRoot, projectId), RPP_DIR);
   const title = safeName(String(project?.name ?? "").trim(), "project");
   const text3 = buildRpp(project, { lookup, sampleRate: project?.sampleRate });
-  await mkdir11(dir, { recursive: true });
-  const file = join15(dir, `${title}.rpp`);
-  await writeFile7(file, text3, "utf8");
+  await mkdir15(dir, { recursive: true });
+  const file = join23(dir, `${title}.rpp`);
+  await writeFile12(file, text3, "utf8");
   return {
     file: `${RPP_DIR}/${title}.rpp`.replace(/\\/g, "/"),
     dir,
@@ -30615,8 +34833,8 @@ async function exportProjectRpp({ workspaceRoot, projectId, project, lookup }) {
 }
 
 // src/host/http.js
-import { createReadStream as createReadStream3 } from "node:fs";
-import { stat as stat11 } from "node:fs/promises";
+import { createReadStream as createReadStream4 } from "node:fs";
+import { stat as stat13 } from "node:fs/promises";
 function json(res, status, body) {
   const payload = JSON.stringify(body);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -30669,7 +34887,7 @@ async function serveFile(req, res, filePath, { contentType, cacheControl = "no-s
   const base = { "content-type": contentType, "accept-ranges": "bytes", "cache-control": cacheControl };
   let info2;
   try {
-    info2 = await stat11(filePath);
+    info2 = await stat13(filePath);
   } catch (error) {
     if (error.code === "ENOENT") {
       json(res, 404, { ok: false, error: `file not found: ${filePath}` });
@@ -30690,7 +34908,7 @@ async function serveFile(req, res, filePath, { contentType, cacheControl = "no-s
   }
   if (!range) {
     res.writeHead(200, { ...base, "content-length": String(total) });
-    createReadStream3(filePath).pipe(res);
+    createReadStream4(filePath).pipe(res);
     return;
   }
   res.writeHead(206, {
@@ -30698,7 +34916,7 @@ async function serveFile(req, res, filePath, { contentType, cacheControl = "no-s
     "content-length": String(range.end - range.start + 1),
     "content-range": `bytes ${range.start}-${range.end}/${total}`
   });
-  createReadStream3(filePath, { start: range.start, end: range.end }).pipe(res);
+  createReadStream4(filePath, { start: range.start, end: range.end }).pipe(res);
 }
 
 // src/host/clipbay-routes.js
@@ -30729,7 +34947,7 @@ function registeredWorkspaceRoots(ctx) {
       const list = service.list();
       if (!Array.isArray(list)) continue;
       return list.flatMap(
-        (entry) => typeof entry?.path === "string" && entry.path.trim() ? [resolve9(entry.path.trim())] : []
+        (entry) => typeof entry?.path === "string" && entry.path.trim() ? [resolve15(entry.path.trim())] : []
       );
     } catch {
     }
@@ -30742,10 +34960,10 @@ var RouteError = class extends Error {
     this.status = status;
   }
 };
-function workspaceRootOf(ctx, url) {
+function workspaceRootOf2(ctx, url) {
   const raw = String(url.searchParams.get("root") ?? "").trim();
   if (!raw) throw new RouteError(400, "root is required");
-  const wanted = resolve9(raw);
+  const wanted = resolve15(raw);
   const allowed = registeredWorkspaceRoots(ctx);
   if (allowed.length === 0) {
     throw new RouteError(403, "no DSH workspace is registered, so no project folder can be served");
@@ -30826,16 +35044,197 @@ function statusOf(error) {
   if (error instanceof RouteError) return error.status;
   if (error instanceof ProjectPathError || error instanceof ProjectSchemaError) return 400;
   if (error instanceof MaterialError) return /is not in project/.test(error.message) ? 404 : 400;
+  if (error instanceof ScoreError2) return 400;
   return 500;
+}
+var PREVIEW_TTL_MS = 30 * 60 * 1e3;
+var previews = /* @__PURE__ */ new Map();
+var renderQueues = /* @__PURE__ */ new Map();
+var earsScoreRunner = ({ workspaceRoot, input, lyrics, language }) => earsToolDefinition.execute({
+  input,
+  tasks: ["score"],
+  language,
+  lyrics
+}, { agent: { workspaceRoot } });
+var earsReadyProbe = () => earsStatus();
+var earsReadyCache = { at: 0, value: null };
+async function earsReady() {
+  if (Date.now() - earsReadyCache.at < 5e3) return earsReadyCache.value;
+  let value;
+  try {
+    value = await earsReadyProbe();
+  } catch {
+    value = null;
+  }
+  earsReadyCache = { at: Date.now(), value };
+  return value;
+}
+function earsRecoveryAvailable(status) {
+  const ready = status?.ready ?? {};
+  return Boolean(ready.score && ready.transcribe);
+}
+function publicScoreStatus(status, { recognize = false, recognizeHint = "" } = {}) {
+  return {
+    ok: true,
+    materialId: status.materialId,
+    materialKind: status.materialKind,
+    durationSec: status.score?.durationSec ?? status.durationSec,
+    editable: status.editable,
+    origin: status.origin,
+    reasonCode: status.reasonCode ?? "none",
+    reason: status.reason || "",
+    notes: status.score?.notes ?? [],
+    phrases: status.score?.phrases ?? [],
+    voicebank: status.score?.voicebank ?? null,
+    device: status.score?.device ?? null,
+    sampleRate: status.score?.sampleRate ?? null,
+    source: status.score?.source ?? null,
+    method: status.score?.method ?? null,
+    estimated: status.score?.estimated === true,
+    createdAt: status.score?.createdAt ?? null,
+    legacy: status.legacy,
+    capabilities: {
+      importScore: true,
+      recognize,
+      recognizeHint: recognize ? "\u4ECE\u4EBA\u58F0\u6062\u590D\u6210\u4F30\u7B97\u8C31\uFF1B\u53EA\u6709\u4F60\u70B9\u51FB\u624D\u4F1A\u5199\u5165\uFF0C\u539F\u97F3\u9891\u4E0D\u6539\u52A8\u3002" : recognizeHint || "\u9700\u8981\u5B89\u88C5\u8033\u6735\u7684\u8BC6\u8C31\u4E0E\u542C\u5199\u7EC4\u4EF6\uFF08AnyAudio \u8BBE\u7F6E \u2192 \u8033\u6735\uFF09\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u5B89\u88C5\u3002"
+    }
+  };
+}
+async function materialFor(workspaceRoot, projectId, materialId) {
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const material = findMaterial(index, materialId);
+  if (!material) throw new RouteError(404, `material "${materialId}" is not in project "${projectId}"`);
+  return material;
+}
+function notesDigest(notes) {
+  return createHash7("sha1").update(JSON.stringify(notes)).digest("hex");
+}
+function previewUrl(root2, projectId, previewId) {
+  return `/api/dsh-any-audio/clipbay/score/preview?root=${encodeURIComponent(root2)}&project=${encodeURIComponent(projectId)}&preview=${encodeURIComponent(previewId)}`;
+}
+function withRenderQueue(materialId, task) {
+  const previous = renderQueues.get(materialId) ?? Promise.resolve();
+  const run = previous.catch(() => {
+  }).then(task);
+  renderQueues.set(materialId, run);
+  run.catch(() => {
+  }).finally(() => {
+    if (renderQueues.get(materialId) === run) renderQueues.delete(materialId);
+  });
+  return run;
+}
+async function prunePreviews() {
+  const now = Date.now();
+  for (const [id, preview] of previews) {
+    if (now - preview.createdAt <= PREVIEW_TTL_MS) continue;
+    previews.delete(id);
+    await removePreviewWav(preview.root, preview.projectId, id).catch(() => {
+    });
+  }
+}
+function nextScoreFrom(status, body) {
+  const base = status.score;
+  if (!base) throw new RouteError(400, "\u7D20\u6750\u8FD8\u6CA1\u6709\u8C31\uFF0C\u5148\u5BFC\u5165\u8C31\u518D\u6539");
+  if (!Array.isArray(body?.notes) || body.notes.length === 0) throw new RouteError(400, "\u6539\u8C31\u9700\u8981\u975E\u7A7A\u7684 notes");
+  const notesEnd = body.notes.reduce((end, note) => {
+    const start = Number(Array.isArray(note) ? note[0] : note?.start);
+    const dur = Number(Array.isArray(note) ? note[1] : note?.dur);
+    return Number.isFinite(start) && Number.isFinite(dur) ? Math.max(end, start + dur) : end;
+  }, 0);
+  return normalizeScore({
+    ...base,
+    notes: body.notes,
+    voicebank: body.voicebank ?? base.voicebank,
+    device: body.device ?? base.device,
+    source: "score-apply",
+    createdAt: nowIso(),
+    durationSec: Math.max(base.durationSec, notesEnd),
+    materialDurationSec: Math.max(base.materialDurationSec, notesEnd)
+  }, { materialId: status.materialId });
+}
+function voiceChanged(base, next, body) {
+  const wantedBank = body?.voicebank ?? next.voicebank;
+  const wantedDevice = body?.device ?? next.device;
+  return wantedBank !== base.voicebank || wantedDevice !== base.device;
+}
+async function renderScoreEdit({ workspaceRoot, projectId, status, nextScore, voicebank, device }) {
+  const base = status.score;
+  const originalPath = await materialPath(workspaceRoot, projectId, status.materialId);
+  const audio = await readMaterialAudio(originalPath);
+  const regions = voiceChanged(base, nextScore, { voicebank, device }) ? allPhraseRegions(base) : planRegions(base, nextScore.notes, { audio, sampleRate: audio.sampleRate });
+  if (regions.length === 0) return { unchanged: true, regions };
+  return withRenderQueue(status.materialId, async () => {
+    const rendered = await renderRegions({
+      workspaceRoot,
+      projectId,
+      regions,
+      voicebank: voicebank ?? base.voicebank,
+      device: device ?? base.device ?? "auto",
+      method: base.method === "ears" ? "ears" : "direct"
+    });
+    const composed = composeMaterial({
+      channels: audio.channels,
+      sampleRate: audio.sampleRate,
+      regions,
+      rendered,
+      nextNotes: nextScore.notes,
+      baseScore: base
+    });
+    const finalScore = normalizeScore({
+      ...nextScore,
+      phrases: composed.phrases,
+      durationSec: composed.durationSec,
+      materialDurationSec: composed.durationSec,
+      voicebank: voicebank ?? base.voicebank,
+      device: device ?? base.device,
+      source: "score-apply",
+      estimated: base.estimated === true,
+      createdAt: nowIso()
+    }, { materialId: status.materialId });
+    return {
+      unchanged: false,
+      regions,
+      rendered,
+      composed,
+      score: finalScore,
+      wav: encodeMaterial(composed),
+      durationSec: composed.durationSec,
+      changedPhrases: regions.map((region) => ({
+        startSec: region.scoreStart,
+        endSec: region.scoreEnd
+      }))
+    };
+  });
+}
+async function registerAppliedMaterial({ workspaceRoot, projectId, status, result, wavPath }) {
+  const text3 = result.score.notes.map((note) => note.lyric).join("");
+  const snapshot = {
+    text: text3,
+    device: result.score.device,
+    voicebank: result.score.voicebank,
+    derivedFrom: status.materialId,
+    changedPhrases: result.changedPhrases,
+    editedAt: nowIso()
+  };
+  const imported = await importGeneratedMaterial(workspaceRoot, projectId, {
+    sourcePath: wavPath,
+    kind: "sing",
+    snapshotKind: "sing",
+    snapshot,
+    score: result.score,
+    tool: "anyaudio_score_apply",
+    label: (text3 || "\u6F14\u5531").slice(0, 24)
+  });
+  return { material: imported.material, peaks: imported.peaks };
 }
 async function handle(req, res, { url, method, path: path6, ctx }) {
   if (path6 === "/clipbay/projects") {
     if (method !== "GET") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     return json(res, 200, { ok: true, projects: await listProjects(root2) });
   }
   if (path6 === "/clipbay/project") {
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url);
     if (method === "GET") {
       const project = await requireProject(root2, projectId);
@@ -30857,7 +35256,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
     throw new RouteError(405, "method not allowed");
   }
   if (path6 === "/clipbay/draft") {
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url);
     if (method === "GET") {
       return json(res, 200, { ok: true, draft: await readDraft(root2, projectId) });
@@ -30880,9 +35279,316 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
     }
     throw new RouteError(405, "method not allowed");
   }
+  if (path6 === "/clipbay/score") {
+    if (method !== "GET") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const material = await materialFor(root2, projectId, projectIdOf(url));
+    const status = await resolveMaterialScore(projectDir(root2, projectId), material);
+    const eligible = material.kind === "sing" && !status.editable;
+    const recognize = eligible && earsRecoveryAvailable(await earsReady());
+    return json(res, 200, publicScoreStatus(status, { recognize }));
+  }
+  if (path6 === "/clipbay/score/import") {
+    if (method !== "POST") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const body = await readJsonBody(req);
+    const materialId = String(body?.id ?? url.searchParams.get("id") ?? "").trim();
+    if (!materialId) throw new RouteError(400, "material id is required");
+    const material = await materialFor(root2, projectId, materialId);
+    const dir = projectDir(root2, projectId);
+    const current = await resolveMaterialScore(dir, material);
+    if (current.editable && body?.replace !== true) {
+      throw new RouteError(409, "\u8FD9\u4E2A\u7D20\u6750\u5DF2\u7ECF\u6709\u8C31\uFF1B\u8981\u66FF\u6362\u8BF7\u660E\u786E\u4F20 replace:true");
+    }
+    const raw = body?.score ?? {
+      notes: body?.notes,
+      phrases: body?.phrases,
+      durationSec: body?.durationSec,
+      voicebank: body?.voicebank,
+      device: body?.device
+    };
+    const source = body?.source === "ears" ? "ears" : "imported";
+    const prepared = prepareImportedScore(raw, {
+      materialId,
+      materialDurationSec: material.durationSec,
+      source,
+      method: source === "ears" ? "ears" : "direct",
+      // A score recovered by the ear is an estimate and must say so.
+      estimated: source === "ears" || body?.estimated === true
+    });
+    const saved = await writeScoreFile(dir, materialId, prepared);
+    const updated = await updateMaterial(root2, projectId, materialId, {
+      source: { ...material.source ?? {}, score: saved.relPath, scoreVersion: 1 }
+    });
+    return json(res, 200, publicScoreStatus(await resolveMaterialScore(dir, updated)));
+  }
+  if (path6 === "/clipbay/score/render") {
+    if (method !== "POST") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const body = await readJsonBody(req);
+    const materialId = String(body?.id ?? "").trim();
+    if (!materialId) throw new RouteError(400, "material id is required");
+    const material = await materialFor(root2, projectId, materialId);
+    const status = await resolveMaterialScore(projectDir(root2, projectId), material);
+    if (!status.editable) throw new RouteError(400, status.reason || "\u8FD9\u6BB5\u58F0\u97F3\u8FD8\u6CA1\u6709\u53EF\u7F16\u8F91\u7684\u8C31");
+    const nextScore = nextScoreFrom(status, body);
+    await prunePreviews();
+    const result = await renderScoreEdit({
+      workspaceRoot: root2,
+      projectId,
+      status,
+      nextScore,
+      voicebank: body?.voicebank ?? null,
+      device: body?.device ?? null
+    });
+    if (result.unchanged) {
+      return json(res, 200, { ok: true, unchanged: true, durationSec: nextScore.durationSec, notes: nextScore.notes });
+    }
+    const previewId = `pv_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    await writePreviewWav(root2, projectId, previewId, result.wav);
+    const digest = notesDigest(nextScore.notes);
+    previews.set(previewId, {
+      root: root2,
+      projectId,
+      materialId,
+      digest,
+      score: result.score,
+      changedPhrases: result.changedPhrases,
+      durationSec: result.durationSec,
+      voicebank: result.score.voicebank,
+      device: result.score.device,
+      createdAt: Date.now()
+    });
+    let kept = 0;
+    for (const [id, preview] of [...previews.entries()].reverse()) {
+      if (preview.materialId !== materialId || id === previewId) continue;
+      kept++;
+      if (kept <= 2) continue;
+      previews.delete(id);
+      await removePreviewWav(root2, projectId, id).catch(() => {
+      });
+    }
+    return json(res, 200, {
+      ok: true,
+      unchanged: false,
+      previewId,
+      url: previewUrl(root2, projectId, previewId),
+      durationSec: result.durationSec,
+      changedPhrases: result.changedPhrases,
+      digest,
+      notes: nextScore.notes,
+      voicebank: result.score.voicebank,
+      device: result.score.device
+    });
+  }
+  if (path6 === "/clipbay/score/recognize") {
+    if (method !== "POST") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const body = await readJsonBody(req);
+    const materialId = String(body?.id ?? "").trim();
+    if (!materialId) throw new RouteError(400, "material id is required");
+    const material = await materialFor(root2, projectId, materialId);
+    if (material.kind !== "sing") {
+      throw new RouteError(400, "\u53EA\u6709\u6F14\u5531\u7D20\u6750\u53EF\u4EE5\u6062\u590D\u8C31\uFF1B\u666E\u901A\u97F3\u9891\u4E0D\u5728\u8FD9\u91CC\u8BC6\u8C31");
+    }
+    const dir = projectDir(root2, projectId);
+    const status = await resolveMaterialScore(dir, material);
+    if (status.editable) throw new RouteError(409, "\u8FD9\u6BB5\u6F14\u5531\u5DF2\u7ECF\u6709\u8C31\uFF0C\u4E0D\u9700\u8981\u6062\u590D");
+    const readiness = await earsReady();
+    if (!earsRecoveryAvailable(readiness)) {
+      throw new RouteError(409, "\u8033\u6735\u7684\u8BC6\u8C31\u4E0E\u542C\u5199\u7EC4\u4EF6\u8FD8\u6CA1\u6709\u5B89\u88C5\u3002\u6253\u5F00 AnyAudio \u8BBE\u7F6E \u2192 \u8033\u6735\uFF0C\u6309\u9700\u5B89\u88C5\u540E\u518D\u8BD5\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u5B89\u88C5\u3002");
+    }
+    const lyrics = (typeof body?.lyrics === "string" && body.lyrics.trim() ? body.lyrics : status.legacy?.text ?? "").trim().slice(0, 5e3);
+    const language = ["auto", "zh", "en"].includes(body?.language) ? body.language : "auto";
+    const input = await materialPath(root2, projectId, materialId);
+    let result;
+    try {
+      result = await withRenderQueue(`ears:${materialId}`, async () => {
+        const fresh = await resolveMaterialScore(dir, material);
+        if (fresh.editable) throw new RouteError(409, "\u8FD9\u6BB5\u6F14\u5531\u5DF2\u7ECF\u6709\u8C31\uFF0C\u4E0D\u9700\u8981\u6062\u590D");
+        return earsScoreRunner({
+          workspaceRoot: root2,
+          projectId,
+          materialId,
+          input,
+          lyrics,
+          language
+        });
+      });
+    } catch (error) {
+      if (error instanceof RouteError) throw error;
+      throw new RouteError(502, `\u8033\u6735\u6062\u590D\u8C31\u5931\u8D25\uFF1A${error.message}`);
+    }
+    let notes = Array.isArray(result?.notes) ? result.notes : [];
+    let phrases;
+    const earsJob = result?.handoff?.earsJob;
+    if (notes.length === 0 && earsJob) {
+      let loaded;
+      try {
+        loaded = await loadEarsScore(root2, earsJob);
+      } catch (error) {
+        throw new RouteError(422, `\u8033\u6735\u5DF2\u7ECF\u8BC6\u8C31\uFF0C\u4F46\u8BFB\u4E0D\u56DE\u8FD9\u4EFD\u8C31\uFF1A${error.message}\uFF1B\u539F\u97F3\u9891\u6CA1\u6709\u6539\u52A8`);
+      }
+      notes = loaded.notes;
+      phrases = loaded.phrases.map((phrase) => ({ start: phrase.start, end: phrase.end }));
+    }
+    if (notes.length === 0) {
+      throw new RouteError(422, "\u8033\u6735\u6CA1\u6709\u4ECE\u8FD9\u6BB5\u4EBA\u58F0\u6062\u590D\u51FA\u97F3\u7B26\uFF1B\u539F\u97F3\u9891\u6CA1\u6709\u6539\u52A8");
+    }
+    const prepared = prepareImportedScore({
+      notes,
+      phrases,
+      durationSec: material.durationSec
+    }, {
+      materialId,
+      materialDurationSec: material.durationSec,
+      source: "ears",
+      method: "ears",
+      estimated: true
+    });
+    const saved = await writeScoreFile(dir, materialId, prepared);
+    const updated = await updateMaterial(root2, projectId, materialId, {
+      source: {
+        ...material.source ?? {},
+        score: saved.relPath,
+        scoreVersion: 1,
+        recoveredAt: nowIso()
+      }
+    });
+    return json(res, 200, {
+      ok: true,
+      ...publicScoreStatus(await resolveMaterialScore(dir, updated)),
+      recovery: {
+        notes: prepared.notes.length,
+        phrases: prepared.phrases.length,
+        missing: Array.isArray(result?.missing) ? result.missing.length : 0,
+        flags: Array.isArray(result?.flags) ? result.flags.length : 0,
+        estimated: true
+      }
+    });
+  }
+  if (path6 === "/clipbay/score/preview") {
+    if (method !== "GET") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    const previewId = String(url.searchParams.get("preview") ?? "").trim();
+    const preview = previews.get(previewId);
+    if (!preview || preview.root !== root2 || preview.projectId !== projectId) {
+      throw new RouteError(404, "\u8BD5\u542C\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u8BD5\u542C");
+    }
+    const file = resolveInside(projectDir(root2, projectId), `.resing/${previewId}.wav`, "preview path");
+    return serveFile(req, res, file, { contentType: "audio/wav" });
+  }
+  if (path6 === "/clipbay/score/apply") {
+    if (method !== "POST") throw new RouteError(405, "method not allowed");
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const body = await readJsonBody(req);
+    const materialId = String(body?.id ?? "").trim();
+    if (!materialId) throw new RouteError(400, "material id is required");
+    const material = await materialFor(root2, projectId, materialId);
+    const status = await resolveMaterialScore(projectDir(root2, projectId), material);
+    if (!status.editable) throw new RouteError(400, status.reason || "\u8FD9\u6BB5\u58F0\u97F3\u8FD8\u6CA1\u6709\u53EF\u7F16\u8F91\u7684\u8C31");
+    const nextScore = nextScoreFrom(status, body);
+    const digest = notesDigest(nextScore.notes);
+    let imported = null;
+    let usedPreview = null;
+    const previewKey = String(body?.previewId ?? "");
+    const cached = previews.get(previewKey);
+    if (cached && cached.root === root2 && cached.projectId === projectId && cached.materialId === materialId && cached.digest === digest && cached.voicebank === nextScore.voicebank && cached.device === nextScore.device) {
+      try {
+        imported = await registerAppliedMaterial({
+          workspaceRoot: root2,
+          projectId,
+          status,
+          wavPath: resolveInside(projectDir(root2, projectId), `.resing/${previewKey}.wav`, "preview path"),
+          result: { score: cached.score, changedPhrases: cached.changedPhrases }
+        });
+        usedPreview = cached;
+      } catch {
+        imported = null;
+      }
+    }
+    if (!imported) {
+      const result = await renderScoreEdit({
+        workspaceRoot: root2,
+        projectId,
+        status,
+        nextScore,
+        voicebank: body?.voicebank ?? null,
+        device: body?.device ?? null
+      });
+      if (result.unchanged) return json(res, 200, { ok: true, unchanged: true });
+      const tempId = `apply_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const wavPath = await writePreviewWav(root2, projectId, tempId, result.wav);
+      try {
+        imported = await registerAppliedMaterial({
+          workspaceRoot: root2,
+          projectId,
+          status,
+          result: { score: result.score, changedPhrases: result.changedPhrases },
+          wavPath
+        });
+      } finally {
+        await removePreviewWav(root2, projectId, tempId).catch(() => {
+        });
+      }
+    }
+    if (usedPreview) {
+      for (const [id, preview] of previews) {
+        if (preview === usedPreview) {
+          previews.delete(id);
+          await removePreviewWav(root2, projectId, id).catch(() => {
+          });
+        }
+      }
+    }
+    const applied = await resolveMaterialScore(projectDir(root2, projectId), imported.material);
+    return json(res, 200, {
+      ok: true,
+      unchanged: false,
+      material: imported.material,
+      score: publicScoreStatus(applied),
+      trackId: typeof body?.trackId === "string" ? body.trackId : null,
+      itemId: typeof body?.itemId === "string" ? body.itemId : null,
+      voicebank: applied.score?.voicebank ?? null,
+      device: applied.score?.device ?? null
+    });
+  }
+  if (path6 === "/clipbay/score/draft") {
+    const root2 = workspaceRootOf2(ctx, url);
+    const projectId = projectIdOf(url, "project");
+    await requireProject(root2, projectId);
+    const dir = projectDir(root2, projectId);
+    if (method === "GET") {
+      return json(res, 200, { ok: true, drafts: await readRollDrafts(dir) });
+    }
+    if (method === "POST") {
+      const body = await readJsonBody(req);
+      const itemId = String(body?.itemId ?? "").trim();
+      if (!itemId) throw new RouteError(400, "itemId is required");
+      const draft = await writeRollDraft(dir, itemId, body);
+      return json(res, 200, { ok: true, draft });
+    }
+    if (method === "DELETE") {
+      const itemId = String(url.searchParams.get("item") ?? "").trim();
+      if (!itemId) throw new RouteError(400, "item id is required (item=)");
+      return json(res, 200, { ok: true, deleted: await deleteRollDraft(dir, itemId) });
+    }
+    throw new RouteError(405, "method not allowed");
+  }
   if (path6 === "/clipbay/media") {
     if (method !== "GET") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     const materialId = String(url.searchParams.get("id") ?? "").trim();
     if (!materialId) throw new RouteError(400, "material id is required");
@@ -30892,7 +35598,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   }
   if (path6 === "/clipbay/material") {
     if (method !== "POST") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     const body = await readJsonBody(req);
     const materialId = String(body?.id ?? "").trim();
@@ -30902,7 +35608,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   }
   if (path6 === "/clipbay/video") {
     if (method !== "GET") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     const project = await requireProject(root2, projectId);
     if (!project.video?.path) throw new RouteError(404, "this project has no video");
@@ -30911,7 +35617,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   }
   if (path6 === "/clipbay/peaks") {
     if (method !== "GET") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     const materialId = String(url.searchParams.get("id") ?? "").trim();
     if (!materialId) throw new RouteError(400, "material id is required");
@@ -30921,7 +35627,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
     return serveFile(req, res, file, { contentType: "application/json; charset=utf-8" });
   }
   if (path6 === "/clipbay/render") {
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     if (method === "GET") {
       const jobId = String(url.searchParams.get("job") ?? "").trim();
       if (!jobId) throw new RouteError(400, "job id is required (job=)");
@@ -30943,7 +35649,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
       workspaceRoot: root2,
       project,
       format,
-      outputPath: join16(outputDir(root2), basename10(outputName)),
+      outputPath: join24(outputDir(root2), basename15(outputName)),
       // Off unless the caller asks: re-normalising on every export would undo the
       // volume changes the person made (spec §10.2).
       normalize: body?.normalize === true
@@ -30952,7 +35658,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   }
   if (path6 === "/clipbay/midi") {
     if (method !== "POST") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     await requireProject(root2, projectId);
     const result = await exportProjectMidi({ workspaceRoot: root2, projectId });
@@ -30960,7 +35666,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   }
   if (path6 === "/clipbay/rpp") {
     if (method !== "POST") throw new RouteError(405, "method not allowed");
-    const root2 = workspaceRootOf(ctx, url);
+    const root2 = workspaceRootOf2(ctx, url);
     const projectId = projectIdOf(url, "project");
     await requireProject(root2, projectId);
     const project = await readProject(root2, projectId);
@@ -30989,7 +35695,7 @@ async function handle(req, res, { url, method, path: path6, ctx }) {
   throw new RouteError(404, `unknown clip bay route ${path6}`);
 }
 function needsClientHeader(path6) {
-  return path6 === "/clipbay/projects" || path6 === "/clipbay/project" || path6 === "/clipbay/draft" || path6 === "/clipbay/render" || path6 === "/clipbay/render/cancel" || path6 === "/clipbay/midi" || path6 === "/clipbay/rpp" || path6 === "/clipbay/material";
+  return path6 === "/clipbay/projects" || path6 === "/clipbay/project" || path6 === "/clipbay/draft" || path6 === "/clipbay/render" || path6 === "/clipbay/render/cancel" || path6 === "/clipbay/midi" || path6 === "/clipbay/rpp" || path6 === "/clipbay/material" || path6 === "/clipbay/score" || path6 === "/clipbay/score/import" || path6 === "/clipbay/score/render" || path6 === "/clipbay/score/apply" || path6 === "/clipbay/score/draft" || path6 === "/clipbay/score/recognize";
 }
 async function handleClipBay(req, res, { url, method, path: path6, ctx }) {
   try {
@@ -31009,7 +35715,7 @@ var PREFIX = "/api/dsh-any-audio";
 var CLIENT_HEADER = "any-audio/1";
 var VERSION = (() => {
   try {
-    return JSON.parse(readFileSync4(new URL("../../package.json", import.meta.url), "utf8")).version;
+    return JSON.parse(readFileSync8(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
     return "0.0.0";
   }
@@ -31020,6 +35726,10 @@ var singingInstallRunner = runSingingInstall;
 var voicebankZipInstaller = installVoicebankFromZip;
 var gpuInstallRunner = installGpuRuntime;
 var gpuStatusProbe = gpuStatus;
+var earsInstallRunner = runEarsInstall;
+var earsRemoveRunner = removeEarsInstall;
+var earsStatusProbe = earsStatus;
+var earsSelfCheck = checkEarsPython;
 var vst3InstallRunner = runVst3Install;
 var vst3ProcessFactory = (options) => createVst3Process(options);
 var vst3Process = null;
@@ -31029,7 +35739,7 @@ function getVst3Process() {
 }
 async function readVst3ModuleJson(packagePath) {
   try {
-    const text3 = await readFile10(join17(packagePath, "Contents", "Resources", "moduleinfo.json"), "utf8");
+    const text3 = await readFile15(join25(packagePath, "Contents", "Resources", "moduleinfo.json"), "utf8");
     return JSON.parse(text3.replace(/,\s*([}\]])/g, "$1"));
   } catch {
     return null;
@@ -31054,12 +35764,12 @@ async function scanVst3Packages(root2) {
   async function walk(dir) {
     let entries;
     try {
-      entries = await readdir9(dir, { withFileTypes: true });
+      entries = await readdir10(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
-      const full = join17(dir, entry.name);
+      const full = join25(dir, entry.name);
       const isVst3 = entry.name.toLowerCase().endsWith(".vst3");
       if (entry.isDirectory()) {
         if (isVst3) {
@@ -31068,7 +35778,7 @@ async function scanVst3Packages(root2) {
           seen.add(key2);
           let hasInnerDll = false;
           try {
-            const inner = await readdir9(join17(full, "Contents", "x86_64-win"), { withFileTypes: true });
+            const inner = await readdir10(join25(full, "Contents", "x86_64-win"), { withFileTypes: true });
             hasInnerDll = inner.some((item) => item.isFile() && item.name.toLowerCase().endsWith(".vst3"));
           } catch {
             hasInnerDll = false;
@@ -31148,9 +35858,9 @@ function runningJob(kind) {
   }
   return null;
 }
-function urlLabel3(url) {
+function urlLabel4(url) {
   try {
-    return basename11(new URL(url).pathname) || url;
+    return basename16(new URL(url).pathname) || url;
   } catch {
     return url;
   }
@@ -31347,6 +36057,69 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     }, "singing GPU component");
     return { ok: true, job: publicJob(job), reused: false };
   }
+  async function earsStatusRoute() {
+    try {
+      return { ok: true, ...await earsStatusProbe() };
+    } catch (error) {
+      return { ok: false, error: describeError(error) };
+    }
+  }
+  async function earsCheckRoute() {
+    try {
+      return { ok: true, ...await earsSelfCheck() };
+    } catch (error) {
+      return { ok: false, code: error?.code ?? "CHECK_FAILED", error: describeError(error) };
+    }
+  }
+  async function earsInstallRoute(body) {
+    const running = runningJob("ears-install");
+    if (running) return { ok: true, job: publicJob(running), reused: true };
+    const items = normalizeEarsItems(body?.items ?? "all");
+    if (items.length === 0) {
+      return { ok: false, code: "BAD_ITEMS", error: "select at least one item to install" };
+    }
+    const job = startJob("ears-install", async (current) => {
+      current.message = "preparing";
+      const status = await earsInstallRunner({
+        items,
+        signal: current.abort.signal,
+        onProgress: (event) => {
+          if (event.received !== void 0) {
+            current.received = event.received;
+            current.total = event.total ?? current.total;
+          }
+          if (event.message) current.message = event.message;
+          else if (event.phase) current.message = event.phase;
+        }
+      });
+      if (items.includes("base")) {
+        current.message = "checking the python environment";
+        const check = await earsSelfCheck();
+        if (!check.ok) {
+          const broken = Object.entries(check.modules ?? {}).filter(([, value]) => String(value).startsWith("missing")).map(([name]) => name);
+          const failure = new Error(`\u8033\u6735\u73AF\u5883\u4E0D\u5B8C\u6574\uFF1A${broken.join(", ") || "unable to import the worker modules"}`);
+          failure.code = "SELF_CHECK_FAILED";
+          failure.status = status;
+          throw failure;
+        }
+      }
+      current.message = "ready";
+      return status;
+    }, "ears environment");
+    return { ok: true, job: publicJob(job), reused: false };
+  }
+  async function earsRemoveRoute(body) {
+    const items = normalizeEarsItems(body?.items ?? "all", { withBase: false });
+    if (items.length === 0) {
+      return { ok: false, code: "BAD_ITEMS", error: "select at least one item to remove" };
+    }
+    try {
+      const status = await earsRemoveRunner({ items });
+      return { ok: true, items, status };
+    } catch (error) {
+      return { ok: false, error: describeError(error), code: error?.code ?? "REMOVE_FAILED" };
+    }
+  }
   async function singingInstallRoute(body) {
     const running = runningJob("singing-install");
     if (running) return { ok: true, job: publicJob(running), reused: true };
@@ -31374,7 +36147,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     const fromPath = typeof body.fromPath === "string" && body.fromPath.trim() ? body.fromPath.trim() : void 0;
     const running = runningJob("install");
     if (running) return { ok: true, job: publicJob(running), reused: true };
-    const label = url ? urlLabel3(url) : fromPath ? basename11(fromPath) : findRecommended(id)?.name ?? id;
+    const label = url ? urlLabel4(url) : fromPath ? basename16(fromPath) : findRecommended(id)?.name ?? id;
     const job = startJob("install", async (current) => {
       const result = await installFont({
         id,
@@ -31387,7 +36160,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
           current.total = total ?? 0;
         }
       });
-      const recommended = findRecommended(id) ?? findRecommendedByFile(basename11(result.path));
+      const recommended = findRecommended(id) ?? findRecommendedByFile(basename16(result.path));
       await updateFontEntry(result.path, {
         bytes: result.bytes,
         sha256: result.sha256,
@@ -31397,15 +36170,15 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
         id: recommended?.id ?? null
       });
       current.message = result.alreadyInstalled ? "already installed" : "installed";
-      return { ...result, name: basename11(result.path), id: recommended?.id ?? null };
+      return { ...result, name: basename16(result.path), id: recommended?.id ?? null };
     }, label);
     return { ok: true, job: publicJob(job) };
   }
   async function verifySource(body) {
     const path6 = String(body.path ?? "");
-    if (!existsSync7(path6)) throw new Error(`font not found: ${path6}`);
+    if (!existsSync12(path6)) throw new Error(`font not found: ${path6}`);
     const digest = await sha256File(path6);
-    const recommended = findRecommendedByFile(basename11(path6));
+    const recommended = findRecommendedByFile(basename16(path6));
     const expected = recommended?.sha256 ?? null;
     const mismatch = Boolean(expected && digest !== expected);
     await updateFontEntry(path6, { sha256: digest, verifiedAt: Date.now(), mismatch });
@@ -31419,7 +36192,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     let clearsDefault = false;
     if (removeFile && configured) {
       const resolved = await resolveConfiguredDefault(configured, { workspaceRoot }).catch(() => null);
-      const doomed = await realpath2(resolve10(path6)).catch(() => null);
+      const doomed = await realpath2(resolve16(path6)).catch(() => null);
       const target = resolved && !resolved.stale ? await realpath2(resolved.path).catch(() => null) : null;
       clearsDefault = Boolean(doomed && target && doomed === target);
     }
@@ -31446,7 +36219,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
   }
   async function presetsFor(path6) {
     const target = String(path6 ?? "");
-    if (!target || !existsSync7(target)) throw new Error(`font not found: ${target || "(empty path)"}`);
+    if (!target || !existsSync12(target)) throw new Error(`font not found: ${target || "(empty path)"}`);
     const bank = await loadSoundBank(target);
     const presets = listPresets(bank, { limit: 400 });
     const melodic = presets.filter((preset) => !preset.drums).map((preset) => ({
@@ -31458,14 +36231,14 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     return {
       ok: true,
       path: target,
-      file: basename11(target),
+      file: basename16(target),
       presets: melodic,
       drums: presets.filter((preset) => preset.drums).length
     };
   }
   async function previewSource(body) {
     const path6 = String(body.path ?? "");
-    if (!existsSync7(path6)) throw new Error(`font not found: ${path6}`);
+    if (!existsSync12(path6)) throw new Error(`font not found: ${path6}`);
     const seconds = Math.min(8, Math.max(1, Number(body.seconds) || 4));
     const sampleRate = 48e3;
     const bank = await loadSoundBank(path6);
@@ -31475,7 +36248,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     const program = requested ?? melodic[0]?.program ?? 0;
     const preset = presets.find((candidate) => candidate.program === program && !candidate.drums);
     if (!preset) {
-      throw new Error(`font "${basename11(path6)}" has no melodic preset for program ${program}`);
+      throw new Error(`font "${basename16(path6)}" has no melodic preset for program ${program}`);
     }
     const notes = [
       [0, 0.9, "C4", 88],
@@ -31485,7 +36258,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       [0, 3.4, ["C3", "G3"], 70]
     ];
     const score = {
-      title: `preview ${basename11(path6)} program ${program}`,
+      title: `preview ${basename16(path6)} program ${program}`,
       tracks: [{ name: "preview", instrument: program, gainDb: -3, reverb: 0.3, notes }]
     };
     const compiled = compileScore(score, { sampleRate });
@@ -31498,7 +36271,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     });
     return rememberAudio(encodeWav({ sampleRate, channels: rendered.channels, bitDepth: 16 }), {
       kind: "source",
-      label: `${basename11(path6)} \xB7 ${preset.name}`,
+      label: `${basename16(path6)} \xB7 ${preset.name}`,
       durationSec: rendered.durationSec,
       peakDb: rendered.peakDb
     });
@@ -31600,7 +36373,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     const requested = typeof body.dir === "string" && body.dir.trim() ? body.dir.trim() : VST3_SCAN_DIR;
     let info2;
     try {
-      info2 = await stat12(requested);
+      info2 = await stat14(requested);
     } catch {
       throw new Error(`VST3 \u76EE\u5F55\u4E0D\u5B58\u5728\uFF1A${requested}`);
     }
@@ -31630,12 +36403,12 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
   async function vst3AddRoute(body) {
     const path6 = typeof body.path === "string" ? body.path.trim() : "";
     if (!path6) throw new Error("path is required");
-    if (!existsSync7(path6)) throw new Error(`VST3 \u63D2\u4EF6\u4E0D\u5B58\u5728\uFF1A${path6}`);
+    if (!existsSync12(path6)) throw new Error(`VST3 \u63D2\u4EF6\u4E0D\u5B58\u5728\uFF1A${path6}`);
     const { config } = await readConfig();
     const existing = (config.vst3?.plugins ?? []).find((entry) => entry.path.toLowerCase() === path6.toLowerCase());
     if (existing) throw new Error(`VST3 \u63D2\u4EF6\u5DF2\u5B58\u5728\uFF1A${path6}`);
     const meta = await readVst3ModuleInfo(path6);
-    const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : meta.name || basename11(path6).replace(/\.vst3$/i, "") || path6;
+    const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : meta.name || basename16(path6).replace(/\.vst3$/i, "") || path6;
     const vendor = typeof body.vendor === "string" && body.vendor.trim() ? body.vendor.trim() : meta.vendor;
     const plugins = [...config.vst3?.plugins ?? [], { path: path6, name, vendor }];
     const hidden = (config.vst3?.hidden ?? []).filter((entry) => entry.toLowerCase() !== path6.toLowerCase());
@@ -31668,16 +36441,16 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     return {
       ok: true,
       ...catalog,
-      plugins: catalog.plugins.map((entry) => ({ ...entry, installed: existsSync7(entry.plugin) }))
+      plugins: catalog.plugins.map((entry) => ({ ...entry, installed: existsSync12(entry.plugin) }))
     };
   }
   async function vst3TestRoute(body) {
     const catalog = await mergedCatalog();
     const requested = typeof body.plugin === "string" ? body.plugin.trim() : "";
-    const entry = requested ? catalog.plugins.find((item) => item.id === requested) ?? catalog.plugins.find((item) => item.name === requested) ?? catalog.plugins.find((item) => basename11(item.plugin).toLowerCase() === requested.toLowerCase()) ?? null : catalog.plugins[0];
+    const entry = requested ? catalog.plugins.find((item) => item.id === requested) ?? catalog.plugins.find((item) => item.name === requested) ?? catalog.plugins.find((item) => basename16(item.plugin).toLowerCase() === requested.toLowerCase()) ?? null : catalog.plugins[0];
     const pluginPath = entry?.plugin ?? requested;
     if (!pluginPath) throw new Error("vst3/test needs a plugin id or path");
-    if (!existsSync7(pluginPath)) throw new Error(`\u97F3\u6E90\u63D2\u4EF6\u4E0D\u5B58\u5728\uFF1A${pluginPath}`);
+    if (!existsSync12(pluginPath)) throw new Error(`\u97F3\u6E90\u63D2\u4EF6\u4E0D\u5B58\u5728\uFF1A${pluginPath}`);
     let notes;
     let duration;
     if (entry?.families?.guitar) {
@@ -31707,18 +36480,18 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       duration = 2.8;
     }
     const out = scratchPath(workspaceRoot, `vst3-preview-${randomUUID2()}.wav`);
-    await mkdir12(dirname12(out), { recursive: true });
+    await mkdir16(dirname15(out), { recursive: true });
     let result;
     let buffer;
     try {
       result = await getVst3Process().render({ plugin: pluginPath, notes, duration, out });
-      buffer = await readFile10(out);
+      buffer = await readFile15(out);
     } finally {
-      await rm7(out, { force: true });
+      await rm11(out, { force: true });
     }
     return rememberAudio(buffer, {
       kind: "vst3",
-      label: `${entry?.name ?? basename11(pluginPath)} \xB7 \u8BD5\u542C`,
+      label: `${entry?.name ?? basename16(pluginPath)} \xB7 \u8BD5\u542C`,
       durationSec: result.seconds,
       peakDb: Number(toDb(result.peak).toFixed(1))
     });
@@ -31775,7 +36548,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     const { packs, warnings } = await listPacks();
     const rows = packs.map((pack) => {
       const priority = isPriorityPack(config.sfx?.packs, pack.id);
-      const characters = pack.sounds.reduce((sum, sound) => sum + sound.name.length, 0);
+      const characters = pack.sounds.reduce((sum2, sound) => sum2 + sound.name.length, 0);
       return {
         id: pack.id,
         name: pack.name,
@@ -31804,18 +36577,18 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
   async function sfxPackInstall(body) {
     const fromPath = String(body.fromPath ?? "").trim();
     if (!fromPath) throw new Error("fromPath is required: the directory of the pack to install");
-    const source = resolve10(fromPath);
+    const source = resolve16(fromPath);
     await assertPackDir(source);
     const running = runningJob("pack-install");
     if (running) return { ok: true, job: publicJob(running), reused: true };
     const job = startJob("pack-install", async (current) => {
-      const existing = await readPack(source, { packId: basename11(source) });
+      const existing = await readPack(source, { packId: basename16(source) });
       const warnings = [];
       let manifest = existing ?? null;
       let generated = false;
       if (!manifest) {
         const scanned = await scanPackFolder(source, {
-          packId: basename11(source),
+          packId: basename16(source),
           signal: current.abort.signal,
           onProgress: (done, total) => {
             current.received = done;
@@ -31826,29 +36599,29 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
         warnings.push(...scanned.warnings);
         generated = true;
       }
-      const target = join17(userSfxDir(), manifest.id);
-      if (resolve10(target) === source) {
+      const target = join25(userSfxDir(), manifest.id);
+      if (resolve16(target) === source) {
         current.message = "already there";
         return { ok: true, id: manifest.id, installed: true, alreadyThere: true, count: manifest.sounds.length, generated, warnings };
       }
-      await mkdir12(userSfxDir(), { recursive: true });
-      await rm7(target, { recursive: true, force: true });
+      await mkdir16(userSfxDir(), { recursive: true });
+      await rm11(target, { recursive: true, force: true });
       await cp(source, target, { recursive: true });
-      if (generated) await writeFile8(join17(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
+      if (generated) await writeFile13(join25(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
 `, "utf8");
       current.message = generated ? "installed (manifest generated)" : "installed";
       return { ok: true, id: manifest.id, installed: true, count: manifest.sounds.length, dir: target, generated, warnings };
-    }, basename11(source));
+    }, basename16(source));
     return { ok: true, job: publicJob(job) };
   }
   async function sfxPackRemove(body) {
     const packId = String(body.id ?? "").trim();
     if (!packId) throw new Error("id is required");
-    const target = join17(userSfxDir(), packId);
-    if (resolve10(target) !== join17(resolve10(userSfxDir()), packId) || packId.includes("/") || packId.includes("\\")) {
+    const target = join25(userSfxDir(), packId);
+    if (resolve16(target) !== join25(resolve16(userSfxDir()), packId) || packId.includes("/") || packId.includes("\\")) {
       throw new Error(`"${packId}" is not a pack id`);
     }
-    await rm7(target, { recursive: true, force: true });
+    await rm11(target, { recursive: true, force: true });
     const { config } = await readConfig();
     if (config.sfx?.packs?.[packId] !== void 0) {
       const next = { ...config.sfx.packs };
@@ -31900,14 +36673,14 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
   async function readAsset(name) {
     for (const dir of ASSET_DIRS) {
       try {
-        return await readFile10(new URL(name, dir));
+        return await readFile15(new URL(name, dir));
       } catch {
       }
     }
     return null;
   }
   async function assetRoute(res, name) {
-    const type = ASSET_TYPES.get(extname3(name).toLowerCase());
+    const type = ASSET_TYPES.get(extname5(name).toLowerCase());
     if (!type || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(name)) {
       res.writeHead(404, { "content-type": "text/plain" });
       res.end("asset not found");
@@ -31981,6 +36754,12 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
         return json(res, 500, { ok: false, error: describeError(error) });
       }
     }
+    if (method === "GET" && path6 === `${PREFIX}/ears/status`) {
+      return json(res, 200, await earsStatusRoute());
+    }
+    if (method === "GET" && path6 === `${PREFIX}/ears/check`) {
+      return json(res, 200, await earsCheckRoute());
+    }
     if (method === "GET" && path6 === `${PREFIX}/credentials`) return json(res, 200, await credentialsStatus({ provider: url.searchParams.get("provider") ?? void 0 }));
     if (method === "GET" && path6 === `${PREFIX}/sources/presets`) {
       try {
@@ -32031,6 +36810,8 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       if (path6 === `${PREFIX}/singing/install`) return json(res, 200, await singingInstallRoute(body));
       if (path6 === `${PREFIX}/singing/install-zip`) return json(res, 200, await singingInstallZipRoute(body));
       if (path6 === `${PREFIX}/singing/gpu-install`) return json(res, 200, await singingGpuInstallRoute(body));
+      if (path6 === `${PREFIX}/ears/install`) return json(res, 200, await earsInstallRoute(body));
+      if (path6 === `${PREFIX}/ears/remove`) return json(res, 200, await earsRemoveRoute(body));
       if (path6 === `${PREFIX}/sources/install`) return json(res, 200, await installSource(body));
       if (path6 === `${PREFIX}/sources/verify`) return json(res, 200, await verifySource(body));
       if (path6 === `${PREFIX}/sources/remove`) return json(res, 200, await removeSource(body));
@@ -32084,12 +36865,12 @@ function registerAnyAudioRoutes(ctx, { log, workspaceRoot = process.cwd() } = {}
 }
 
 // workbuddy/credentials.mjs
-import { mkdir as mkdir13, readFile as readFile11, rename as rename7, writeFile as writeFile9 } from "node:fs/promises";
-import { dirname as dirname13 } from "node:path";
+import { mkdir as mkdir17, readFile as readFile16, rename as rename9, writeFile as writeFile14 } from "node:fs/promises";
+import { dirname as dirname16 } from "node:path";
 
 // src/file-lock.js
-import { closeSync, openSync, rmSync, statSync as statSync2 } from "node:fs";
-var sleep = (ms) => new Promise((resolve11) => setTimeout(resolve11, ms));
+import { closeSync, openSync, rmSync, statSync as statSync4 } from "node:fs";
+var sleep = (ms) => new Promise((resolve17) => setTimeout(resolve17, ms));
 async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
   const lock = `${file}.lock`;
   const deadline = Date.now() + timeoutMs;
@@ -32100,7 +36881,7 @@ async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       try {
-        if (Date.now() - statSync2(lock).mtimeMs > staleMs) rmSync(lock, { force: true });
+        if (Date.now() - statSync4(lock).mtimeMs > staleMs) rmSync(lock, { force: true });
       } catch {
       }
       if (Date.now() > deadline) throw new Error(`timed out waiting for lock: ${lock}`);
@@ -32124,7 +36905,7 @@ function credentialsPath() {
 }
 async function readAll() {
   try {
-    const raw = JSON.parse(await readFile11(credentialsPath(), "utf8"));
+    const raw = JSON.parse(await readFile16(credentialsPath(), "utf8"));
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
@@ -32132,15 +36913,15 @@ async function readAll() {
 }
 async function writeAll(values) {
   const file = credentialsPath();
-  await mkdir13(dirname13(file), { recursive: true });
+  await mkdir17(dirname16(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile9(tmp, `${JSON.stringify(values, null, 2)}
+  await writeFile14(tmp, `${JSON.stringify(values, null, 2)}
 `, { encoding: "utf8", mode: 384 });
-  await rename7(tmp, file);
+  await rename9(tmp, file);
 }
 async function mutate(mutateValues) {
   const file = credentialsPath();
-  await mkdir13(dirname13(file), { recursive: true });
+  await mkdir17(dirname16(file), { recursive: true });
   return withFileLock(file, async () => {
     const values = await readAll();
     const next = await mutateValues(values);
@@ -32230,7 +37011,7 @@ function createHostContext({ roots = [], sessionIds = ["bridge"], logger } = {})
 }
 
 // workbuddy/bridge/server.mjs
-var HERE = path4.dirname(fileURLToPath3(import.meta.url));
+var HERE = path4.dirname(fileURLToPath5(import.meta.url));
 var PUBLIC_DIR = path4.join(HERE, "public");
 var TOKEN_META = "__ANYAUDIO_TOKEN__";
 var PORT_SPEC_META = "__ANYAUDIO_PORTS__";
@@ -32278,10 +37059,10 @@ function readCookie(header, name) {
   }
   return null;
 }
-function authorized(req, url, token) {
-  if (tokenEquals(req.headers["x-anyaudio-token"], token)) return true;
-  if (tokenEquals(url.searchParams.get("t"), token)) return true;
-  return tokenEquals(readCookie(req.headers.cookie, COOKIE_NAME), token);
+function authorized(req, url, token3) {
+  if (tokenEquals(req.headers["x-anyaudio-token"], token3)) return true;
+  if (tokenEquals(url.searchParams.get("t"), token3)) return true;
+  return tokenEquals(readCookie(req.headers.cookie, COOKIE_NAME), token3);
 }
 function sessionCookie(value) {
   return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; SameSite=Strict`;
@@ -32329,11 +37110,11 @@ function createBridge(options = {}) {
   const dataDir2 = path4.resolve(options.dataDir ?? path4.join(process.cwd(), ".anyaudio-bridge"));
   const workspaceRoots = (options.roots ?? []).map((root2) => path4.resolve(root2));
   const roots = [dataDir2, ...workspaceRoots];
-  const token = options.token ?? createToken();
+  const token3 = options.token ?? createToken();
   const state = {
     port: 0,
     host: "127.0.0.1",
-    token,
+    token: token3,
     url: "",
     startedAt: (/* @__PURE__ */ new Date()).toISOString(),
     pid: process.pid
@@ -32342,7 +37123,7 @@ function createBridge(options = {}) {
   const mediaDir = path4.join(dataDir2, "media");
   mkdirSync2(mediaDir, { recursive: true });
   const samplePath = path4.join(mediaDir, "sample.wav");
-  if (!existsSync8(samplePath)) writeFileSync2(samplePath, toneWav());
+  if (!existsSync13(samplePath)) writeFileSync2(samplePath, toneWav());
   const sampleId = registry.register(samplePath);
   const host = createHostContext({
     roots: workspaceRoots.length ? workspaceRoots : [dataDir2],
@@ -32365,11 +37146,11 @@ function createBridge(options = {}) {
     ]
   };
   async function serveFile2(req, res, file, { cacheControl = "no-store" } = {}) {
-    const stat13 = await fsp.stat(file);
+    const stat15 = await fsp.stat(file);
     const type = contentTypeFor(file);
-    const range = req.headers.range ? parseRange2(req.headers.range, stat13.size) : null;
+    const range = req.headers.range ? parseRange2(req.headers.range, stat15.size) : null;
     if (range && range.invalid) {
-      res.writeHead(416, { "content-range": `bytes */${stat13.size}` });
+      res.writeHead(416, { "content-range": `bytes */${stat15.size}` });
       res.end();
       return;
     }
@@ -32377,7 +37158,7 @@ function createBridge(options = {}) {
       res.writeHead(206, {
         "content-type": type,
         "content-length": String(range.end - range.start + 1),
-        "content-range": `bytes ${range.start}-${range.end}/${stat13.size}`,
+        "content-range": `bytes ${range.start}-${range.end}/${stat15.size}`,
         "accept-ranges": "bytes",
         "cache-control": cacheControl
       });
@@ -32385,12 +37166,12 @@ function createBridge(options = {}) {
         res.end();
         return;
       }
-      createReadStream4(file, { start: range.start, end: range.end }).pipe(res);
+      createReadStream5(file, { start: range.start, end: range.end }).pipe(res);
       return;
     }
     res.writeHead(200, {
       "content-type": type,
-      "content-length": String(stat13.size),
+      "content-length": String(stat15.size),
       "accept-ranges": "bytes",
       "cache-control": cacheControl
     });
@@ -32398,7 +37179,7 @@ function createBridge(options = {}) {
       res.end();
       return;
     }
-    createReadStream4(file).pipe(res);
+    createReadStream5(file).pipe(res);
   }
   const server = createServer(async (req, res) => {
     try {
@@ -32428,12 +37209,12 @@ function createBridge(options = {}) {
         if (!isRead) return sendText(res, 405, "method not allowed", { allow: "GET, HEAD" });
         const template = await fsp.readFile(path4.join(PUBLIC_DIR, "index.html"), "utf8");
         const portSpec = `${options.portBase ?? DEFAULT_PORT_BASE}:${options.portSpan ?? DEFAULT_PORT_SPAN}`;
-        const html = template.replaceAll(TOKEN_META, token).replaceAll(PORT_SPEC_META, portSpec);
+        const html = template.replaceAll(TOKEN_META, token3).replaceAll(PORT_SPEC_META, portSpec);
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "content-security-policy": CSP,
-          "set-cookie": sessionCookie(token)
+          "set-cookie": sessionCookie(token3)
         });
         res.end(html);
         return;
@@ -32446,7 +37227,7 @@ function createBridge(options = {}) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "content-security-policy": EDITOR_CSP,
-          "set-cookie": sessionCookie(token)
+          "set-cookie": sessionCookie(token3)
         });
         res.end(html);
         return;
@@ -32458,13 +37239,13 @@ function createBridge(options = {}) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "content-security-policy": EDITOR_CSP,
-          "set-cookie": sessionCookie(token)
+          "set-cookie": sessionCookie(token3)
         });
         res.end(html);
         return;
       }
       if (pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`)) {
-        if (!authorized(req, url, token)) {
+        if (!authorized(req, url, token3)) {
           sendText(res, 403, "token required");
           return;
         }
@@ -32483,7 +37264,7 @@ function createBridge(options = {}) {
       }
       if (pathname === "/api/project") {
         if (!isRead) return sendText(res, 405, "method not allowed", { allow: "GET, HEAD" });
-        if (!tokenEquals(req.headers["x-anyaudio-token"], token)) {
+        if (!tokenEquals(req.headers["x-anyaudio-token"], token3)) {
           sendJson(res, 401, { error: "token required" });
           return;
         }
@@ -32492,7 +37273,7 @@ function createBridge(options = {}) {
       }
       if (pathname.startsWith("/media/")) {
         const id = pathname.slice("/media/".length);
-        if (!authorized(req, url, token)) {
+        if (!authorized(req, url, token3)) {
           sendText(res, 403, "token required");
           return;
         }
@@ -32529,7 +37310,7 @@ function createBridge(options = {}) {
           port: state.port,
           host: state.host,
           url: state.url,
-          token,
+          token: token3,
           pid: state.pid,
           startedAt: state.startedAt,
           skipped: listening.skipped
@@ -32538,7 +37319,7 @@ function createBridge(options = {}) {
       return { ...state, skipped: listening.skipped };
     },
     async stop() {
-      await new Promise((resolve11) => server.close(resolve11));
+      await new Promise((resolve17) => server.close(resolve17));
     }
   };
 }

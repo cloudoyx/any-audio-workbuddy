@@ -2976,33 +2976,33 @@
         Component = Component.prototype;
         return !(!Component || !Component.isReactComponent);
       }
-      function createWorkInProgress(current, pendingProps) {
-        var workInProgress2 = current.alternate;
+      function createWorkInProgress(current2, pendingProps) {
+        var workInProgress2 = current2.alternate;
         null === workInProgress2 ? (workInProgress2 = createFiberImplClass(
-          current.tag,
+          current2.tag,
           pendingProps,
-          current.key,
-          current.mode
-        ), workInProgress2.elementType = current.elementType, workInProgress2.type = current.type, workInProgress2.stateNode = current.stateNode, workInProgress2.alternate = current, current.alternate = workInProgress2) : (workInProgress2.pendingProps = pendingProps, workInProgress2.type = current.type, workInProgress2.flags = 0, workInProgress2.subtreeFlags = 0, workInProgress2.deletions = null);
-        workInProgress2.flags = current.flags & 1206910976;
-        workInProgress2.childLanes = current.childLanes;
-        workInProgress2.lanes = current.lanes;
-        workInProgress2.child = current.child;
-        workInProgress2.memoizedProps = current.memoizedProps;
-        workInProgress2.memoizedState = current.memoizedState;
-        workInProgress2.updateQueue = current.updateQueue;
-        pendingProps = current.dependencies;
+          current2.key,
+          current2.mode
+        ), workInProgress2.elementType = current2.elementType, workInProgress2.type = current2.type, workInProgress2.stateNode = current2.stateNode, workInProgress2.alternate = current2, current2.alternate = workInProgress2) : (workInProgress2.pendingProps = pendingProps, workInProgress2.type = current2.type, workInProgress2.flags = 0, workInProgress2.subtreeFlags = 0, workInProgress2.deletions = null);
+        workInProgress2.flags = current2.flags & 1206910976;
+        workInProgress2.childLanes = current2.childLanes;
+        workInProgress2.lanes = current2.lanes;
+        workInProgress2.child = current2.child;
+        workInProgress2.memoizedProps = current2.memoizedProps;
+        workInProgress2.memoizedState = current2.memoizedState;
+        workInProgress2.updateQueue = current2.updateQueue;
+        pendingProps = current2.dependencies;
         workInProgress2.dependencies = null === pendingProps ? null : { lanes: pendingProps.lanes, firstContext: pendingProps.firstContext };
-        workInProgress2.sibling = current.sibling;
-        workInProgress2.index = current.index;
-        workInProgress2.ref = current.ref;
-        workInProgress2.refCleanup = current.refCleanup;
+        workInProgress2.sibling = current2.sibling;
+        workInProgress2.index = current2.index;
+        workInProgress2.ref = current2.ref;
+        workInProgress2.refCleanup = current2.refCleanup;
         return workInProgress2;
       }
       function resetWorkInProgress(workInProgress2, renderLanes2) {
         workInProgress2.flags &= 1206910978;
-        var current = workInProgress2.alternate;
-        null === current ? (workInProgress2.childLanes = 0, workInProgress2.lanes = renderLanes2, workInProgress2.child = null, workInProgress2.subtreeFlags = 0, workInProgress2.memoizedProps = null, workInProgress2.memoizedState = null, workInProgress2.updateQueue = null, workInProgress2.dependencies = null, workInProgress2.stateNode = null) : (workInProgress2.childLanes = current.childLanes, workInProgress2.lanes = current.lanes, workInProgress2.child = current.child, workInProgress2.subtreeFlags = 0, workInProgress2.deletions = null, workInProgress2.memoizedProps = current.memoizedProps, workInProgress2.memoizedState = current.memoizedState, workInProgress2.updateQueue = current.updateQueue, workInProgress2.type = current.type, renderLanes2 = current.dependencies, workInProgress2.dependencies = null === renderLanes2 ? null : {
+        var current2 = workInProgress2.alternate;
+        null === current2 ? (workInProgress2.childLanes = 0, workInProgress2.lanes = renderLanes2, workInProgress2.child = null, workInProgress2.subtreeFlags = 0, workInProgress2.memoizedProps = null, workInProgress2.memoizedState = null, workInProgress2.updateQueue = null, workInProgress2.dependencies = null, workInProgress2.stateNode = null) : (workInProgress2.childLanes = current2.childLanes, workInProgress2.lanes = current2.lanes, workInProgress2.child = current2.child, workInProgress2.subtreeFlags = 0, workInProgress2.deletions = null, workInProgress2.memoizedProps = current2.memoizedProps, workInProgress2.memoizedState = current2.memoizedState, workInProgress2.updateQueue = current2.updateQueue, workInProgress2.type = current2.type, renderLanes2 = current2.dependencies, workInProgress2.dependencies = null === renderLanes2 ? null : {
           lanes: renderLanes2.lanes,
           firstContext: renderLanes2.firstContext
         });
@@ -3380,8 +3380,8 @@
           fiber = nextFiber;
         }
       }
-      function propagateParentContextChanges(current, workInProgress2, renderLanes2, forcePropagateEntireTree) {
-        current = null;
+      function propagateParentContextChanges(current2, workInProgress2, renderLanes2, forcePropagateEntireTree) {
+        current2 = null;
         for (var parent = workInProgress2, isInsidePropagationBailout = false; null !== parent; ) {
           if (!isInsidePropagationBailout) {
             if (0 !== (parent.flags & 524288)) isInsidePropagationBailout = true;
@@ -3393,23 +3393,23 @@
             currentParent = currentParent.memoizedProps;
             if (null !== currentParent) {
               var context = parent.type;
-              objectIs(parent.pendingProps.value, currentParent.value) || (null !== current ? current.push(context) : current = [context]);
+              objectIs(parent.pendingProps.value, currentParent.value) || (null !== current2 ? current2.push(context) : current2 = [context]);
             }
           } else if (parent === hostTransitionProviderCursor.current) {
             currentParent = parent.alternate;
             if (null === currentParent) throw Error(formatProdErrorMessage(387));
-            currentParent.memoizedState.memoizedState !== parent.memoizedState.memoizedState && (null !== current ? current.push(HostTransitionContext) : current = [HostTransitionContext]);
+            currentParent.memoizedState.memoizedState !== parent.memoizedState.memoizedState && (null !== current2 ? current2.push(HostTransitionContext) : current2 = [HostTransitionContext]);
           }
           parent = parent.return;
         }
-        null !== current && propagateContextChanges(
+        null !== current2 && propagateContextChanges(
           workInProgress2,
-          current,
+          current2,
           renderLanes2,
           forcePropagateEntireTree
         );
         workInProgress2.flags |= 262144;
-        return null !== current;
+        return null !== current2;
       }
       function checkIfContextChanged(currentDependencies) {
         for (currentDependencies = currentDependencies.firstContext; null !== currentDependencies; ) {
@@ -3447,15 +3447,15 @@
         return value;
       }
       var AbortControllerLocal = "undefined" !== typeof AbortController ? AbortController : function() {
-        var listeners = [], signal = this.signal = {
+        var listeners2 = [], signal = this.signal = {
           aborted: false,
           addEventListener: function(type, listener) {
-            listeners.push(listener);
+            listeners2.push(listener);
           }
         };
         this.abort = function() {
           signal.aborted = true;
-          listeners.forEach(function(listener) {
+          listeners2.forEach(function(listener) {
             return listener();
           });
         };
@@ -3523,33 +3523,33 @@
       function pingEngtangledActionScope() {
         if (0 === --currentEntangledPendingCount && (entangledTransitionTypes = null, null !== currentEntangledListeners)) {
           null !== currentEntangledActionThenable && (currentEntangledActionThenable.status = "fulfilled");
-          var listeners = currentEntangledListeners;
+          var listeners2 = currentEntangledListeners;
           currentEntangledListeners = null;
           currentEntangledLane = 0;
           currentEntangledActionThenable = null;
-          for (var i = 0; i < listeners.length; i++) (0, listeners[i])();
+          for (var i = 0; i < listeners2.length; i++) (0, listeners2[i])();
         }
       }
       function chainThenableValue(thenable, result) {
-        var listeners = [], thenableWithOverride = {
+        var listeners2 = [], thenableWithOverride = {
           status: "pending",
           value: null,
           reason: null,
           then: function(resolve) {
-            listeners.push(resolve);
+            listeners2.push(resolve);
           }
         };
         thenable.then(
           function() {
             thenableWithOverride.status = "fulfilled";
             thenableWithOverride.value = result;
-            for (var i = 0; i < listeners.length; i++) (0, listeners[i])(result);
+            for (var i = 0; i < listeners2.length; i++) (0, listeners2[i])(result);
           },
           function(error) {
             thenableWithOverride.status = "rejected";
             thenableWithOverride.reason = error;
-            for (error = 0; error < listeners.length; error++)
-              (0, listeners[error])(void 0);
+            for (error = 0; error < listeners2.length; error++)
+              (0, listeners2[error])(void 0);
           }
         );
         return thenableWithOverride;
@@ -3726,26 +3726,26 @@
           shouldTrackSideEffects && null === newFiber.alternate && (newFiber.flags |= 134217730);
           return newFiber;
         }
-        function updateTextNode(returnFiber, current, textContent, lanes) {
-          if (null === current || 6 !== current.tag)
-            return current = createFiberFromText(textContent, returnFiber.mode, lanes), current.return = returnFiber, current;
-          current = useFiber(current, textContent);
-          current.return = returnFiber;
-          return current;
+        function updateTextNode(returnFiber, current2, textContent, lanes) {
+          if (null === current2 || 6 !== current2.tag)
+            return current2 = createFiberFromText(textContent, returnFiber.mode, lanes), current2.return = returnFiber, current2;
+          current2 = useFiber(current2, textContent);
+          current2.return = returnFiber;
+          return current2;
         }
-        function updateElement(returnFiber, current, element, lanes) {
+        function updateElement(returnFiber, current2, element, lanes) {
           var elementType = element.type;
           if (elementType === REACT_FRAGMENT_TYPE)
             return returnFiber = updateFragment(
               returnFiber,
-              current,
+              current2,
               element.props.children,
               lanes,
               element.key
             ), coerceRef(returnFiber, element), returnFiber;
-          if (null !== current && (current.elementType === elementType || "object" === typeof elementType && null !== elementType && elementType.$$typeof === REACT_LAZY_TYPE && resolveLazy(elementType) === current.type))
-            return current = useFiber(current, element.props), coerceRef(current, element), current.return = returnFiber, current;
-          current = createFiberFromTypeAndProps(
+          if (null !== current2 && (current2.elementType === elementType || "object" === typeof elementType && null !== elementType && elementType.$$typeof === REACT_LAZY_TYPE && resolveLazy(elementType) === current2.type))
+            return current2 = useFiber(current2, element.props), coerceRef(current2, element), current2.return = returnFiber, current2;
+          current2 = createFiberFromTypeAndProps(
             element.type,
             element.key,
             element.props,
@@ -3753,28 +3753,28 @@
             returnFiber.mode,
             lanes
           );
-          coerceRef(current, element);
-          current.return = returnFiber;
-          return current;
+          coerceRef(current2, element);
+          current2.return = returnFiber;
+          return current2;
         }
-        function updatePortal(returnFiber, current, portal, lanes) {
-          if (null === current || 4 !== current.tag || current.stateNode.containerInfo !== portal.containerInfo || current.stateNode.implementation !== portal.implementation)
-            return current = createFiberFromPortal(portal, returnFiber.mode, lanes), current.return = returnFiber, current;
-          current = useFiber(current, portal.children || []);
-          current.return = returnFiber;
-          return current;
+        function updatePortal(returnFiber, current2, portal, lanes) {
+          if (null === current2 || 4 !== current2.tag || current2.stateNode.containerInfo !== portal.containerInfo || current2.stateNode.implementation !== portal.implementation)
+            return current2 = createFiberFromPortal(portal, returnFiber.mode, lanes), current2.return = returnFiber, current2;
+          current2 = useFiber(current2, portal.children || []);
+          current2.return = returnFiber;
+          return current2;
         }
-        function updateFragment(returnFiber, current, fragment, lanes, key) {
-          if (null === current || 7 !== current.tag)
-            return current = createFiberFromFragment(
+        function updateFragment(returnFiber, current2, fragment, lanes, key) {
+          if (null === current2 || 7 !== current2.tag)
+            return current2 = createFiberFromFragment(
               fragment,
               returnFiber.mode,
               lanes,
               key
-            ), current.return = returnFiber, current;
-          current = useFiber(current, fragment);
-          current.return = returnFiber;
-          return current;
+            ), current2.return = returnFiber, current2;
+          current2 = useFiber(current2, fragment);
+          current2.return = returnFiber;
+          return current2;
         }
         function createChild(returnFiber, newChild, lanes) {
           if ("string" === typeof newChild && "" !== newChild || "number" === typeof newChild || "bigint" === typeof newChild)
@@ -4138,13 +4138,13 @@
           callbacks: null
         };
       }
-      function cloneUpdateQueue(current, workInProgress2) {
-        current = current.updateQueue;
-        workInProgress2.updateQueue === current && (workInProgress2.updateQueue = {
-          baseState: current.baseState,
-          firstBaseUpdate: current.firstBaseUpdate,
-          lastBaseUpdate: current.lastBaseUpdate,
-          shared: current.shared,
+      function cloneUpdateQueue(current2, workInProgress2) {
+        current2 = current2.updateQueue;
+        workInProgress2.updateQueue === current2 && (workInProgress2.updateQueue = {
+          baseState: current2.baseState,
+          firstBaseUpdate: current2.firstBaseUpdate,
+          lastBaseUpdate: current2.lastBaseUpdate,
+          shared: current2.shared,
           callbacks: null
         });
       }
@@ -4177,8 +4177,8 @@
         }
       }
       function enqueueCapturedUpdate(workInProgress2, capturedUpdate) {
-        var queue = workInProgress2.updateQueue, current = workInProgress2.alternate;
-        if (null !== current && (current = current.updateQueue, queue === current)) {
+        var queue = workInProgress2.updateQueue, current2 = workInProgress2.alternate;
+        if (null !== current2 && (current2 = current2.updateQueue, queue === current2)) {
           var newFirst = null, newLast = null;
           queue = queue.firstBaseUpdate;
           if (null !== queue) {
@@ -4196,11 +4196,11 @@
             null === newLast ? newFirst = newLast = capturedUpdate : newLast = newLast.next = capturedUpdate;
           } else newFirst = newLast = capturedUpdate;
           queue = {
-            baseState: current.baseState,
+            baseState: current2.baseState,
             firstBaseUpdate: newFirst,
             lastBaseUpdate: newLast,
-            shared: current.shared,
-            callbacks: current.callbacks
+            shared: current2.shared,
+            callbacks: current2.callbacks
           };
           workInProgress2.updateQueue = queue;
           return;
@@ -4227,19 +4227,19 @@
           lastPendingUpdate.next = null;
           null === lastBaseUpdate ? firstBaseUpdate = firstPendingUpdate : lastBaseUpdate.next = firstPendingUpdate;
           lastBaseUpdate = lastPendingUpdate;
-          var current = workInProgress$jscomp$0.alternate;
-          null !== current && (current = current.updateQueue, pendingQueue = current.lastBaseUpdate, pendingQueue !== lastBaseUpdate && (null === pendingQueue ? current.firstBaseUpdate = firstPendingUpdate : pendingQueue.next = firstPendingUpdate, current.lastBaseUpdate = lastPendingUpdate));
+          var current2 = workInProgress$jscomp$0.alternate;
+          null !== current2 && (current2 = current2.updateQueue, pendingQueue = current2.lastBaseUpdate, pendingQueue !== lastBaseUpdate && (null === pendingQueue ? current2.firstBaseUpdate = firstPendingUpdate : pendingQueue.next = firstPendingUpdate, current2.lastBaseUpdate = lastPendingUpdate));
         }
         if (null !== firstBaseUpdate) {
           var newState = queue.baseState;
           lastBaseUpdate = 0;
-          current = firstPendingUpdate = lastPendingUpdate = null;
+          current2 = firstPendingUpdate = lastPendingUpdate = null;
           pendingQueue = firstBaseUpdate;
           do {
             var updateLane = pendingQueue.lane & -536870913, isHiddenUpdate = updateLane !== pendingQueue.lane;
             if (isHiddenUpdate ? (workInProgressRootRenderLanes & updateLane) === updateLane : (renderLanes2 & updateLane) === updateLane) {
               0 !== updateLane && updateLane === currentEntangledLane && (didReadFromEntangledAsyncAction = true);
-              null !== current && (current = current.next = {
+              null !== current2 && (current2 = current2.next = {
                 lane: 0,
                 tag: pendingQueue.tag,
                 payload: pendingQueue.payload,
@@ -4280,7 +4280,7 @@
                 payload: pendingQueue.payload,
                 callback: pendingQueue.callback,
                 next: null
-              }, null === current ? (firstPendingUpdate = current = isHiddenUpdate, lastPendingUpdate = newState) : current = current.next = isHiddenUpdate, lastBaseUpdate |= updateLane;
+              }, null === current2 ? (firstPendingUpdate = current2 = isHiddenUpdate, lastPendingUpdate = newState) : current2 = current2.next = isHiddenUpdate, lastBaseUpdate |= updateLane;
             pendingQueue = pendingQueue.next;
             if (null === pendingQueue)
               if (pendingQueue = queue.shared.pending, null === pendingQueue)
@@ -4288,10 +4288,10 @@
               else
                 isHiddenUpdate = pendingQueue, pendingQueue = isHiddenUpdate.next, isHiddenUpdate.next = null, queue.lastBaseUpdate = isHiddenUpdate, queue.shared.pending = null;
           } while (1);
-          null === current && (lastPendingUpdate = newState);
+          null === current2 && (lastPendingUpdate = newState);
           queue.baseState = lastPendingUpdate;
           queue.firstBaseUpdate = firstPendingUpdate;
-          queue.lastBaseUpdate = current;
+          queue.lastBaseUpdate = current2;
           null === firstBaseUpdate && (queue.shared.lanes = 0);
           workInProgressRootSkippedLanes |= lastBaseUpdate;
           workInProgress$jscomp$0.lanes = lastBaseUpdate;
@@ -4329,10 +4329,10 @@
       var suspenseHandlerStackCursor = createCursor(null);
       var shellBoundary = null;
       function pushPrimaryTreeSuspenseHandler(handler) {
-        var current = handler.alternate;
+        var current2 = handler.alternate;
         push(suspenseStackCursor, suspenseStackCursor.current & 1);
         push(suspenseHandlerStackCursor, handler);
-        null === shellBoundary && (null === current || null !== currentTreeHiddenStackCursor.current ? shellBoundary = handler : null !== current.memoizedState && (shellBoundary = handler));
+        null === shellBoundary && (null === current2 || null !== currentTreeHiddenStackCursor.current ? shellBoundary = handler : null !== current2.memoizedState && (shellBoundary = handler));
       }
       function pushDehydratedActivitySuspenseHandler(fiber) {
         push(suspenseStackCursor, suspenseStackCursor.current);
@@ -4404,13 +4404,13 @@
           if (!objectIs(nextDeps[i], prevDeps[i])) return false;
         return true;
       }
-      function renderWithHooks(current, workInProgress2, Component, props, secondArg, nextRenderLanes) {
+      function renderWithHooks(current2, workInProgress2, Component, props, secondArg, nextRenderLanes) {
         renderLanes = nextRenderLanes;
         currentlyRenderingFiber = workInProgress2;
         workInProgress2.memoizedState = null;
         workInProgress2.updateQueue = null;
         workInProgress2.lanes = 0;
-        ReactSharedInternals.H = null === current || null === current.memoizedState ? HooksDispatcherOnMount : HooksDispatcherOnUpdate;
+        ReactSharedInternals.H = null === current2 || null === current2.memoizedState ? HooksDispatcherOnMount : HooksDispatcherOnUpdate;
         shouldDoubleInvokeUserFnsInHooksDEV = false;
         nextRenderLanes = Component(props, secondArg);
         shouldDoubleInvokeUserFnsInHooksDEV = false;
@@ -4420,10 +4420,10 @@
           props,
           secondArg
         ));
-        finishRenderingHooks(current);
+        finishRenderingHooks(current2);
         return nextRenderLanes;
       }
-      function finishRenderingHooks(current) {
+      function finishRenderingHooks(current2) {
         ReactSharedInternals.H = ContextOnlyDispatcher;
         var didRenderTooFewHooks = null !== currentHook && null !== currentHook.next;
         renderLanes = 0;
@@ -4432,7 +4432,7 @@
         thenableIndexCounter = 0;
         thenableState = null;
         if (didRenderTooFewHooks) throw Error(formatProdErrorMessage(300));
-        null === current || didReceiveUpdate || (current = current.dependencies, null !== current && checkIfContextChanged(current) && (didReceiveUpdate = true));
+        null === current2 || didReceiveUpdate || (current2 = current2.dependencies, null !== current2 && checkIfContextChanged(current2) && (didReceiveUpdate = true));
       }
       function renderWithHooksAgain(workInProgress2, Component, props, secondArg) {
         currentlyRenderingFiber = workInProgress2;
@@ -4468,10 +4468,10 @@
         localIdCounter = 0;
         return didRenderIdHook;
       }
-      function bailoutHooks(current, workInProgress2, lanes) {
-        workInProgress2.updateQueue = current.updateQueue;
+      function bailoutHooks(current2, workInProgress2, lanes) {
+        workInProgress2.updateQueue = current2.updateQueue;
         workInProgress2.flags &= -2053;
-        current.lanes &= ~lanes;
+        current2.lanes &= ~lanes;
       }
       function resetHooksOnUnwind(workInProgress2) {
         if (didScheduleRenderPhaseUpdate) {
@@ -4549,9 +4549,9 @@
         var memoCache = null, updateQueue = currentlyRenderingFiber.updateQueue;
         null !== updateQueue && (memoCache = updateQueue.memoCache);
         if (null == memoCache) {
-          var current = currentlyRenderingFiber.alternate;
-          null !== current && (current = current.updateQueue, null !== current && (current = current.memoCache, null != current && (memoCache = {
-            data: current.data.map(function(array) {
+          var current2 = currentlyRenderingFiber.alternate;
+          null !== current2 && (current2 = current2.updateQueue, null !== current2 && (current2 = current2.memoCache, null != current2 && (memoCache = {
+            data: current2.data.map(function(array) {
               return array.slice();
             }),
             index: 0
@@ -4562,8 +4562,8 @@
         updateQueue.memoCache = memoCache;
         updateQueue = memoCache.data[memoCache.index];
         if (void 0 === updateQueue)
-          for (updateQueue = memoCache.data[memoCache.index] = Array(size), current = 0; current < size; current++)
-            updateQueue[current] = REACT_MEMO_CACHE_SENTINEL;
+          for (updateQueue = memoCache.data[memoCache.index] = Array(size), current2 = 0; current2 < size; current2++)
+            updateQueue[current2] = REACT_MEMO_CACHE_SENTINEL;
         memoCache.index++;
         return updateQueue;
       }
@@ -4574,7 +4574,7 @@
         var hook = updateWorkInProgressHook();
         return updateReducerImpl(hook, currentHook, reducer);
       }
-      function updateReducerImpl(hook, current, reducer) {
+      function updateReducerImpl(hook, current2, reducer) {
         var queue = hook.queue;
         if (null === queue) throw Error(formatProdErrorMessage(311));
         queue.lastRenderedReducer = reducer;
@@ -4585,14 +4585,14 @@
             baseQueue.next = pendingQueue.next;
             pendingQueue.next = baseFirst;
           }
-          current.baseQueue = baseQueue = pendingQueue;
+          current2.baseQueue = baseQueue = pendingQueue;
           queue.pending = null;
         }
         pendingQueue = hook.baseState;
         if (null === baseQueue) hook.memoizedState = pendingQueue;
         else {
-          current = baseQueue.next;
-          var newBaseQueueFirst = baseFirst = null, newBaseQueueLast = null, update = current, didReadFromEntangledAsyncAction$64 = false;
+          current2 = baseQueue.next;
+          var newBaseQueueFirst = baseFirst = null, newBaseQueueLast = null, update = current2, didReadFromEntangledAsyncAction$64 = false;
           do {
             var updateLane = update.lane & -536870913;
             if (updateLane !== update.lane ? (workInProgressRootRenderLanes & updateLane) === updateLane : (renderLanes & updateLane) === updateLane) {
@@ -4635,7 +4635,7 @@
                 next: null
               }, null === newBaseQueueLast ? (newBaseQueueFirst = newBaseQueueLast = revertLane, baseFirst = pendingQueue) : newBaseQueueLast = newBaseQueueLast.next = revertLane, currentlyRenderingFiber.lanes |= updateLane, workInProgressRootSkippedLanes |= updateLane;
             update = update.next;
-          } while (null !== update && update !== current);
+          } while (null !== update && update !== current2);
           null === newBaseQueueLast ? baseFirst = pendingQueue : newBaseQueueLast.next = newBaseQueueFirst;
           if (!objectIs(pendingQueue, hook.memoizedState) && (didReceiveUpdate = true, didReadFromEntangledAsyncAction$64 && (reducer = currentEntangledActionThenable, null !== reducer)))
             throw reducer;
@@ -4748,7 +4748,7 @@
         };
         return hook;
       }
-      function updateOptimisticImpl(hook, current, passthrough2, reducer) {
+      function updateOptimisticImpl(hook, current2, passthrough2, reducer) {
         hook.baseState = passthrough2;
         return updateReducerImpl(
           hook,
@@ -5804,15 +5804,15 @@
       }
       var SelectiveHydrationException = Error(formatProdErrorMessage(461));
       var didReceiveUpdate = false;
-      function reconcileChildren(current, workInProgress2, nextChildren, renderLanes2) {
-        workInProgress2.child = null === current ? mountChildFibers(workInProgress2, null, nextChildren, renderLanes2) : reconcileChildFibers(
+      function reconcileChildren(current2, workInProgress2, nextChildren, renderLanes2) {
+        workInProgress2.child = null === current2 ? mountChildFibers(workInProgress2, null, nextChildren, renderLanes2) : reconcileChildFibers(
           workInProgress2,
-          current.child,
+          current2.child,
           nextChildren,
           renderLanes2
         );
       }
-      function updateForwardRef(current, workInProgress2, Component, nextProps, renderLanes2) {
+      function updateForwardRef(current2, workInProgress2, Component, nextProps, renderLanes2) {
         Component = Component.render;
         var ref = workInProgress2.ref;
         if ("ref" in nextProps) {
@@ -5822,7 +5822,7 @@
         } else propsWithoutRef = nextProps;
         prepareToReadContext(workInProgress2);
         nextProps = renderWithHooks(
-          current,
+          current2,
           workInProgress2,
           Component,
           propsWithoutRef,
@@ -5830,25 +5830,25 @@
           renderLanes2
         );
         key = checkDidRenderIdHook();
-        if (null !== current && !didReceiveUpdate)
-          return bailoutHooks(current, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+        if (null !== current2 && !didReceiveUpdate)
+          return bailoutHooks(current2, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
         isHydrating && key && pushMaterializedTreeId(workInProgress2);
         workInProgress2.flags |= 1;
-        reconcileChildren(current, workInProgress2, nextProps, renderLanes2);
+        reconcileChildren(current2, workInProgress2, nextProps, renderLanes2);
         return workInProgress2.child;
       }
-      function updateMemoComponent(current, workInProgress2, Component, nextProps, renderLanes2) {
-        if (null === current) {
+      function updateMemoComponent(current2, workInProgress2, Component, nextProps, renderLanes2) {
+        if (null === current2) {
           var type = Component.type;
           if ("function" === typeof type && !shouldConstruct(type) && void 0 === type.defaultProps && null === Component.compare)
             return workInProgress2.tag = 15, workInProgress2.type = type, updateSimpleMemoComponent(
-              current,
+              current2,
               workInProgress2,
               type,
               nextProps,
               renderLanes2
             );
-          current = createFiberFromTypeAndProps(
+          current2 = createFiberFromTypeAndProps(
             Component.type,
             null,
             nextProps,
@@ -5856,44 +5856,44 @@
             workInProgress2.mode,
             renderLanes2
           );
-          current.ref = workInProgress2.ref;
-          current.return = workInProgress2;
-          return workInProgress2.child = current;
+          current2.ref = workInProgress2.ref;
+          current2.return = workInProgress2;
+          return workInProgress2.child = current2;
         }
-        type = current.child;
-        if (!checkScheduledUpdateOrContext(current, renderLanes2)) {
+        type = current2.child;
+        if (!checkScheduledUpdateOrContext(current2, renderLanes2)) {
           var prevProps = type.memoizedProps;
           Component = Component.compare;
           Component = null !== Component ? Component : shallowEqual;
-          if (Component(prevProps, nextProps) && current.ref === workInProgress2.ref)
-            return bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+          if (Component(prevProps, nextProps) && current2.ref === workInProgress2.ref)
+            return bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
         }
         workInProgress2.flags |= 1;
-        current = createWorkInProgress(type, nextProps);
-        current.ref = workInProgress2.ref;
-        current.return = workInProgress2;
-        return workInProgress2.child = current;
+        current2 = createWorkInProgress(type, nextProps);
+        current2.ref = workInProgress2.ref;
+        current2.return = workInProgress2;
+        return workInProgress2.child = current2;
       }
-      function updateSimpleMemoComponent(current, workInProgress2, Component, nextProps, renderLanes2) {
-        if (null !== current) {
-          var prevProps = current.memoizedProps;
-          if (shallowEqual(prevProps, nextProps) && current.ref === workInProgress2.ref)
-            if (didReceiveUpdate = false, workInProgress2.pendingProps = nextProps = prevProps, checkScheduledUpdateOrContext(current, renderLanes2))
-              0 !== (current.flags & 131072) && (didReceiveUpdate = true);
+      function updateSimpleMemoComponent(current2, workInProgress2, Component, nextProps, renderLanes2) {
+        if (null !== current2) {
+          var prevProps = current2.memoizedProps;
+          if (shallowEqual(prevProps, nextProps) && current2.ref === workInProgress2.ref)
+            if (didReceiveUpdate = false, workInProgress2.pendingProps = nextProps = prevProps, checkScheduledUpdateOrContext(current2, renderLanes2))
+              0 !== (current2.flags & 131072) && (didReceiveUpdate = true);
             else
-              return workInProgress2.lanes = current.lanes, bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+              return workInProgress2.lanes = current2.lanes, bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
         }
         return updateFunctionComponent(
-          current,
+          current2,
           workInProgress2,
           Component,
           nextProps,
           renderLanes2
         );
       }
-      function updateOffscreenComponent(current, workInProgress2, renderLanes2, nextProps) {
-        var nextChildren = nextProps.children, prevState = null !== current ? current.memoizedState : null;
-        null === current && null === workInProgress2.stateNode && (workInProgress2.stateNode = {
+      function updateOffscreenComponent(current2, workInProgress2, renderLanes2, nextProps) {
+        var nextChildren = nextProps.children, prevState = null !== current2 ? current2.memoizedState : null;
+        null === current2 && null === workInProgress2.stateNode && (workInProgress2.stateNode = {
           _visibility: 1,
           _pendingMarkers: null,
           _retryCache: null,
@@ -5902,14 +5902,14 @@
         if ("hidden" === nextProps.mode) {
           if (0 !== (workInProgress2.flags & 128)) {
             prevState = null !== prevState ? prevState.baseLanes | renderLanes2 : renderLanes2;
-            if (null !== current) {
-              nextProps = workInProgress2.child = current.child;
+            if (null !== current2) {
+              nextProps = workInProgress2.child = current2.child;
               for (nextChildren = 0; null !== nextProps; )
                 nextChildren = nextChildren | nextProps.lanes | nextProps.childLanes, nextProps = nextProps.sibling;
               nextProps = nextChildren & ~prevState;
             } else nextProps = 0, workInProgress2.child = null;
             return deferHiddenOffscreenComponent(
-              current,
+              current2,
               workInProgress2,
               prevState,
               renderLanes2,
@@ -5917,25 +5917,25 @@
             );
           }
           if (0 !== (renderLanes2 & 536870912))
-            workInProgress2.memoizedState = { baseLanes: 0, cachePool: null }, null !== current && pushTransition(
+            workInProgress2.memoizedState = { baseLanes: 0, cachePool: null }, null !== current2 && pushTransition(
               workInProgress2,
               null !== prevState ? prevState.cachePool : null
             ), null !== prevState ? pushHiddenContext(workInProgress2, prevState) : reuseHiddenContextOnStack(), pushOffscreenSuspenseHandler(workInProgress2);
           else
             return nextProps = workInProgress2.lanes = 536870912, deferHiddenOffscreenComponent(
-              current,
+              current2,
               workInProgress2,
               null !== prevState ? prevState.baseLanes | renderLanes2 : renderLanes2,
               renderLanes2,
               nextProps
             );
         } else
-          null !== prevState ? (pushTransition(workInProgress2, prevState.cachePool), pushHiddenContext(workInProgress2, prevState), reuseSuspenseHandlerOnStack(), workInProgress2.memoizedState = null) : (null !== current && pushTransition(workInProgress2, null), reuseHiddenContextOnStack(), reuseSuspenseHandlerOnStack());
-        reconcileChildren(current, workInProgress2, nextChildren, renderLanes2);
+          null !== prevState ? (pushTransition(workInProgress2, prevState.cachePool), pushHiddenContext(workInProgress2, prevState), reuseSuspenseHandlerOnStack(), workInProgress2.memoizedState = null) : (null !== current2 && pushTransition(workInProgress2, null), reuseHiddenContextOnStack(), reuseSuspenseHandlerOnStack());
+        reconcileChildren(current2, workInProgress2, nextChildren, renderLanes2);
         return workInProgress2.child;
       }
-      function bailoutOffscreenComponent(current, workInProgress2) {
-        null !== current && 22 === current.tag || null !== workInProgress2.stateNode || (workInProgress2.stateNode = {
+      function bailoutOffscreenComponent(current2, workInProgress2) {
+        null !== current2 && 22 === current2.tag || null !== workInProgress2.stateNode || (workInProgress2.stateNode = {
           _visibility: 1,
           _pendingMarkers: null,
           _retryCache: null,
@@ -5943,17 +5943,17 @@
         });
         return workInProgress2.sibling;
       }
-      function deferHiddenOffscreenComponent(current, workInProgress2, nextBaseLanes, renderLanes2, remainingChildLanes) {
+      function deferHiddenOffscreenComponent(current2, workInProgress2, nextBaseLanes, renderLanes2, remainingChildLanes) {
         var JSCompiler_inline_result = peekCacheFromPool();
         JSCompiler_inline_result = null === JSCompiler_inline_result ? null : { parent: CacheContext._currentValue, pool: JSCompiler_inline_result };
         workInProgress2.memoizedState = {
           baseLanes: nextBaseLanes,
           cachePool: JSCompiler_inline_result
         };
-        null !== current && pushTransition(workInProgress2, null);
+        null !== current2 && pushTransition(workInProgress2, null);
         reuseHiddenContextOnStack();
         pushOffscreenSuspenseHandler(workInProgress2);
-        null !== current && propagateParentContextChanges(current, workInProgress2, renderLanes2, true);
+        null !== current2 && propagateParentContextChanges(current2, workInProgress2, renderLanes2, true);
         workInProgress2.childLanes = remainingChildLanes;
         return null;
       }
@@ -5967,91 +5967,91 @@
         nextProps.return = workInProgress2;
         return nextProps;
       }
-      function retryActivityComponentWithoutHydrating(current, workInProgress2, renderLanes2) {
-        reconcileChildFibers(workInProgress2, current.child, null, renderLanes2);
-        current = mountActivityChildren(workInProgress2, workInProgress2.pendingProps);
-        current.flags |= 2;
+      function retryActivityComponentWithoutHydrating(current2, workInProgress2, renderLanes2) {
+        reconcileChildFibers(workInProgress2, current2.child, null, renderLanes2);
+        current2 = mountActivityChildren(workInProgress2, workInProgress2.pendingProps);
+        current2.flags |= 2;
         popSuspenseHandler(workInProgress2);
         workInProgress2.memoizedState = null;
-        return current;
+        return current2;
       }
-      function updateActivityComponent(current, workInProgress2, renderLanes2) {
+      function updateActivityComponent(current2, workInProgress2, renderLanes2) {
         var nextProps = workInProgress2.pendingProps, didSuspend = 0 !== (workInProgress2.flags & 128);
         workInProgress2.flags &= -129;
-        if (null === current) {
+        if (null === current2) {
           if (isHydrating) {
             if ("hidden" === nextProps.mode)
-              return current = mountActivityChildren(workInProgress2, nextProps), workInProgress2.lanes = 536870912, current.memoizedState = { baseLanes: 0, cachePool: null }, bailoutOffscreenComponent(null, current);
+              return current2 = mountActivityChildren(workInProgress2, nextProps), workInProgress2.lanes = 536870912, current2.memoizedState = { baseLanes: 0, cachePool: null }, bailoutOffscreenComponent(null, current2);
             pushDehydratedActivitySuspenseHandler(workInProgress2);
-            (current = nextHydratableInstance) ? (current = canHydrateHydrationBoundary(
-              current,
+            (current2 = nextHydratableInstance) ? (current2 = canHydrateHydrationBoundary(
+              current2,
               rootOrSingletonContext
-            ), current = null !== current && "&" === current.data ? current : null, null !== current && (workInProgress2.memoizedState = {
-              dehydrated: current,
+            ), current2 = null !== current2 && "&" === current2.data ? current2 : null, null !== current2 && (workInProgress2.memoizedState = {
+              dehydrated: current2,
               treeContext: null !== treeContextProvider ? { id: treeContextId, overflow: treeContextOverflow } : null,
               retryLane: 536870912,
               hydrationErrors: null
-            }, renderLanes2 = createFiberFromDehydratedFragment(current), renderLanes2.return = workInProgress2, workInProgress2.child = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null)) : current = null;
-            if (null === current) throw throwOnHydrationMismatch(workInProgress2);
+            }, renderLanes2 = createFiberFromDehydratedFragment(current2), renderLanes2.return = workInProgress2, workInProgress2.child = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null)) : current2 = null;
+            if (null === current2) throw throwOnHydrationMismatch(workInProgress2);
             workInProgress2.lanes = 536870912;
             return null;
           }
           return mountActivityChildren(workInProgress2, nextProps);
         }
-        var prevState = current.memoizedState;
+        var prevState = current2.memoizedState;
         if (null !== prevState) {
           var dehydrated = prevState.dehydrated;
           pushDehydratedActivitySuspenseHandler(workInProgress2);
           if (didSuspend)
             if (workInProgress2.flags & 256)
               workInProgress2.flags &= -257, workInProgress2 = retryActivityComponentWithoutHydrating(
-                current,
+                current2,
                 workInProgress2,
                 renderLanes2
               );
             else if (null !== workInProgress2.memoizedState)
-              workInProgress2.child = current.child, workInProgress2.flags |= 128, workInProgress2 = null;
+              workInProgress2.child = current2.child, workInProgress2.flags |= 128, workInProgress2 = null;
             else throw Error(formatProdErrorMessage(558));
-          else if (didReceiveUpdate || propagateParentContextChanges(current, workInProgress2, renderLanes2, false), didSuspend = 0 !== (renderLanes2 & current.childLanes), didReceiveUpdate || didSuspend) {
+          else if (didReceiveUpdate || propagateParentContextChanges(current2, workInProgress2, renderLanes2, false), didSuspend = 0 !== (renderLanes2 & current2.childLanes), didReceiveUpdate || didSuspend) {
             if (null === currentTreeHiddenStackCursor.current) {
               nextProps = workInProgressRoot;
               if (null !== nextProps && (dehydrated = getBumpedLaneForHydration(nextProps, renderLanes2), 0 !== dehydrated && dehydrated !== prevState.retryLane))
-                throw prevState.retryLane = dehydrated, enqueueConcurrentRenderForLane(current, dehydrated), scheduleUpdateOnFiber(nextProps, current, dehydrated), SelectiveHydrationException;
+                throw prevState.retryLane = dehydrated, enqueueConcurrentRenderForLane(current2, dehydrated), scheduleUpdateOnFiber(nextProps, current2, dehydrated), SelectiveHydrationException;
               renderDidSuspendDelayIfPossible();
             }
             workInProgress2 = retryActivityComponentWithoutHydrating(
-              current,
+              current2,
               workInProgress2,
               renderLanes2
             );
           } else
-            current = prevState.treeContext, nextHydratableInstance = getNextHydratable(dehydrated.nextSibling), hydrationParentFiber = workInProgress2, isHydrating = true, hydrationErrors = null, rootOrSingletonContext = false, null !== current && restoreSuspendedTreeContext(workInProgress2, current), workInProgress2 = mountActivityChildren(workInProgress2, nextProps), workInProgress2.flags |= 134221824;
+            current2 = prevState.treeContext, nextHydratableInstance = getNextHydratable(dehydrated.nextSibling), hydrationParentFiber = workInProgress2, isHydrating = true, hydrationErrors = null, rootOrSingletonContext = false, null !== current2 && restoreSuspendedTreeContext(workInProgress2, current2), workInProgress2 = mountActivityChildren(workInProgress2, nextProps), workInProgress2.flags |= 134221824;
           return workInProgress2;
         }
-        current = createWorkInProgress(current.child, {
+        current2 = createWorkInProgress(current2.child, {
           mode: nextProps.mode,
           children: nextProps.children
         });
-        current.ref = workInProgress2.ref;
-        workInProgress2.child = current;
-        current.return = workInProgress2;
-        return current;
+        current2.ref = workInProgress2.ref;
+        workInProgress2.child = current2;
+        current2.return = workInProgress2;
+        return current2;
       }
-      function markRef(current, workInProgress2) {
+      function markRef(current2, workInProgress2) {
         var ref = workInProgress2.ref;
         if (null === ref)
-          null !== current && null !== current.ref && (workInProgress2.flags |= 4194816);
+          null !== current2 && null !== current2.ref && (workInProgress2.flags |= 4194816);
         else {
           if ("function" !== typeof ref && "object" !== typeof ref)
             throw Error(formatProdErrorMessage(284));
-          if (null === current || current.ref !== ref)
+          if (null === current2 || current2.ref !== ref)
             workInProgress2.flags |= 4194816;
         }
       }
-      function updateFunctionComponent(current, workInProgress2, Component, nextProps, renderLanes2) {
+      function updateFunctionComponent(current2, workInProgress2, Component, nextProps, renderLanes2) {
         prepareToReadContext(workInProgress2);
         Component = renderWithHooks(
-          current,
+          current2,
           workInProgress2,
           Component,
           nextProps,
@@ -6059,14 +6059,14 @@
           renderLanes2
         );
         nextProps = checkDidRenderIdHook();
-        if (null !== current && !didReceiveUpdate)
-          return bailoutHooks(current, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+        if (null !== current2 && !didReceiveUpdate)
+          return bailoutHooks(current2, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
         isHydrating && nextProps && pushMaterializedTreeId(workInProgress2);
         workInProgress2.flags |= 1;
-        reconcileChildren(current, workInProgress2, Component, renderLanes2);
+        reconcileChildren(current2, workInProgress2, Component, renderLanes2);
         return workInProgress2.child;
       }
-      function replayFunctionComponent(current, workInProgress2, nextProps, Component, secondArg, renderLanes2) {
+      function replayFunctionComponent(current2, workInProgress2, nextProps, Component, secondArg, renderLanes2) {
         prepareToReadContext(workInProgress2);
         workInProgress2.updateQueue = null;
         nextProps = renderWithHooksAgain(
@@ -6075,16 +6075,16 @@
           nextProps,
           secondArg
         );
-        finishRenderingHooks(current);
+        finishRenderingHooks(current2);
         Component = checkDidRenderIdHook();
-        if (null !== current && !didReceiveUpdate)
-          return bailoutHooks(current, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+        if (null !== current2 && !didReceiveUpdate)
+          return bailoutHooks(current2, workInProgress2, renderLanes2), bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
         isHydrating && Component && pushMaterializedTreeId(workInProgress2);
         workInProgress2.flags |= 1;
-        reconcileChildren(current, workInProgress2, nextProps, renderLanes2);
+        reconcileChildren(current2, workInProgress2, nextProps, renderLanes2);
         return workInProgress2.child;
       }
-      function updateClassComponent(current, workInProgress2, Component, nextProps, renderLanes2) {
+      function updateClassComponent(current2, workInProgress2, Component, nextProps, renderLanes2) {
         prepareToReadContext(workInProgress2);
         if (null === workInProgress2.stateNode) {
           var context = emptyContextObject, contextType = Component.contextType;
@@ -6112,7 +6112,7 @@
           "function" === typeof Component.getDerivedStateFromProps || "function" === typeof context.getSnapshotBeforeUpdate || "function" !== typeof context.UNSAFE_componentWillMount && "function" !== typeof context.componentWillMount || (contextType = context.state, "function" === typeof context.componentWillMount && context.componentWillMount(), "function" === typeof context.UNSAFE_componentWillMount && context.UNSAFE_componentWillMount(), contextType !== context.state && classComponentUpdater.enqueueReplaceState(context, context.state, null), processUpdateQueue(workInProgress2, nextProps, context, renderLanes2), suspendIfUpdateReadFromEntangledAsyncAction(), context.state = workInProgress2.memoizedState);
           "function" === typeof context.componentDidMount && (workInProgress2.flags |= 4194308);
           nextProps = true;
-        } else if (null === current) {
+        } else if (null === current2) {
           context = workInProgress2.stateNode;
           var unresolvedOldProps = workInProgress2.memoizedProps, oldProps = resolveClassComponentProps(Component, unresolvedOldProps);
           context.props = oldProps;
@@ -6150,7 +6150,7 @@
           )) ? (contextType$jscomp$0 || "function" !== typeof context.UNSAFE_componentWillMount && "function" !== typeof context.componentWillMount || ("function" === typeof context.componentWillMount && context.componentWillMount(), "function" === typeof context.UNSAFE_componentWillMount && context.UNSAFE_componentWillMount()), "function" === typeof context.componentDidMount && (workInProgress2.flags |= 4194308)) : ("function" === typeof context.componentDidMount && (workInProgress2.flags |= 4194308), workInProgress2.memoizedProps = nextProps, workInProgress2.memoizedState = oldContext), context.props = nextProps, context.state = oldContext, context.context = contextType, nextProps = oldProps) : ("function" === typeof context.componentDidMount && (workInProgress2.flags |= 4194308), nextProps = false);
         } else {
           context = workInProgress2.stateNode;
-          cloneUpdateQueue(current, workInProgress2);
+          cloneUpdateQueue(current2, workInProgress2);
           contextType = workInProgress2.memoizedProps;
           contextType$jscomp$0 = resolveClassComponentProps(Component, contextType);
           context.props = contextType$jscomp$0;
@@ -6172,7 +6172,7 @@
           processUpdateQueue(workInProgress2, nextProps, context, renderLanes2);
           suspendIfUpdateReadFromEntangledAsyncAction();
           var newState = workInProgress2.memoizedState;
-          contextType !== getDerivedStateFromProps || oldState !== newState || hasForceUpdate || null !== current && null !== current.dependencies && checkIfContextChanged(current.dependencies) ? ("function" === typeof unresolvedOldProps && (applyDerivedStateFromProps(
+          contextType !== getDerivedStateFromProps || oldState !== newState || hasForceUpdate || null !== current2 && null !== current2.dependencies && checkIfContextChanged(current2.dependencies) ? ("function" === typeof unresolvedOldProps && (applyDerivedStateFromProps(
             workInProgress2,
             Component,
             unresolvedOldProps,
@@ -6185,18 +6185,18 @@
             oldState,
             newState,
             oldProps
-          ) || null !== current && null !== current.dependencies && checkIfContextChanged(current.dependencies)) ? (oldContext || "function" !== typeof context.UNSAFE_componentWillUpdate && "function" !== typeof context.componentWillUpdate || ("function" === typeof context.componentWillUpdate && context.componentWillUpdate(nextProps, newState, oldProps), "function" === typeof context.UNSAFE_componentWillUpdate && context.UNSAFE_componentWillUpdate(
+          ) || null !== current2 && null !== current2.dependencies && checkIfContextChanged(current2.dependencies)) ? (oldContext || "function" !== typeof context.UNSAFE_componentWillUpdate && "function" !== typeof context.componentWillUpdate || ("function" === typeof context.componentWillUpdate && context.componentWillUpdate(nextProps, newState, oldProps), "function" === typeof context.UNSAFE_componentWillUpdate && context.UNSAFE_componentWillUpdate(
             nextProps,
             newState,
             oldProps
-          )), "function" === typeof context.componentDidUpdate && (workInProgress2.flags |= 4), "function" === typeof context.getSnapshotBeforeUpdate && (workInProgress2.flags |= 1024)) : ("function" !== typeof context.componentDidUpdate || contextType === current.memoizedProps && oldState === current.memoizedState || (workInProgress2.flags |= 4), "function" !== typeof context.getSnapshotBeforeUpdate || contextType === current.memoizedProps && oldState === current.memoizedState || (workInProgress2.flags |= 1024), workInProgress2.memoizedProps = nextProps, workInProgress2.memoizedState = newState), context.props = nextProps, context.state = newState, context.context = oldProps, nextProps = contextType$jscomp$0) : ("function" !== typeof context.componentDidUpdate || contextType === current.memoizedProps && oldState === current.memoizedState || (workInProgress2.flags |= 4), "function" !== typeof context.getSnapshotBeforeUpdate || contextType === current.memoizedProps && oldState === current.memoizedState || (workInProgress2.flags |= 1024), nextProps = false);
+          )), "function" === typeof context.componentDidUpdate && (workInProgress2.flags |= 4), "function" === typeof context.getSnapshotBeforeUpdate && (workInProgress2.flags |= 1024)) : ("function" !== typeof context.componentDidUpdate || contextType === current2.memoizedProps && oldState === current2.memoizedState || (workInProgress2.flags |= 4), "function" !== typeof context.getSnapshotBeforeUpdate || contextType === current2.memoizedProps && oldState === current2.memoizedState || (workInProgress2.flags |= 1024), workInProgress2.memoizedProps = nextProps, workInProgress2.memoizedState = newState), context.props = nextProps, context.state = newState, context.context = oldProps, nextProps = contextType$jscomp$0) : ("function" !== typeof context.componentDidUpdate || contextType === current2.memoizedProps && oldState === current2.memoizedState || (workInProgress2.flags |= 4), "function" !== typeof context.getSnapshotBeforeUpdate || contextType === current2.memoizedProps && oldState === current2.memoizedState || (workInProgress2.flags |= 1024), nextProps = false);
         }
         context = nextProps;
-        markRef(current, workInProgress2);
+        markRef(current2, workInProgress2);
         nextProps = 0 !== (workInProgress2.flags & 128);
-        context || nextProps ? (context = workInProgress2.stateNode, Component = nextProps && "function" !== typeof Component.getDerivedStateFromError ? null : context.render(), workInProgress2.flags |= 1, null !== current && nextProps ? (workInProgress2.child = reconcileChildFibers(
+        context || nextProps ? (context = workInProgress2.stateNode, Component = nextProps && "function" !== typeof Component.getDerivedStateFromError ? null : context.render(), workInProgress2.flags |= 1, null !== current2 && nextProps ? (workInProgress2.child = reconcileChildFibers(
           workInProgress2,
-          current.child,
+          current2.child,
           null,
           renderLanes2
         ), workInProgress2.child = reconcileChildFibers(
@@ -6204,17 +6204,17 @@
           null,
           Component,
           renderLanes2
-        )) : reconcileChildren(current, workInProgress2, Component, renderLanes2), workInProgress2.memoizedState = context.state, current = workInProgress2.child) : current = bailoutOnAlreadyFinishedWork(
-          current,
+        )) : reconcileChildren(current2, workInProgress2, Component, renderLanes2), workInProgress2.memoizedState = context.state, current2 = workInProgress2.child) : current2 = bailoutOnAlreadyFinishedWork(
+          current2,
           workInProgress2,
           renderLanes2
         );
-        return current;
+        return current2;
       }
-      function mountHostRootWithoutHydrating(current, workInProgress2, nextChildren, renderLanes2) {
+      function mountHostRootWithoutHydrating(current2, workInProgress2, nextChildren, renderLanes2) {
         resetHydrationState();
         workInProgress2.flags |= 256;
-        reconcileChildren(current, workInProgress2, nextChildren, renderLanes2);
+        reconcileChildren(current2, workInProgress2, nextChildren, renderLanes2);
         return workInProgress2.child;
       }
       var SUSPENDED_MARKER = {
@@ -6226,31 +6226,31 @@
       function mountSuspenseOffscreenState(renderLanes2) {
         return { baseLanes: renderLanes2, cachePool: getSuspendedCache() };
       }
-      function getRemainingWorkInPrimaryTree(current, primaryTreeDidDefer, renderLanes2) {
-        current = null !== current ? current.childLanes & ~renderLanes2 : 0;
-        primaryTreeDidDefer && (current |= workInProgressDeferredLane);
-        return current;
+      function getRemainingWorkInPrimaryTree(current2, primaryTreeDidDefer, renderLanes2) {
+        current2 = null !== current2 ? current2.childLanes & ~renderLanes2 : 0;
+        primaryTreeDidDefer && (current2 |= workInProgressDeferredLane);
+        return current2;
       }
-      function updateSuspenseComponent(current, workInProgress2, renderLanes2) {
+      function updateSuspenseComponent(current2, workInProgress2, renderLanes2) {
         var nextProps = workInProgress2.pendingProps, showFallback = false, didSuspend = 0 !== (workInProgress2.flags & 128), JSCompiler_temp;
-        (JSCompiler_temp = didSuspend) || (JSCompiler_temp = null !== current && null === current.memoizedState ? false : 0 !== (suspenseStackCursor.current & 2));
+        (JSCompiler_temp = didSuspend) || (JSCompiler_temp = null !== current2 && null === current2.memoizedState ? false : 0 !== (suspenseStackCursor.current & 2));
         JSCompiler_temp && (showFallback = true, workInProgress2.flags &= -129);
         JSCompiler_temp = 0 !== (workInProgress2.flags & 32);
         workInProgress2.flags &= -33;
-        if (null === current) {
+        if (null === current2) {
           if (isHydrating) {
             showFallback ? pushPrimaryTreeSuspenseHandler(workInProgress2) : reuseSuspenseHandlerOnStack();
-            (current = nextHydratableInstance) ? (current = canHydrateHydrationBoundary(
-              current,
+            (current2 = nextHydratableInstance) ? (current2 = canHydrateHydrationBoundary(
+              current2,
               rootOrSingletonContext
-            ), current = null !== current && "&" !== current.data ? current : null, null !== current && (workInProgress2.memoizedState = {
-              dehydrated: current,
+            ), current2 = null !== current2 && "&" !== current2.data ? current2 : null, null !== current2 && (workInProgress2.memoizedState = {
+              dehydrated: current2,
               treeContext: null !== treeContextProvider ? { id: treeContextId, overflow: treeContextOverflow } : null,
               retryLane: 536870912,
               hydrationErrors: null
-            }, renderLanes2 = createFiberFromDehydratedFragment(current), renderLanes2.return = workInProgress2, workInProgress2.child = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null)) : current = null;
-            if (null === current) throw throwOnHydrationMismatch(workInProgress2);
-            isSuspenseInstanceFallback(current) ? workInProgress2.lanes = 32 : workInProgress2.lanes = 536870912;
+            }, renderLanes2 = createFiberFromDehydratedFragment(current2), renderLanes2.return = workInProgress2, workInProgress2.child = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null)) : current2 = null;
+            if (null === current2) throw throwOnHydrationMismatch(workInProgress2);
+            isSuspenseInstanceFallback(current2) ? workInProgress2.lanes = 32 : workInProgress2.lanes = 536870912;
             return null;
           }
           didSuspend = nextProps.children;
@@ -6265,19 +6265,19 @@
               renderLanes2,
               null
             ), didSuspend.return = workInProgress2, nextProps.return = workInProgress2, didSuspend.sibling = nextProps, workInProgress2.child = didSuspend, nextProps = workInProgress2.child, nextProps.memoizedState = mountSuspenseOffscreenState(renderLanes2), nextProps.childLanes = getRemainingWorkInPrimaryTree(
-              current,
+              current2,
               JSCompiler_temp,
               renderLanes2
             ), workInProgress2.memoizedState = SUSPENDED_MARKER, bailoutOffscreenComponent(null, nextProps);
           pushPrimaryTreeSuspenseHandler(workInProgress2);
           return mountSuspensePrimaryChildren(workInProgress2, didSuspend);
         }
-        var prevState = current.memoizedState;
+        var prevState = current2.memoizedState;
         if (null !== prevState) {
           var dehydrated$96 = prevState.dehydrated;
           if (null !== dehydrated$96)
             return updateDehydratedSuspenseComponent(
-              current,
+              current2,
               workInProgress2,
               didSuspend,
               JSCompiler_temp,
@@ -6288,7 +6288,7 @@
             );
         }
         if (showFallback)
-          return reuseSuspenseHandlerOnStack(), showFallback = nextProps.fallback, didSuspend = workInProgress2.mode, prevState = current.child, dehydrated$96 = prevState.sibling, nextProps = createWorkInProgress(prevState, {
+          return reuseSuspenseHandlerOnStack(), showFallback = nextProps.fallback, didSuspend = workInProgress2.mode, prevState = current2.child, dehydrated$96 = prevState.sibling, nextProps = createWorkInProgress(prevState, {
             mode: "hidden",
             children: nextProps.children
           }), nextProps.subtreeFlags = prevState.subtreeFlags & 1206910976, null !== dehydrated$96 ? showFallback = createWorkInProgress(dehydrated$96, showFallback) : (showFallback = createFiberFromFragment(
@@ -6296,24 +6296,24 @@
             didSuspend,
             renderLanes2,
             null
-          ), showFallback.flags |= 2), showFallback.return = workInProgress2, nextProps.return = workInProgress2, nextProps.sibling = showFallback, workInProgress2.child = nextProps, bailoutOffscreenComponent(null, nextProps), nextProps = workInProgress2.child, showFallback = current.child.memoizedState, null === showFallback ? showFallback = mountSuspenseOffscreenState(renderLanes2) : (didSuspend = showFallback.cachePool, null !== didSuspend ? (prevState = CacheContext._currentValue, didSuspend = didSuspend.parent !== prevState ? { parent: prevState, pool: prevState } : didSuspend) : didSuspend = getSuspendedCache(), showFallback = {
+          ), showFallback.flags |= 2), showFallback.return = workInProgress2, nextProps.return = workInProgress2, nextProps.sibling = showFallback, workInProgress2.child = nextProps, bailoutOffscreenComponent(null, nextProps), nextProps = workInProgress2.child, showFallback = current2.child.memoizedState, null === showFallback ? showFallback = mountSuspenseOffscreenState(renderLanes2) : (didSuspend = showFallback.cachePool, null !== didSuspend ? (prevState = CacheContext._currentValue, didSuspend = didSuspend.parent !== prevState ? { parent: prevState, pool: prevState } : didSuspend) : didSuspend = getSuspendedCache(), showFallback = {
             baseLanes: showFallback.baseLanes | renderLanes2,
             cachePool: didSuspend
           }), nextProps.memoizedState = showFallback, nextProps.childLanes = getRemainingWorkInPrimaryTree(
-            current,
+            current2,
             JSCompiler_temp,
             renderLanes2
-          ), workInProgress2.memoizedState = SUSPENDED_MARKER, bailoutOffscreenComponent(current.child, nextProps);
+          ), workInProgress2.memoizedState = SUSPENDED_MARKER, bailoutOffscreenComponent(current2.child, nextProps);
         pushPrimaryTreeSuspenseHandler(workInProgress2);
-        renderLanes2 = current.child;
-        current = renderLanes2.sibling;
+        renderLanes2 = current2.child;
+        current2 = renderLanes2.sibling;
         renderLanes2 = createWorkInProgress(renderLanes2, {
           mode: "visible",
           children: nextProps.children
         });
         renderLanes2.return = workInProgress2;
         renderLanes2.sibling = null;
-        null !== current && (JSCompiler_temp = workInProgress2.deletions, null === JSCompiler_temp ? (workInProgress2.deletions = [current], workInProgress2.flags |= 16) : JSCompiler_temp.push(current));
+        null !== current2 && (JSCompiler_temp = workInProgress2.deletions, null === JSCompiler_temp ? (workInProgress2.deletions = [current2], workInProgress2.flags |= 16) : JSCompiler_temp.push(current2));
         workInProgress2.child = renderLanes2;
         workInProgress2.memoizedState = null;
         return renderLanes2;
@@ -6331,26 +6331,26 @@
         offscreenProps.lanes = 0;
         return offscreenProps;
       }
-      function retrySuspenseComponentWithoutHydrating(current, workInProgress2, renderLanes2) {
-        reconcileChildFibers(workInProgress2, current.child, null, renderLanes2);
-        current = mountSuspensePrimaryChildren(
+      function retrySuspenseComponentWithoutHydrating(current2, workInProgress2, renderLanes2) {
+        reconcileChildFibers(workInProgress2, current2.child, null, renderLanes2);
+        current2 = mountSuspensePrimaryChildren(
           workInProgress2,
           workInProgress2.pendingProps.children
         );
-        current.flags |= 2;
+        current2.flags |= 2;
         workInProgress2.memoizedState = null;
-        return current;
+        return current2;
       }
-      function updateDehydratedSuspenseComponent(current, workInProgress2, didSuspend, didPrimaryChildrenDefer, nextProps, suspenseInstance, suspenseState, renderLanes2) {
+      function updateDehydratedSuspenseComponent(current2, workInProgress2, didSuspend, didPrimaryChildrenDefer, nextProps, suspenseInstance, suspenseState, renderLanes2) {
         if (didSuspend) {
           if (workInProgress2.flags & 256)
             return pushPrimaryTreeSuspenseHandler(workInProgress2), workInProgress2.flags &= -257, retrySuspenseComponentWithoutHydrating(
-              current,
+              current2,
               workInProgress2,
               renderLanes2
             );
           if (null !== workInProgress2.memoizedState)
-            return reuseSuspenseHandlerOnStack(), workInProgress2.child = current.child, workInProgress2.flags |= 128, null;
+            return reuseSuspenseHandlerOnStack(), workInProgress2.child = current2.child, workInProgress2.flags |= 128, null;
           reuseSuspenseHandlerOnStack();
           suspenseInstance = nextProps.fallback;
           suspenseState = workInProgress2.mode;
@@ -6369,11 +6369,11 @@
           suspenseInstance.return = workInProgress2;
           nextProps.sibling = suspenseInstance;
           workInProgress2.child = nextProps;
-          reconcileChildFibers(workInProgress2, current.child, null, renderLanes2);
+          reconcileChildFibers(workInProgress2, current2.child, null, renderLanes2);
           nextProps = workInProgress2.child;
           nextProps.memoizedState = mountSuspenseOffscreenState(renderLanes2);
           nextProps.childLanes = getRemainingWorkInPrimaryTree(
-            current,
+            current2,
             didPrimaryChildrenDefer,
             renderLanes2
           );
@@ -6387,17 +6387,17 @@
           didPrimaryChildrenDefer = digest;
           "" !== didPrimaryChildrenDefer && (nextProps = Error(formatProdErrorMessage(419)), nextProps.stack = "", nextProps.digest = didPrimaryChildrenDefer, queueHydrationError({ value: nextProps, source: null, stack: null }));
           return retrySuspenseComponentWithoutHydrating(
-            current,
+            current2,
             workInProgress2,
             renderLanes2
           );
         }
-        didReceiveUpdate || propagateParentContextChanges(current, workInProgress2, renderLanes2, false);
-        didPrimaryChildrenDefer = 0 !== (renderLanes2 & current.childLanes);
+        didReceiveUpdate || propagateParentContextChanges(current2, workInProgress2, renderLanes2, false);
+        didPrimaryChildrenDefer = 0 !== (renderLanes2 & current2.childLanes);
         if (didReceiveUpdate || didPrimaryChildrenDefer) {
           if (null !== currentTreeHiddenStackCursor.current)
             return retrySuspenseComponentWithoutHydrating(
-              current,
+              current2,
               workInProgress2,
               renderLanes2
             );
@@ -6406,23 +6406,23 @@
             didPrimaryChildrenDefer,
             renderLanes2
           ), 0 !== nextProps && nextProps !== suspenseState.retryLane))
-            throw suspenseState.retryLane = nextProps, enqueueConcurrentRenderForLane(current, nextProps), scheduleUpdateOnFiber(didPrimaryChildrenDefer, current, nextProps), SelectiveHydrationException;
+            throw suspenseState.retryLane = nextProps, enqueueConcurrentRenderForLane(current2, nextProps), scheduleUpdateOnFiber(didPrimaryChildrenDefer, current2, nextProps), SelectiveHydrationException;
           isSuspenseInstancePending(suspenseInstance) || renderDidSuspendDelayIfPossible();
           return retrySuspenseComponentWithoutHydrating(
-            current,
+            current2,
             workInProgress2,
             renderLanes2
           );
         }
         if (isSuspenseInstancePending(suspenseInstance))
-          return workInProgress2.flags |= 192, workInProgress2.child = current.child, null;
-        current = suspenseState.treeContext;
+          return workInProgress2.flags |= 192, workInProgress2.child = current2.child, null;
+        current2 = suspenseState.treeContext;
         nextHydratableInstance = getNextHydratable(suspenseInstance.nextSibling);
         hydrationParentFiber = workInProgress2;
         isHydrating = true;
         hydrationErrors = null;
         rootOrSingletonContext = false;
-        null !== current && restoreSuspendedTreeContext(workInProgress2, current);
+        null !== current2 && restoreSuspendedTreeContext(workInProgress2, current2);
         workInProgress2 = mountSuspensePrimaryChildren(
           workInProgress2,
           nextProps.children
@@ -6465,7 +6465,7 @@
           row = nextRow;
         }
       }
-      function updateSuspenseListComponent(current, workInProgress2, renderLanes2) {
+      function updateSuspenseListComponent(current2, workInProgress2, renderLanes2) {
         var nextProps = workInProgress2.pendingProps, revealOrder = nextProps.revealOrder, tailMode = nextProps.tail;
         nextProps = nextProps.children;
         var suspenseContext = suspenseStackCursor.current;
@@ -6474,27 +6474,27 @@
         var shouldForceFallback = 0 !== (suspenseContext & 2);
         shouldForceFallback ? (suspenseContext = suspenseContext & 1 | 2, workInProgress2.flags |= 128) : suspenseContext &= 1;
         pushSuspenseListContext(workInProgress2, suspenseContext);
-        "backwards" === revealOrder && null !== current ? (reverseChildren(current), reconcileChildren(current, workInProgress2, nextProps, renderLanes2), reverseChildren(current)) : reconcileChildren(current, workInProgress2, nextProps, renderLanes2);
+        "backwards" === revealOrder && null !== current2 ? (reverseChildren(current2), reconcileChildren(current2, workInProgress2, nextProps, renderLanes2), reverseChildren(current2)) : reconcileChildren(current2, workInProgress2, nextProps, renderLanes2);
         nextProps = isHydrating ? treeForkCount : 0;
-        if (!shouldForceFallback && null !== current && 0 !== (current.flags & 128))
-          a: for (current = workInProgress2.child; null !== current; ) {
-            if (13 === current.tag)
-              null !== current.memoizedState && scheduleSuspenseWorkOnFiber(current, renderLanes2, workInProgress2);
-            else if (19 === current.tag)
-              scheduleSuspenseWorkOnFiber(current, renderLanes2, workInProgress2);
-            else if (null !== current.child) {
-              current.child.return = current;
-              current = current.child;
+        if (!shouldForceFallback && null !== current2 && 0 !== (current2.flags & 128))
+          a: for (current2 = workInProgress2.child; null !== current2; ) {
+            if (13 === current2.tag)
+              null !== current2.memoizedState && scheduleSuspenseWorkOnFiber(current2, renderLanes2, workInProgress2);
+            else if (19 === current2.tag)
+              scheduleSuspenseWorkOnFiber(current2, renderLanes2, workInProgress2);
+            else if (null !== current2.child) {
+              current2.child.return = current2;
+              current2 = current2.child;
               continue;
             }
-            if (current === workInProgress2) break a;
-            for (; null === current.sibling; ) {
-              if (null === current.return || current.return === workInProgress2)
+            if (current2 === workInProgress2) break a;
+            for (; null === current2.sibling; ) {
+              if (null === current2.return || current2.return === workInProgress2)
                 break a;
-              current = current.return;
+              current2 = current2.return;
             }
-            current.sibling.return = current.return;
-            current = current.sibling;
+            current2.sibling.return = current2.return;
+            current2 = current2.sibling;
           }
         switch (revealOrder) {
           case "backwards":
@@ -6513,15 +6513,15 @@
             renderLanes2 = null;
             revealOrder = workInProgress2.child;
             for (workInProgress2.child = null; null !== revealOrder; ) {
-              current = revealOrder.alternate;
-              if (null !== current && null === findFirstSuspended(current)) {
+              current2 = revealOrder.alternate;
+              if (null !== current2 && null === findFirstSuspended(current2)) {
                 workInProgress2.child = revealOrder;
                 break;
               }
-              current = revealOrder.sibling;
+              current2 = revealOrder.sibling;
               revealOrder.sibling = renderLanes2;
               renderLanes2 = revealOrder;
-              revealOrder = current;
+              revealOrder = current2;
             }
             initSuspenseListRenderState(
               workInProgress2,
@@ -6557,47 +6557,47 @@
         }
         return workInProgress2.child;
       }
-      function updateContextProvider(current, workInProgress2, renderLanes2) {
+      function updateContextProvider(current2, workInProgress2, renderLanes2) {
         var newProps = workInProgress2.pendingProps;
         pushProvider(workInProgress2, workInProgress2.type, newProps.value);
-        reconcileChildren(current, workInProgress2, newProps.children, renderLanes2);
+        reconcileChildren(current2, workInProgress2, newProps.children, renderLanes2);
         return workInProgress2.child;
       }
-      function bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2) {
-        null !== current && (workInProgress2.dependencies = current.dependencies);
+      function bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2) {
+        null !== current2 && (workInProgress2.dependencies = current2.dependencies);
         workInProgressRootSkippedLanes |= workInProgress2.lanes;
         if (0 === (renderLanes2 & workInProgress2.childLanes))
-          if (null !== current) {
+          if (null !== current2) {
             if (propagateParentContextChanges(
-              current,
+              current2,
               workInProgress2,
               renderLanes2,
               false
             ), 0 === (renderLanes2 & workInProgress2.childLanes))
               return null;
           } else return null;
-        if (null !== current && workInProgress2.child !== current.child)
+        if (null !== current2 && workInProgress2.child !== current2.child)
           throw Error(formatProdErrorMessage(153));
         if (null !== workInProgress2.child) {
-          current = workInProgress2.child;
-          renderLanes2 = createWorkInProgress(current, current.pendingProps);
+          current2 = workInProgress2.child;
+          renderLanes2 = createWorkInProgress(current2, current2.pendingProps);
           workInProgress2.child = renderLanes2;
-          for (renderLanes2.return = workInProgress2; null !== current.sibling; )
-            current = current.sibling, renderLanes2 = renderLanes2.sibling = createWorkInProgress(current, current.pendingProps), renderLanes2.return = workInProgress2;
+          for (renderLanes2.return = workInProgress2; null !== current2.sibling; )
+            current2 = current2.sibling, renderLanes2 = renderLanes2.sibling = createWorkInProgress(current2, current2.pendingProps), renderLanes2.return = workInProgress2;
           renderLanes2.sibling = null;
         }
         return workInProgress2.child;
       }
-      function checkScheduledUpdateOrContext(current, renderLanes2) {
-        if (0 !== (current.lanes & renderLanes2)) return true;
-        current = current.dependencies;
-        return null !== current && checkIfContextChanged(current) ? true : false;
+      function checkScheduledUpdateOrContext(current2, renderLanes2) {
+        if (0 !== (current2.lanes & renderLanes2)) return true;
+        current2 = current2.dependencies;
+        return null !== current2 && checkIfContextChanged(current2) ? true : false;
       }
-      function attemptEarlyBailoutIfNoScheduledUpdate(current, workInProgress2, renderLanes2) {
+      function attemptEarlyBailoutIfNoScheduledUpdate(current2, workInProgress2, renderLanes2) {
         switch (workInProgress2.tag) {
           case 3:
             pushHostContainer(workInProgress2, workInProgress2.stateNode.containerInfo);
-            pushProvider(workInProgress2, CacheContext, current.memoizedState.cache);
+            pushProvider(workInProgress2, CacheContext, current2.memoizedState.cache);
             resetHydrationState();
             break;
           case 27:
@@ -6624,35 +6624,35 @@
               if (null !== state$108.dehydrated)
                 return pushPrimaryTreeSuspenseHandler(workInProgress2), workInProgress2.flags |= 128, null;
               state$108 = propagateParentContextChanges(
-                current,
+                current2,
                 workInProgress2,
                 renderLanes2,
                 false
               );
               var primaryChildLanes = workInProgress2.child.childLanes;
               if (state$108 || 0 !== (renderLanes2 & primaryChildLanes))
-                return updateSuspenseComponent(current, workInProgress2, renderLanes2);
+                return updateSuspenseComponent(current2, workInProgress2, renderLanes2);
               pushPrimaryTreeSuspenseHandler(workInProgress2);
-              current = bailoutOnAlreadyFinishedWork(
-                current,
+              current2 = bailoutOnAlreadyFinishedWork(
+                current2,
                 workInProgress2,
                 renderLanes2
               );
-              return null !== current ? current.sibling : null;
+              return null !== current2 ? current2.sibling : null;
             }
             pushPrimaryTreeSuspenseHandler(workInProgress2);
             break;
           case 19:
             if (workInProgress2.flags & 128)
               return updateSuspenseListComponent(
-                current,
+                current2,
                 workInProgress2,
                 renderLanes2
               );
-            primaryChildLanes = 0 !== (current.flags & 128);
+            primaryChildLanes = 0 !== (current2.flags & 128);
             state$108 = 0 !== (renderLanes2 & workInProgress2.childLanes);
             state$108 || (propagateParentContextChanges(
-              current,
+              current2,
               workInProgress2,
               renderLanes2,
               false
@@ -6660,7 +6660,7 @@
             if (primaryChildLanes) {
               if (state$108)
                 return updateSuspenseListComponent(
-                  current,
+                  current2,
                   workInProgress2,
                   renderLanes2
                 );
@@ -6673,28 +6673,28 @@
             else return null;
           case 22:
             return workInProgress2.lanes = 0, updateOffscreenComponent(
-              current,
+              current2,
               workInProgress2,
               renderLanes2,
               workInProgress2.pendingProps
             );
           case 24:
-            pushProvider(workInProgress2, CacheContext, current.memoizedState.cache);
+            pushProvider(workInProgress2, CacheContext, current2.memoizedState.cache);
         }
-        return bailoutOnAlreadyFinishedWork(current, workInProgress2, renderLanes2);
+        return bailoutOnAlreadyFinishedWork(current2, workInProgress2, renderLanes2);
       }
-      function beginWork(current, workInProgress2, renderLanes2) {
-        if (null !== current)
-          if (current.memoizedProps !== workInProgress2.pendingProps)
+      function beginWork(current2, workInProgress2, renderLanes2) {
+        if (null !== current2)
+          if (current2.memoizedProps !== workInProgress2.pendingProps)
             didReceiveUpdate = true;
           else {
-            if (!checkScheduledUpdateOrContext(current, renderLanes2) && 0 === (workInProgress2.flags & 128))
+            if (!checkScheduledUpdateOrContext(current2, renderLanes2) && 0 === (workInProgress2.flags & 128))
               return didReceiveUpdate = false, attemptEarlyBailoutIfNoScheduledUpdate(
-                current,
+                current2,
                 workInProgress2,
                 renderLanes2
               );
-            didReceiveUpdate = 0 !== (current.flags & 131072) ? true : false;
+            didReceiveUpdate = 0 !== (current2.flags & 131072) ? true : false;
           }
         else
           didReceiveUpdate = false, isHydrating && 0 !== (workInProgress2.flags & 1048576) && pushTreeId(workInProgress2, treeForkCount, workInProgress2.index);
@@ -6703,31 +6703,31 @@
           case 16:
             a: {
               var props = workInProgress2.pendingProps;
-              current = resolveLazy(workInProgress2.elementType);
-              workInProgress2.type = current;
-              if ("function" === typeof current)
-                shouldConstruct(current) ? (props = resolveClassComponentProps(current, props), workInProgress2.tag = 1, workInProgress2 = updateClassComponent(
+              current2 = resolveLazy(workInProgress2.elementType);
+              workInProgress2.type = current2;
+              if ("function" === typeof current2)
+                shouldConstruct(current2) ? (props = resolveClassComponentProps(current2, props), workInProgress2.tag = 1, workInProgress2 = updateClassComponent(
                   null,
                   workInProgress2,
-                  current,
+                  current2,
                   props,
                   renderLanes2
                 )) : (workInProgress2.tag = 0, workInProgress2 = updateFunctionComponent(
                   null,
                   workInProgress2,
-                  current,
+                  current2,
                   props,
                   renderLanes2
                 ));
               else {
-                if (void 0 !== current && null !== current) {
-                  var $$typeof = current.$$typeof;
+                if (void 0 !== current2 && null !== current2) {
+                  var $$typeof = current2.$$typeof;
                   if ($$typeof === REACT_FORWARD_REF_TYPE) {
                     workInProgress2.tag = 11;
                     workInProgress2 = updateForwardRef(
                       null,
                       workInProgress2,
-                      current,
+                      current2,
                       props,
                       renderLanes2
                     );
@@ -6737,14 +6737,14 @@
                     workInProgress2 = updateMemoComponent(
                       null,
                       workInProgress2,
-                      current,
+                      current2,
                       props,
                       renderLanes2
                     );
                     break a;
                   } else if ($$typeof === REACT_CONTEXT_TYPE) {
                     workInProgress2.tag = 10;
-                    workInProgress2.type = current;
+                    workInProgress2.type = current2;
                     workInProgress2 = updateContextProvider(
                       null,
                       workInProgress2,
@@ -6753,14 +6753,14 @@
                     break a;
                   }
                 }
-                workInProgress2 = getComponentNameFromType(current) || current;
+                workInProgress2 = getComponentNameFromType(current2) || current2;
                 throw Error(formatProdErrorMessage(306, workInProgress2, ""));
               }
             }
             return workInProgress2;
           case 0:
             return updateFunctionComponent(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.type,
               workInProgress2.pendingProps,
@@ -6771,7 +6771,7 @@
               props,
               workInProgress2.pendingProps
             ), updateClassComponent(
-              current,
+              current2,
               workInProgress2,
               props,
               $$typeof,
@@ -6783,11 +6783,11 @@
                 workInProgress2,
                 workInProgress2.stateNode.containerInfo
               );
-              if (null === current) throw Error(formatProdErrorMessage(387));
+              if (null === current2) throw Error(formatProdErrorMessage(387));
               props = workInProgress2.pendingProps;
               var prevState = workInProgress2.memoizedState;
               $$typeof = prevState.element;
-              cloneUpdateQueue(current, workInProgress2);
+              cloneUpdateQueue(current2, workInProgress2);
               processUpdateQueue(workInProgress2, props, null, renderLanes2);
               var nextState = workInProgress2.memoizedState;
               props = nextState.cache;
@@ -6807,7 +6807,7 @@
                   cache: nextState.cache
                 }, workInProgress2.updateQueue.baseState = prevState, workInProgress2.memoizedState = prevState, workInProgress2.flags & 256) {
                   workInProgress2 = mountHostRootWithoutHydrating(
-                    current,
+                    current2,
                     workInProgress2,
                     props,
                     renderLanes2
@@ -6820,22 +6820,22 @@
                   );
                   queueHydrationError($$typeof);
                   workInProgress2 = mountHostRootWithoutHydrating(
-                    current,
+                    current2,
                     workInProgress2,
                     props,
                     renderLanes2
                   );
                   break a;
                 } else {
-                  current = workInProgress2.stateNode.containerInfo;
-                  switch (current.nodeType) {
+                  current2 = workInProgress2.stateNode.containerInfo;
+                  switch (current2.nodeType) {
                     case 9:
-                      current = current.body;
+                      current2 = current2.body;
                       break;
                     default:
-                      current = "HTML" === current.nodeName ? current.ownerDocument.body : current;
+                      current2 = "HTML" === current2.nodeName ? current2.ownerDocument.body : current2;
                   }
-                  nextHydratableInstance = getNextHydratable(current.firstChild);
+                  nextHydratableInstance = getNextHydratable(current2.firstChild);
                   hydrationParentFiber = workInProgress2;
                   isHydrating = true;
                   hydrationErrors = null;
@@ -6853,19 +6853,19 @@
                 resetHydrationState();
                 if (props === $$typeof) {
                   workInProgress2 = bailoutOnAlreadyFinishedWork(
-                    current,
+                    current2,
                     workInProgress2,
                     renderLanes2
                   );
                   break a;
                 }
-                reconcileChildren(current, workInProgress2, props, renderLanes2);
+                reconcileChildren(current2, workInProgress2, props, renderLanes2);
               }
               workInProgress2 = workInProgress2.child;
             }
             return workInProgress2;
           case 26:
-            return markRef(current, workInProgress2), null === current ? (renderLanes2 = getResource(
+            return markRef(current2, workInProgress2), null === current2 ? (renderLanes2 = getResource(
               workInProgress2.type,
               null,
               workInProgress2.pendingProps,
@@ -6877,23 +6877,23 @@
               workInProgress2
             )) : workInProgress2.memoizedState = getResource(
               workInProgress2.type,
-              current.memoizedProps,
+              current2.memoizedProps,
               workInProgress2.pendingProps,
-              current.memoizedState
+              current2.memoizedState
             ), null;
           case 27:
-            return pushHostContext(workInProgress2), null === current && isHydrating && (props = workInProgress2.stateNode = resolveSingletonInstance(
+            return pushHostContext(workInProgress2), null === current2 && isHydrating && (props = workInProgress2.stateNode = resolveSingletonInstance(
               workInProgress2.type,
               workInProgress2.pendingProps,
               rootInstanceStackCursor.current
             ), hydrationParentFiber = workInProgress2, rootOrSingletonContext = true, $$typeof = nextHydratableInstance, isSingletonScope(workInProgress2.type) ? (previousHydratableOnEnteringScopedSingleton = $$typeof, nextHydratableInstance = getNextHydratable(props.firstChild)) : nextHydratableInstance = $$typeof), reconcileChildren(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.pendingProps.children,
               renderLanes2
-            ), markRef(current, workInProgress2), null === current && (workInProgress2.flags |= 4194304), workInProgress2.child;
+            ), markRef(current2, workInProgress2), null === current2 && (workInProgress2.flags |= 4194304), workInProgress2.child;
           case 5:
-            if (null === current && isHydrating) {
+            if (null === current2 && isHydrating) {
               if ($$typeof = props = nextHydratableInstance)
                 props = canHydrateInstance(
                   props,
@@ -6906,74 +6906,74 @@
             pushHostContext(workInProgress2);
             $$typeof = workInProgress2.type;
             prevState = workInProgress2.pendingProps;
-            nextState = null !== current ? current.memoizedProps : null;
+            nextState = null !== current2 ? current2.memoizedProps : null;
             props = prevState.children;
             shouldSetTextContent($$typeof, prevState) ? props = null : null !== nextState && shouldSetTextContent($$typeof, nextState) && (workInProgress2.flags |= 32);
             null !== workInProgress2.memoizedState && ($$typeof = renderWithHooks(
-              current,
+              current2,
               workInProgress2,
               TransitionAwareHostComponent,
               null,
               null,
               renderLanes2
             ), HostTransitionContext._currentValue = $$typeof);
-            markRef(current, workInProgress2);
-            reconcileChildren(current, workInProgress2, props, renderLanes2);
+            markRef(current2, workInProgress2);
+            reconcileChildren(current2, workInProgress2, props, renderLanes2);
             return workInProgress2.child;
           case 6:
-            if (null === current && isHydrating) {
-              if (current = renderLanes2 = nextHydratableInstance)
+            if (null === current2 && isHydrating) {
+              if (current2 = renderLanes2 = nextHydratableInstance)
                 renderLanes2 = canHydrateTextInstance(
                   renderLanes2,
                   workInProgress2.pendingProps,
                   rootOrSingletonContext
-                ), null !== renderLanes2 ? (workInProgress2.stateNode = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null, current = true) : current = false;
-              current || throwOnHydrationMismatch(workInProgress2);
+                ), null !== renderLanes2 ? (workInProgress2.stateNode = renderLanes2, hydrationParentFiber = workInProgress2, nextHydratableInstance = null, current2 = true) : current2 = false;
+              current2 || throwOnHydrationMismatch(workInProgress2);
             }
             return null;
           case 13:
-            return updateSuspenseComponent(current, workInProgress2, renderLanes2);
+            return updateSuspenseComponent(current2, workInProgress2, renderLanes2);
           case 4:
             return pushHostContainer(
               workInProgress2,
               workInProgress2.stateNode.containerInfo
-            ), props = workInProgress2.pendingProps, null === current ? workInProgress2.child = reconcileChildFibers(
+            ), props = workInProgress2.pendingProps, null === current2 ? workInProgress2.child = reconcileChildFibers(
               workInProgress2,
               null,
               props,
               renderLanes2
-            ) : reconcileChildren(current, workInProgress2, props, renderLanes2), workInProgress2.child;
+            ) : reconcileChildren(current2, workInProgress2, props, renderLanes2), workInProgress2.child;
           case 11:
             return updateForwardRef(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.type,
               workInProgress2.pendingProps,
               renderLanes2
             );
           case 7:
-            return props = workInProgress2.pendingProps, markRef(current, workInProgress2), reconcileChildren(current, workInProgress2, props, renderLanes2), workInProgress2.child;
+            return props = workInProgress2.pendingProps, markRef(current2, workInProgress2), reconcileChildren(current2, workInProgress2, props, renderLanes2), workInProgress2.child;
           case 8:
             return reconcileChildren(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.pendingProps.children,
               renderLanes2
             ), workInProgress2.child;
           case 12:
             return reconcileChildren(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.pendingProps.children,
               renderLanes2
             ), workInProgress2.child;
           case 10:
-            return updateContextProvider(current, workInProgress2, renderLanes2);
+            return updateContextProvider(current2, workInProgress2, renderLanes2);
           case 9:
-            return $$typeof = workInProgress2.type._context, props = workInProgress2.pendingProps.children, prepareToReadContext(workInProgress2), $$typeof = readContext($$typeof), props = props($$typeof), workInProgress2.flags |= 1, reconcileChildren(current, workInProgress2, props, renderLanes2), workInProgress2.child;
+            return $$typeof = workInProgress2.type._context, props = workInProgress2.pendingProps.children, prepareToReadContext(workInProgress2), $$typeof = readContext($$typeof), props = props($$typeof), workInProgress2.flags |= 1, reconcileChildren(current2, workInProgress2, props, renderLanes2), workInProgress2.child;
           case 14:
             return updateMemoComponent(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.type,
               workInProgress2.pendingProps,
@@ -6981,31 +6981,31 @@
             );
           case 15:
             return updateSimpleMemoComponent(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.type,
               workInProgress2.pendingProps,
               renderLanes2
             );
           case 19:
-            return updateSuspenseListComponent(current, workInProgress2, renderLanes2);
+            return updateSuspenseListComponent(current2, workInProgress2, renderLanes2);
           case 31:
-            return updateActivityComponent(current, workInProgress2, renderLanes2);
+            return updateActivityComponent(current2, workInProgress2, renderLanes2);
           case 22:
             return updateOffscreenComponent(
-              current,
+              current2,
               workInProgress2,
               renderLanes2,
               workInProgress2.pendingProps
             );
           case 24:
-            return prepareToReadContext(workInProgress2), props = readContext(CacheContext), null === current ? ($$typeof = peekCacheFromPool(), null === $$typeof && ($$typeof = workInProgressRoot, prevState = createCache(), $$typeof.pooledCache = prevState, prevState.refCount++, null !== prevState && ($$typeof.pooledCacheLanes |= renderLanes2), $$typeof = prevState), workInProgress2.memoizedState = { parent: props, cache: $$typeof }, initializeUpdateQueue(workInProgress2), pushProvider(workInProgress2, CacheContext, $$typeof)) : (0 !== (current.lanes & renderLanes2) && (cloneUpdateQueue(current, workInProgress2), processUpdateQueue(workInProgress2, null, null, renderLanes2), suspendIfUpdateReadFromEntangledAsyncAction()), $$typeof = current.memoizedState, prevState = workInProgress2.memoizedState, $$typeof.parent !== props ? ($$typeof = { parent: props, cache: props }, workInProgress2.memoizedState = $$typeof, 0 === workInProgress2.lanes && (workInProgress2.memoizedState = workInProgress2.updateQueue.baseState = $$typeof), pushProvider(workInProgress2, CacheContext, props)) : (props = prevState.cache, pushProvider(workInProgress2, CacheContext, props), props !== $$typeof.cache && propagateContextChanges(
+            return prepareToReadContext(workInProgress2), props = readContext(CacheContext), null === current2 ? ($$typeof = peekCacheFromPool(), null === $$typeof && ($$typeof = workInProgressRoot, prevState = createCache(), $$typeof.pooledCache = prevState, prevState.refCount++, null !== prevState && ($$typeof.pooledCacheLanes |= renderLanes2), $$typeof = prevState), workInProgress2.memoizedState = { parent: props, cache: $$typeof }, initializeUpdateQueue(workInProgress2), pushProvider(workInProgress2, CacheContext, $$typeof)) : (0 !== (current2.lanes & renderLanes2) && (cloneUpdateQueue(current2, workInProgress2), processUpdateQueue(workInProgress2, null, null, renderLanes2), suspendIfUpdateReadFromEntangledAsyncAction()), $$typeof = current2.memoizedState, prevState = workInProgress2.memoizedState, $$typeof.parent !== props ? ($$typeof = { parent: props, cache: props }, workInProgress2.memoizedState = $$typeof, 0 === workInProgress2.lanes && (workInProgress2.memoizedState = workInProgress2.updateQueue.baseState = $$typeof), pushProvider(workInProgress2, CacheContext, props)) : (props = prevState.cache, pushProvider(workInProgress2, CacheContext, props), props !== $$typeof.cache && propagateContextChanges(
               workInProgress2,
               [CacheContext],
               renderLanes2,
               true
             ))), reconcileChildren(
-              current,
+              current2,
               workInProgress2,
               workInProgress2.pendingProps.children,
               renderLanes2
@@ -7016,7 +7016,7 @@
               paired: null,
               clones: null,
               ref: null
-            }), props = workInProgress2.pendingProps, null != props.name && "auto" !== props.name ? workInProgress2.flags |= null === current ? 18882560 : 18874368 : isHydrating && pushMaterializedTreeId(workInProgress2), null !== current && current.memoizedProps.name !== props.name ? workInProgress2.flags |= 4194816 : markRef(current, workInProgress2), reconcileChildren(current, workInProgress2, props.children, renderLanes2), workInProgress2.child;
+            }), props = workInProgress2.pendingProps, null != props.name && "auto" !== props.name ? workInProgress2.flags |= null === current2 ? 18882560 : 18874368 : isHydrating && pushMaterializedTreeId(workInProgress2), null !== current2 && current2.memoizedProps.name !== props.name ? workInProgress2.flags |= 4194816 : markRef(current2, workInProgress2), reconcileChildren(current2, workInProgress2, props.children, renderLanes2), workInProgress2.child;
           case 29:
             throw workInProgress2.pendingProps;
         }
@@ -7078,7 +7078,7 @@
         completedWork.childLanes = newChildLanes;
         return didBailout;
       }
-      function completeWork(current, workInProgress2, renderLanes2) {
+      function completeWork(current2, workInProgress2, renderLanes2) {
         var newProps = workInProgress2.pendingProps;
         popTreeContext(workInProgress2);
         switch (workInProgress2.tag) {
@@ -7097,27 +7097,27 @@
           case 3:
             renderLanes2 = workInProgress2.stateNode;
             newProps = null;
-            null !== current && (newProps = current.memoizedState.cache);
+            null !== current2 && (newProps = current2.memoizedState.cache);
             workInProgress2.memoizedState.cache !== newProps && (workInProgress2.flags |= 2048);
             popProvider(CacheContext);
             popHostContainer();
             renderLanes2.pendingContext && (renderLanes2.context = renderLanes2.pendingContext, renderLanes2.pendingContext = null);
-            if (null === current || null === current.child)
-              popHydrationState(workInProgress2) ? markUpdate(workInProgress2) : null === current || current.memoizedState.isDehydrated && 0 === (workInProgress2.flags & 256) || (workInProgress2.flags |= 1024, upgradeHydrationErrorsToRecoverable());
+            if (null === current2 || null === current2.child)
+              popHydrationState(workInProgress2) ? markUpdate(workInProgress2) : null === current2 || current2.memoizedState.isDehydrated && 0 === (workInProgress2.flags & 256) || (workInProgress2.flags |= 1024, upgradeHydrationErrorsToRecoverable());
             bubbleProperties(workInProgress2);
             return null;
           case 26:
             var type = workInProgress2.type, nextResource = workInProgress2.memoizedState;
-            null === current ? (markUpdate(workInProgress2), null !== nextResource ? (bubbleProperties(workInProgress2), preloadResourceAndSuspendIfNeeded(workInProgress2, nextResource)) : (bubbleProperties(workInProgress2), preloadInstanceAndSuspendIfNeeded(
+            null === current2 ? (markUpdate(workInProgress2), null !== nextResource ? (bubbleProperties(workInProgress2), preloadResourceAndSuspendIfNeeded(workInProgress2, nextResource)) : (bubbleProperties(workInProgress2), preloadInstanceAndSuspendIfNeeded(
               workInProgress2,
               type,
               null,
               newProps,
               renderLanes2
-            ))) : nextResource ? nextResource !== current.memoizedState ? (markUpdate(workInProgress2), bubbleProperties(workInProgress2), preloadResourceAndSuspendIfNeeded(workInProgress2, nextResource)) : (bubbleProperties(workInProgress2), workInProgress2.flags &= -16777217) : (current = current.memoizedProps, current !== newProps && markUpdate(workInProgress2), bubbleProperties(workInProgress2), preloadInstanceAndSuspendIfNeeded(
+            ))) : nextResource ? nextResource !== current2.memoizedState ? (markUpdate(workInProgress2), bubbleProperties(workInProgress2), preloadResourceAndSuspendIfNeeded(workInProgress2, nextResource)) : (bubbleProperties(workInProgress2), workInProgress2.flags &= -16777217) : (current2 = current2.memoizedProps, current2 !== newProps && markUpdate(workInProgress2), bubbleProperties(workInProgress2), preloadInstanceAndSuspendIfNeeded(
               workInProgress2,
               type,
-              current,
+              current2,
               newProps,
               renderLanes2
             ));
@@ -7126,8 +7126,8 @@
             popHostContext(workInProgress2);
             renderLanes2 = rootInstanceStackCursor.current;
             type = workInProgress2.type;
-            if (null !== current && null != workInProgress2.stateNode)
-              current.memoizedProps !== newProps && markUpdate(workInProgress2);
+            if (null !== current2 && null != workInProgress2.stateNode)
+              current2.memoizedProps !== newProps && markUpdate(workInProgress2);
             else {
               if (!newProps) {
                 if (null === workInProgress2.stateNode)
@@ -7136,8 +7136,8 @@
                 workInProgress2.subtreeFlags &= -33554433;
                 return null;
               }
-              current = contextStackCursor.current;
-              popHydrationState(workInProgress2) ? prepareToHydrateHostInstance(workInProgress2, current) : (current = resolveSingletonInstance(type, newProps, renderLanes2), workInProgress2.stateNode = current, markUpdate(workInProgress2));
+              current2 = contextStackCursor.current;
+              popHydrationState(workInProgress2) ? prepareToHydrateHostInstance(workInProgress2, current2) : (current2 = resolveSingletonInstance(type, newProps, renderLanes2), workInProgress2.stateNode = current2, markUpdate(workInProgress2));
             }
             bubbleProperties(workInProgress2);
             workInProgress2.subtreeFlags &= -33554433;
@@ -7145,8 +7145,8 @@
           case 5:
             popHostContext(workInProgress2);
             type = workInProgress2.type;
-            if (null !== current && null != workInProgress2.stateNode)
-              current.memoizedProps !== newProps && markUpdate(workInProgress2);
+            if (null !== current2 && null != workInProgress2.stateNode)
+              current2.memoizedProps !== newProps && markUpdate(workInProgress2);
             else {
               if (!newProps) {
                 if (null === workInProgress2.stateNode)
@@ -7247,20 +7247,20 @@
             preloadInstanceAndSuspendIfNeeded(
               workInProgress2,
               workInProgress2.type,
-              null === current ? null : current.memoizedProps,
+              null === current2 ? null : current2.memoizedProps,
               workInProgress2.pendingProps,
               renderLanes2
             );
             return null;
           case 6:
-            if (current && null != workInProgress2.stateNode)
-              current.memoizedProps !== newProps && markUpdate(workInProgress2);
+            if (current2 && null != workInProgress2.stateNode)
+              current2.memoizedProps !== newProps && markUpdate(workInProgress2);
             else {
               if ("string" !== typeof newProps && null === workInProgress2.stateNode)
                 throw Error(formatProdErrorMessage(166));
-              current = rootInstanceStackCursor.current;
+              current2 = rootInstanceStackCursor.current;
               if (popHydrationState(workInProgress2)) {
-                current = workInProgress2.stateNode;
+                current2 = workInProgress2.stateNode;
                 renderLanes2 = workInProgress2.memoizedProps;
                 newProps = null;
                 type = hydrationParentFiber;
@@ -7270,34 +7270,34 @@
                     case 5:
                       newProps = type.memoizedProps;
                   }
-                current[internalInstanceKey] = workInProgress2;
-                current = current.nodeValue === renderLanes2 || null !== newProps && true === newProps.suppressHydrationWarning || checkForUnmatchedText(current.nodeValue, renderLanes2) ? true : false;
-                current || throwOnHydrationMismatch(workInProgress2, true);
+                current2[internalInstanceKey] = workInProgress2;
+                current2 = current2.nodeValue === renderLanes2 || null !== newProps && true === newProps.suppressHydrationWarning || checkForUnmatchedText(current2.nodeValue, renderLanes2) ? true : false;
+                current2 || throwOnHydrationMismatch(workInProgress2, true);
               } else
-                current = getOwnerDocumentFromRootContainer(current).createTextNode(
+                current2 = getOwnerDocumentFromRootContainer(current2).createTextNode(
                   newProps
-                ), current[internalInstanceKey] = workInProgress2, workInProgress2.stateNode = current;
+                ), current2[internalInstanceKey] = workInProgress2, workInProgress2.stateNode = current2;
             }
             bubbleProperties(workInProgress2);
             return null;
           case 31:
             renderLanes2 = workInProgress2.memoizedState;
-            if (null === current || null !== current.memoizedState) {
+            if (null === current2 || null !== current2.memoizedState) {
               newProps = popHydrationState(workInProgress2);
               if (null !== renderLanes2) {
-                if (null === current) {
+                if (null === current2) {
                   if (!newProps) throw Error(formatProdErrorMessage(318));
-                  current = workInProgress2.memoizedState;
-                  current = null !== current ? current.dehydrated : null;
-                  if (!current) throw Error(formatProdErrorMessage(557));
-                  current[internalInstanceKey] = workInProgress2;
+                  current2 = workInProgress2.memoizedState;
+                  current2 = null !== current2 ? current2.dehydrated : null;
+                  if (!current2) throw Error(formatProdErrorMessage(557));
+                  current2[internalInstanceKey] = workInProgress2;
                 } else
                   resetHydrationState(), 0 === (workInProgress2.flags & 128) && (workInProgress2.memoizedState = null), workInProgress2.flags |= 4;
                 bubbleProperties(workInProgress2);
-                current = false;
+                current2 = false;
               } else
-                renderLanes2 = upgradeHydrationErrorsToRecoverable(), null !== current && null !== current.memoizedState && (current.memoizedState.hydrationErrors = renderLanes2), current = true;
-              if (!current) {
+                renderLanes2 = upgradeHydrationErrorsToRecoverable(), null !== current2 && null !== current2.memoizedState && (current2.memoizedState.hydrationErrors = renderLanes2), current2 = true;
+              if (!current2) {
                 if (workInProgress2.flags & 256)
                   return popSuspenseHandler(workInProgress2), workInProgress2;
                 popSuspenseHandler(workInProgress2);
@@ -7310,10 +7310,10 @@
             return null;
           case 13:
             newProps = workInProgress2.memoizedState;
-            if (null === current || null !== current.memoizedState && null !== current.memoizedState.dehydrated) {
+            if (null === current2 || null !== current2.memoizedState && null !== current2.memoizedState.dehydrated) {
               type = popHydrationState(workInProgress2);
               if (null !== newProps && null !== newProps.dehydrated) {
-                if (null === current) {
+                if (null === current2) {
                   if (!type) throw Error(formatProdErrorMessage(318));
                   type = workInProgress2.memoizedState;
                   type = null !== type ? type.dehydrated : null;
@@ -7324,7 +7324,7 @@
                 bubbleProperties(workInProgress2);
                 type = false;
               } else
-                type = upgradeHydrationErrorsToRecoverable(), null !== current && null !== current.memoizedState && (current.memoizedState.hydrationErrors = type), type = true;
+                type = upgradeHydrationErrorsToRecoverable(), null !== current2 && null !== current2.memoizedState && (current2.memoizedState.hydrationErrors = type), type = true;
               if (!type) {
                 if (workInProgress2.flags & 256)
                   return popSuspenseHandler(workInProgress2), workInProgress2;
@@ -7336,14 +7336,14 @@
             if (0 !== (workInProgress2.flags & 128))
               return workInProgress2.lanes = renderLanes2, workInProgress2;
             renderLanes2 = null !== newProps;
-            current = null !== current && null !== current.memoizedState;
+            current2 = null !== current2 && null !== current2.memoizedState;
             renderLanes2 && (newProps = workInProgress2.child, type = null, null !== newProps.alternate && null !== newProps.alternate.memoizedState && null !== newProps.alternate.memoizedState.cachePool && (type = newProps.alternate.memoizedState.cachePool.pool), nextResource = null, null !== newProps.memoizedState && null !== newProps.memoizedState.cachePool && (nextResource = newProps.memoizedState.cachePool.pool), nextResource !== type && (newProps.flags |= 2048));
-            renderLanes2 !== current && renderLanes2 && (workInProgress2.child.flags |= 8192);
+            renderLanes2 !== current2 && renderLanes2 && (workInProgress2.child.flags |= 8192);
             scheduleRetryEffect(workInProgress2, workInProgress2.updateQueue);
             bubbleProperties(workInProgress2);
             return null;
           case 4:
-            return popHostContainer(), null === current && listenToAllSupportedEvents(workInProgress2.stateNode.containerInfo), workInProgress2.flags |= 67108864, bubbleProperties(workInProgress2), null;
+            return popHostContainer(), null === current2 && listenToAllSupportedEvents(workInProgress2.stateNode.containerInfo), workInProgress2.flags |= 67108864, bubbleProperties(workInProgress2), null;
           case 10:
             return popProvider(workInProgress2.type), bubbleProperties(workInProgress2), null;
           case 19:
@@ -7355,19 +7355,19 @@
             if (null === nextResource)
               if (type) cutOffTailIfNeeded(newProps, false);
               else {
-                if (0 !== workInProgressRootExitStatus || null !== current && 0 !== (current.flags & 128))
-                  for (current = workInProgress2.child; null !== current; ) {
-                    nextResource = findFirstSuspended(current);
+                if (0 !== workInProgressRootExitStatus || null !== current2 && 0 !== (current2.flags & 128))
+                  for (current2 = workInProgress2.child; null !== current2; ) {
+                    nextResource = findFirstSuspended(current2);
                     if (null !== nextResource) {
                       workInProgress2.flags |= 128;
                       cutOffTailIfNeeded(newProps, false);
-                      current = nextResource.updateQueue;
-                      workInProgress2.updateQueue = current;
-                      scheduleRetryEffect(workInProgress2, current);
+                      current2 = nextResource.updateQueue;
+                      workInProgress2.updateQueue = current2;
+                      scheduleRetryEffect(workInProgress2, current2);
                       workInProgress2.subtreeFlags = 0;
-                      current = renderLanes2;
+                      current2 = renderLanes2;
                       for (renderLanes2 = workInProgress2.child; null !== renderLanes2; )
-                        resetWorkInProgress(renderLanes2, current), renderLanes2 = renderLanes2.sibling;
+                        resetWorkInProgress(renderLanes2, current2), renderLanes2 = renderLanes2.sibling;
                       pushSuspenseListContext(
                         workInProgress2,
                         suspenseStackCursor.current & 1 | 2
@@ -7375,23 +7375,23 @@
                       isHydrating && pushTreeFork(workInProgress2, newProps.treeForkCount);
                       return workInProgress2.child;
                     }
-                    current = current.sibling;
+                    current2 = current2.sibling;
                   }
                 null !== newProps.tail && now() > workInProgressRootRenderTargetTime && (workInProgress2.flags |= 128, type = true, cutOffTailIfNeeded(newProps, false), workInProgress2.lanes = 4194304);
               }
             else {
               if (!type)
-                if (current = findFirstSuspended(nextResource), null !== current) {
-                  if (workInProgress2.flags |= 128, type = true, current = current.updateQueue, workInProgress2.updateQueue = current, scheduleRetryEffect(workInProgress2, current), cutOffTailIfNeeded(newProps, true), null === newProps.tail && "collapsed" !== newProps.tailMode && "visible" !== newProps.tailMode && !nextResource.alternate && !isHydrating)
+                if (current2 = findFirstSuspended(nextResource), null !== current2) {
+                  if (workInProgress2.flags |= 128, type = true, current2 = current2.updateQueue, workInProgress2.updateQueue = current2, scheduleRetryEffect(workInProgress2, current2), cutOffTailIfNeeded(newProps, true), null === newProps.tail && "collapsed" !== newProps.tailMode && "visible" !== newProps.tailMode && !nextResource.alternate && !isHydrating)
                     return bubbleProperties(workInProgress2), null;
                 } else
                   2 * now() - newProps.renderingStartTime > workInProgressRootRenderTargetTime && 536870912 !== renderLanes2 && (workInProgress2.flags |= 128, type = true, cutOffTailIfNeeded(newProps, false), workInProgress2.lanes = 4194304);
-              newProps.isBackwards ? (nextResource.sibling = workInProgress2.child, workInProgress2.child = nextResource) : (current = newProps.last, null !== current ? current.sibling = nextResource : workInProgress2.child = nextResource, newProps.last = nextResource);
+              newProps.isBackwards ? (nextResource.sibling = workInProgress2.child, workInProgress2.child = nextResource) : (current2 = newProps.last, null !== current2 ? current2.sibling = nextResource : workInProgress2.child = nextResource, newProps.last = nextResource);
             }
             if (null !== newProps.tail) {
-              current = newProps.tail;
+              current2 = newProps.tail;
               a: {
-                for (renderLanes2 = current; null !== renderLanes2; ) {
+                for (renderLanes2 = current2; null !== renderLanes2; ) {
                   if (null !== renderLanes2.alternate) {
                     renderLanes2 = false;
                     break a;
@@ -7400,23 +7400,23 @@
                 }
                 renderLanes2 = true;
               }
-              newProps.rendering = current;
-              newProps.tail = current.sibling;
+              newProps.rendering = current2;
+              newProps.tail = current2.sibling;
               newProps.renderingStartTime = now();
-              current.sibling = null;
+              current2.sibling = null;
               nextResource = suspenseStackCursor.current;
               nextResource = type ? nextResource & 1 | 2 : nextResource & 1;
               "visible" === newProps.tailMode || "collapsed" === newProps.tailMode || !renderLanes2 || isHydrating ? pushSuspenseListContext(workInProgress2, nextResource) : (renderLanes2 = nextResource, push(suspenseHandlerStackCursor, workInProgress2), push(suspenseStackCursor, renderLanes2), null === shellBoundary && (shellBoundary = workInProgress2));
               isHydrating && pushTreeFork(workInProgress2, newProps.treeForkCount);
-              return current;
+              return current2;
             }
             bubbleProperties(workInProgress2);
             return null;
           case 22:
           case 23:
-            return popSuspenseHandler(workInProgress2), popHiddenContext(), newProps = null !== workInProgress2.memoizedState, null !== current ? null !== current.memoizedState !== newProps && (workInProgress2.flags |= 8192) : newProps && (workInProgress2.flags |= 8192), newProps ? 0 !== (renderLanes2 & 536870912) && 0 === (workInProgress2.flags & 128) && (bubbleProperties(workInProgress2), workInProgress2.subtreeFlags & 6 && (workInProgress2.flags |= 8192)) : bubbleProperties(workInProgress2), renderLanes2 = workInProgress2.updateQueue, null !== renderLanes2 && scheduleRetryEffect(workInProgress2, renderLanes2.retryQueue), renderLanes2 = null, null !== current && null !== current.memoizedState && null !== current.memoizedState.cachePool && (renderLanes2 = current.memoizedState.cachePool.pool), newProps = null, null !== workInProgress2.memoizedState && null !== workInProgress2.memoizedState.cachePool && (newProps = workInProgress2.memoizedState.cachePool.pool), newProps !== renderLanes2 && (workInProgress2.flags |= 2048), null !== current && pop(resumedCache), null;
+            return popSuspenseHandler(workInProgress2), popHiddenContext(), newProps = null !== workInProgress2.memoizedState, null !== current2 ? null !== current2.memoizedState !== newProps && (workInProgress2.flags |= 8192) : newProps && (workInProgress2.flags |= 8192), newProps ? 0 !== (renderLanes2 & 536870912) && 0 === (workInProgress2.flags & 128) && (bubbleProperties(workInProgress2), workInProgress2.subtreeFlags & 6 && (workInProgress2.flags |= 8192)) : bubbleProperties(workInProgress2), renderLanes2 = workInProgress2.updateQueue, null !== renderLanes2 && scheduleRetryEffect(workInProgress2, renderLanes2.retryQueue), renderLanes2 = null, null !== current2 && null !== current2.memoizedState && null !== current2.memoizedState.cachePool && (renderLanes2 = current2.memoizedState.cachePool.pool), newProps = null, null !== workInProgress2.memoizedState && null !== workInProgress2.memoizedState.cachePool && (newProps = workInProgress2.memoizedState.cachePool.pool), newProps !== renderLanes2 && (workInProgress2.flags |= 2048), null !== current2 && pop(resumedCache), null;
           case 24:
-            return renderLanes2 = null, null !== current && (renderLanes2 = current.memoizedState.cache), workInProgress2.memoizedState.cache !== renderLanes2 && (workInProgress2.flags |= 2048), popProvider(CacheContext), bubbleProperties(workInProgress2), null;
+            return renderLanes2 = null, null !== current2 && (renderLanes2 = current2.memoizedState.cache), workInProgress2.memoizedState.cache !== renderLanes2 && (workInProgress2.flags |= 2048), popProvider(CacheContext), bubbleProperties(workInProgress2), null;
           case 25:
             return null;
           case 30:
@@ -7424,13 +7424,13 @@
         }
         throw Error(formatProdErrorMessage(156, workInProgress2.tag));
       }
-      function unwindWork(current, workInProgress2) {
+      function unwindWork(current2, workInProgress2) {
         popTreeContext(workInProgress2);
         switch (workInProgress2.tag) {
           case 1:
-            return current = workInProgress2.flags, current & 65536 ? (workInProgress2.flags = current & -65537 | 128, workInProgress2) : null;
+            return current2 = workInProgress2.flags, current2 & 65536 ? (workInProgress2.flags = current2 & -65537 | 128, workInProgress2) : null;
           case 3:
-            return popProvider(CacheContext), popHostContainer(), current = workInProgress2.flags, 0 !== (current & 65536) && 0 === (current & 128) ? (workInProgress2.flags = current & -65537 | 128, workInProgress2) : null;
+            return popProvider(CacheContext), popHostContainer(), current2 = workInProgress2.flags, 0 !== (current2 & 65536) && 0 === (current2 & 128) ? (workInProgress2.flags = current2 & -65537 | 128, workInProgress2) : null;
           case 26:
           case 27:
           case 5:
@@ -7442,27 +7442,27 @@
                 throw Error(formatProdErrorMessage(340));
               resetHydrationState();
             }
-            current = workInProgress2.flags;
-            return current & 65536 ? (workInProgress2.flags = current & -65537 | 128, workInProgress2) : null;
+            current2 = workInProgress2.flags;
+            return current2 & 65536 ? (workInProgress2.flags = current2 & -65537 | 128, workInProgress2) : null;
           case 13:
             popSuspenseHandler(workInProgress2);
-            current = workInProgress2.memoizedState;
-            if (null !== current && null !== current.dehydrated) {
+            current2 = workInProgress2.memoizedState;
+            if (null !== current2 && null !== current2.dehydrated) {
               if (null === workInProgress2.alternate)
                 throw Error(formatProdErrorMessage(340));
               resetHydrationState();
             }
-            current = workInProgress2.flags;
-            return current & 65536 ? (workInProgress2.flags = current & -65537 | 128, workInProgress2) : null;
+            current2 = workInProgress2.flags;
+            return current2 & 65536 ? (workInProgress2.flags = current2 & -65537 | 128, workInProgress2) : null;
           case 19:
-            return popSuspenseListContext(workInProgress2), current = workInProgress2.flags, current & 65536 ? (workInProgress2.flags = current & -65537 | 128, current = workInProgress2.memoizedState, null !== current && (current.rendering = null, current.tail = null), workInProgress2.flags |= 4, workInProgress2) : null;
+            return popSuspenseListContext(workInProgress2), current2 = workInProgress2.flags, current2 & 65536 ? (workInProgress2.flags = current2 & -65537 | 128, current2 = workInProgress2.memoizedState, null !== current2 && (current2.rendering = null, current2.tail = null), workInProgress2.flags |= 4, workInProgress2) : null;
           case 4:
             return popHostContainer(), null;
           case 10:
             return popProvider(workInProgress2.type), null;
           case 22:
           case 23:
-            return popSuspenseHandler(workInProgress2), popHiddenContext(), null !== current && pop(resumedCache), current = workInProgress2.flags, current & 65536 ? (workInProgress2.flags = current & -65537 | 128, workInProgress2) : null;
+            return popSuspenseHandler(workInProgress2), popHiddenContext(), null !== current2 && pop(resumedCache), current2 = workInProgress2.flags, current2 & 65536 ? (workInProgress2.flags = current2 & -65537 | 128, workInProgress2) : null;
           case 24:
             return popProvider(CacheContext), null;
           case 25:
@@ -7471,7 +7471,7 @@
             return null;
         }
       }
-      function unwindInterruptedWork(current, interruptedWork) {
+      function unwindInterruptedWork(current2, interruptedWork) {
         popTreeContext(interruptedWork);
         switch (interruptedWork.tag) {
           case 3:
@@ -7502,7 +7502,7 @@
           case 23:
             popSuspenseHandler(interruptedWork);
             popHiddenContext();
-            null !== current && pop(resumedCache);
+            null !== current2 && pop(resumedCache);
             break;
           case 24:
             popProvider(CacheContext);
@@ -7570,74 +7570,74 @@
           }
         }
       }
-      function safelyCallComponentWillUnmount(current, nearestMountedAncestor, instance) {
+      function safelyCallComponentWillUnmount(current2, nearestMountedAncestor, instance) {
         instance.props = resolveClassComponentProps(
-          current.type,
-          current.memoizedProps
+          current2.type,
+          current2.memoizedProps
         );
-        instance.state = current.memoizedState;
+        instance.state = current2.memoizedState;
         try {
           instance.componentWillUnmount();
         } catch (error) {
-          captureCommitPhaseError(current, nearestMountedAncestor, error);
+          captureCommitPhaseError(current2, nearestMountedAncestor, error);
         }
       }
-      function safelyAttachRef(current, nearestMountedAncestor) {
+      function safelyAttachRef(current2, nearestMountedAncestor) {
         try {
-          var ref = current.ref;
+          var ref = current2.ref;
           if (null !== ref) {
-            switch (current.tag) {
+            switch (current2.tag) {
               case 26:
               case 27:
               case 5:
-                var instanceToUse = current.stateNode;
+                var instanceToUse = current2.stateNode;
                 break;
               case 30:
-                var instance = current.stateNode, name = getViewTransitionName(current.memoizedProps, instance);
+                var instance = current2.stateNode, name = getViewTransitionName(current2.memoizedProps, instance);
                 if (null === instance.ref || instance.ref.name !== name)
                   instance.ref = createViewTransitionInstance(name);
                 instanceToUse = instance.ref;
                 break;
               case 7:
-                if (null === current.stateNode) {
-                  var fragmentInstance = new FragmentInstance(current);
+                if (null === current2.stateNode) {
+                  var fragmentInstance = new FragmentInstance(current2);
                   traverseVisibleInstancesAndTextInstances(
-                    current.child,
+                    current2.child,
                     false,
                     addFragmentHandleToFiber,
                     fragmentInstance,
                     void 0,
                     void 0
                   );
-                  current.stateNode = fragmentInstance;
+                  current2.stateNode = fragmentInstance;
                 }
-                instanceToUse = current.stateNode;
+                instanceToUse = current2.stateNode;
                 break;
               default:
-                instanceToUse = current.stateNode;
+                instanceToUse = current2.stateNode;
             }
-            "function" === typeof ref ? current.refCleanup = ref(instanceToUse) : ref.current = instanceToUse;
+            "function" === typeof ref ? current2.refCleanup = ref(instanceToUse) : ref.current = instanceToUse;
           }
         } catch (error) {
-          captureCommitPhaseError(current, nearestMountedAncestor, error);
+          captureCommitPhaseError(current2, nearestMountedAncestor, error);
         }
       }
-      function safelyDetachRef(current, nearestMountedAncestor) {
-        var ref = current.ref, refCleanup = current.refCleanup;
+      function safelyDetachRef(current2, nearestMountedAncestor) {
+        var ref = current2.ref, refCleanup = current2.refCleanup;
         if (null !== ref)
           if ("function" === typeof refCleanup)
             try {
               refCleanup();
             } catch (error) {
-              captureCommitPhaseError(current, nearestMountedAncestor, error);
+              captureCommitPhaseError(current2, nearestMountedAncestor, error);
             } finally {
-              current.refCleanup = null, current = current.alternate, null != current && (current.refCleanup = null);
+              current2.refCleanup = null, current2 = current2.alternate, null != current2 && (current2.refCleanup = null);
             }
           else if ("function" === typeof ref)
             try {
               ref(null);
             } catch (error$148) {
-              captureCommitPhaseError(current, nearestMountedAncestor, error$148);
+              captureCommitPhaseError(current2, nearestMountedAncestor, error$148);
             }
           else ref.current = null;
       }
@@ -8111,17 +8111,17 @@
       }
       function commitBeforeMutationEffects_complete(isViewTransitionEligible$jscomp$0) {
         for (; null !== nextEffect; ) {
-          var fiber = nextEffect, isViewTransitionEligible = isViewTransitionEligible$jscomp$0, current = fiber.alternate, flags = fiber.flags;
+          var fiber = nextEffect, isViewTransitionEligible = isViewTransitionEligible$jscomp$0, current2 = fiber.alternate, flags = fiber.flags;
           switch (fiber.tag) {
             case 0:
             case 11:
             case 15:
               break;
             case 1:
-              if (0 !== (flags & 1024) && null !== current) {
+              if (0 !== (flags & 1024) && null !== current2) {
                 isViewTransitionEligible = void 0;
-                flags = current.memoizedProps;
-                current = current.memoizedState;
+                flags = current2.memoizedProps;
+                current2 = current2.memoizedState;
                 var instance = fiber.stateNode;
                 try {
                   var resolvedPrevProps = resolveClassComponentProps(
@@ -8130,7 +8130,7 @@
                   );
                   isViewTransitionEligible = instance.getSnapshotBeforeUpdate(
                     resolvedPrevProps,
-                    current
+                    current2
                   );
                   instance.__reactInternalSnapshotBeforeUpdate = isViewTransitionEligible;
                 } catch (error) {
@@ -8140,17 +8140,17 @@
               break;
             case 3:
               if (0 !== (flags & 1024)) {
-                if (current = fiber.stateNode.containerInfo, isViewTransitionEligible = current.nodeType, 9 === isViewTransitionEligible)
-                  clearContainerSparingly(current);
+                if (current2 = fiber.stateNode.containerInfo, isViewTransitionEligible = current2.nodeType, 9 === isViewTransitionEligible)
+                  clearContainerSparingly(current2);
                 else if (1 === isViewTransitionEligible)
-                  switch (current.nodeName) {
+                  switch (current2.nodeName) {
                     case "HEAD":
                     case "HTML":
                     case "BODY":
-                      clearContainerSparingly(current);
+                      clearContainerSparingly(current2);
                       break;
                     default:
-                      current.textContent = "";
+                      current2.textContent = "";
                   }
               }
               break;
@@ -8162,30 +8162,30 @@
             case 17:
               break;
             case 30:
-              isViewTransitionEligible && null !== current && (isViewTransitionEligible = getViewTransitionName(
-                current.memoizedProps,
-                current.stateNode
+              isViewTransitionEligible && null !== current2 && (isViewTransitionEligible = getViewTransitionName(
+                current2.memoizedProps,
+                current2.stateNode
               ), flags = fiber.memoizedProps, flags = getViewTransitionClassName(flags.default, flags.update), "none" !== flags && applyViewTransitionToHostInstances(
-                current,
+                current2,
                 isViewTransitionEligible,
                 flags,
-                current.memoizedState = [],
+                current2.memoizedState = [],
                 true
               ));
               break;
             default:
               if (0 !== (flags & 1024)) throw Error(formatProdErrorMessage(163));
           }
-          current = fiber.sibling;
-          if (null !== current) {
-            current.return = fiber.return;
-            nextEffect = current;
+          current2 = fiber.sibling;
+          if (null !== current2) {
+            current2.return = fiber.return;
+            nextEffect = current2;
             break;
           }
           nextEffect = fiber.return;
         }
       }
-      function commitLayoutEffectOnFiber(finishedRoot, current, finishedWork) {
+      function commitLayoutEffectOnFiber(finishedRoot, current2, finishedWork) {
         var flags = finishedWork.flags;
         switch (finishedWork.tag) {
           case 0:
@@ -8197,7 +8197,7 @@
           case 1:
             recursivelyTraverseLayoutEffects(finishedRoot, finishedWork);
             if (flags & 4)
-              if (finishedRoot = finishedWork.stateNode, null === current)
+              if (finishedRoot = finishedWork.stateNode, null === current2)
                 try {
                   finishedRoot.componentDidMount();
                 } catch (error) {
@@ -8206,13 +8206,13 @@
               else {
                 var prevProps = resolveClassComponentProps(
                   finishedWork.type,
-                  current.memoizedProps
+                  current2.memoizedProps
                 );
-                current = current.memoizedState;
+                current2 = current2.memoizedState;
                 try {
                   finishedRoot.componentDidUpdate(
                     prevProps,
-                    current,
+                    current2,
                     finishedRoot.__reactInternalSnapshotBeforeUpdate
                   );
                 } catch (error$146) {
@@ -8229,29 +8229,29 @@
           case 3:
             recursivelyTraverseLayoutEffects(finishedRoot, finishedWork);
             if (flags & 64 && (finishedRoot = finishedWork.updateQueue, null !== finishedRoot)) {
-              current = null;
+              current2 = null;
               if (null !== finishedWork.child)
                 switch (finishedWork.child.tag) {
                   case 27:
                   case 5:
-                    current = finishedWork.child.stateNode;
+                    current2 = finishedWork.child.stateNode;
                     break;
                   case 1:
-                    current = finishedWork.child.stateNode;
+                    current2 = finishedWork.child.stateNode;
                 }
               try {
-                commitCallbacks(finishedRoot, current);
+                commitCallbacks(finishedRoot, current2);
               } catch (error) {
                 captureCommitPhaseError(finishedWork, finishedWork.return, error);
               }
             }
             break;
           case 27:
-            null === current && flags & 4 && commitHostSingletonAcquisition(finishedWork);
+            null === current2 && flags & 4 && commitHostSingletonAcquisition(finishedWork);
           case 26:
           case 5:
             recursivelyTraverseLayoutEffects(finishedRoot, finishedWork);
-            null === current && flags & 4 && commitHostMount(finishedWork);
+            null === current2 && flags & 4 && commitHostMount(finishedWork);
             flags & 512 && safelyAttachRef(finishedWork, finishedWork.return);
             break;
           case 12:
@@ -8272,8 +8272,8 @@
           case 22:
             flags = null !== finishedWork.memoizedState || offscreenSubtreeIsHidden;
             if (!flags) {
-              var newOffscreenSubtreeWasHidden = null !== current && null !== current.memoizedState || offscreenSubtreeWasHidden;
-              current = offscreenSubtreeIsHidden;
+              var newOffscreenSubtreeWasHidden = null !== current2 && null !== current2.memoizedState || offscreenSubtreeWasHidden;
+              current2 = offscreenSubtreeIsHidden;
               prevProps = offscreenSubtreeWasHidden;
               offscreenSubtreeIsHidden = flags;
               (offscreenSubtreeWasHidden = newOffscreenSubtreeWasHidden) && !prevProps ? (flags = 2, 0 !== (finishedWork.subtreeFlags & 8772) && (flags |= 1), recursivelyTraverseReappearLayoutEffects(
@@ -8281,7 +8281,7 @@
                 finishedWork,
                 flags
               )) : recursivelyTraverseLayoutEffects(finishedRoot, finishedWork);
-              offscreenSubtreeIsHidden = current;
+              offscreenSubtreeIsHidden = current2;
               offscreenSubtreeWasHidden = prevProps;
             }
             break;
@@ -8616,15 +8616,15 @@
       }
       var currentHoistableRoot = null;
       function commitMutationEffectsOnFiber(finishedWork, root2, lanes) {
-        var current = finishedWork.alternate, flags = finishedWork.flags;
+        var current2 = finishedWork.alternate, flags = finishedWork.flags;
         switch (finishedWork.tag) {
           case 0:
           case 11:
           case 14:
           case 15:
-            if (flags & 4 && (current = finishedWork.updateQueue, current = null !== current ? current.events : null, null !== current))
-              for (var ii = 0; ii < current.length; ii++) {
-                var _eventPayloads$ii2 = current[ii];
+            if (flags & 4 && (current2 = finishedWork.updateQueue, current2 = null !== current2 ? current2.events : null, null !== current2))
+              for (var ii = 0; ii < current2.length; ii++) {
+                var _eventPayloads$ii2 = current2[ii];
                 _eventPayloads$ii2.ref.impl = _eventPayloads$ii2.nextImpl;
               }
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
@@ -8634,16 +8634,16 @@
           case 1:
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             commitReconciliationEffects(finishedWork);
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return));
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return));
             flags & 64 && offscreenSubtreeIsHidden && (finishedWork = finishedWork.updateQueue, null !== finishedWork && (root2 = finishedWork.callbacks, null !== root2 && (lanes = finishedWork.shared.hiddenCallbacks, finishedWork.shared.hiddenCallbacks = null === lanes ? root2 : lanes.concat(root2))));
             break;
           case 26:
             ii = currentHoistableRoot;
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             commitReconciliationEffects(finishedWork);
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return));
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return));
             if (flags & 4)
-              if (flags = null !== current ? current.memoizedState : null, lanes = finishedWork.memoizedState, null === current)
+              if (flags = null !== current2 ? current2.memoizedState : null, lanes = finishedWork.memoizedState, null === current2)
                 if (null === lanes)
                   if (null === finishedWork.stateNode)
                     if (offscreenSubtreeIsHidden)
@@ -8660,16 +8660,16 @@
                         flags = ii.ownerDocument || ii;
                         b: switch (root2) {
                           case "title":
-                            current = flags.getElementsByTagName("title")[0];
-                            if (!current || current[internalHoistableMarker] || current[internalInstanceKey] || "http://www.w3.org/2000/svg" === current.namespaceURI || current.hasAttribute("itemprop"))
-                              current = flags.createElement(root2), flags.head.insertBefore(
-                                current,
+                            current2 = flags.getElementsByTagName("title")[0];
+                            if (!current2 || current2[internalHoistableMarker] || current2[internalInstanceKey] || "http://www.w3.org/2000/svg" === current2.namespaceURI || current2.hasAttribute("itemprop"))
+                              current2 = flags.createElement(root2), flags.head.insertBefore(
+                                current2,
                                 flags.querySelector("head > title")
                               );
-                            setInitialProperties(current, root2, lanes);
-                            current[internalInstanceKey] = finishedWork;
-                            markNodeAsHoistable(current);
-                            root2 = current;
+                            setInitialProperties(current2, root2, lanes);
+                            current2[internalInstanceKey] = finishedWork;
+                            markNodeAsHoistable(current2);
+                            root2 = current2;
                             break a;
                           case "link":
                             if (ii = getHydratableHoistableCache(
@@ -8678,14 +8678,14 @@
                               flags
                             ).get(root2 + (lanes.href || ""))) {
                               for (_eventPayloads$ii2 = 0; _eventPayloads$ii2 < ii.length; _eventPayloads$ii2++)
-                                if (current = ii[_eventPayloads$ii2], current.getAttribute("href") === (null == lanes.href || "" === lanes.href ? null : lanes.href) && current.getAttribute("rel") === (null == lanes.rel ? null : lanes.rel) && current.getAttribute("title") === (null == lanes.title ? null : lanes.title) && current.getAttribute("crossorigin") === (null == lanes.crossOrigin ? null : lanes.crossOrigin)) {
+                                if (current2 = ii[_eventPayloads$ii2], current2.getAttribute("href") === (null == lanes.href || "" === lanes.href ? null : lanes.href) && current2.getAttribute("rel") === (null == lanes.rel ? null : lanes.rel) && current2.getAttribute("title") === (null == lanes.title ? null : lanes.title) && current2.getAttribute("crossorigin") === (null == lanes.crossOrigin ? null : lanes.crossOrigin)) {
                                   ii.splice(_eventPayloads$ii2, 1);
                                   break b;
                                 }
                             }
-                            current = flags.createElement(root2);
-                            setInitialProperties(current, root2, lanes);
-                            flags.head.appendChild(current);
+                            current2 = flags.createElement(root2);
+                            setInitialProperties(current2, root2, lanes);
+                            flags.head.appendChild(current2);
                             break;
                           case "meta":
                             if (ii = getHydratableHoistableCache(
@@ -8694,21 +8694,21 @@
                               flags
                             ).get(root2 + (lanes.content || ""))) {
                               for (_eventPayloads$ii2 = 0; _eventPayloads$ii2 < ii.length; _eventPayloads$ii2++)
-                                if (current = ii[_eventPayloads$ii2], current.getAttribute("content") === (null == lanes.content ? null : "" + lanes.content) && current.getAttribute("name") === (null == lanes.name ? null : lanes.name) && current.getAttribute("property") === (null == lanes.property ? null : lanes.property) && current.getAttribute("http-equiv") === (null == lanes.httpEquiv ? null : lanes.httpEquiv) && current.getAttribute("charset") === (null == lanes.charSet ? null : lanes.charSet)) {
+                                if (current2 = ii[_eventPayloads$ii2], current2.getAttribute("content") === (null == lanes.content ? null : "" + lanes.content) && current2.getAttribute("name") === (null == lanes.name ? null : lanes.name) && current2.getAttribute("property") === (null == lanes.property ? null : lanes.property) && current2.getAttribute("http-equiv") === (null == lanes.httpEquiv ? null : lanes.httpEquiv) && current2.getAttribute("charset") === (null == lanes.charSet ? null : lanes.charSet)) {
                                   ii.splice(_eventPayloads$ii2, 1);
                                   break b;
                                 }
                             }
-                            current = flags.createElement(root2);
-                            setInitialProperties(current, root2, lanes);
-                            flags.head.appendChild(current);
+                            current2 = flags.createElement(root2);
+                            setInitialProperties(current2, root2, lanes);
+                            flags.head.appendChild(current2);
                             break;
                           default:
                             throw Error(formatProdErrorMessage(468, root2));
                         }
-                        current[internalInstanceKey] = finishedWork;
-                        markNodeAsHoistable(current);
-                        root2 = current;
+                        current2[internalInstanceKey] = finishedWork;
+                        markNodeAsHoistable(current2);
+                        root2 = current2;
                       }
                       finishedWork.stateNode = root2;
                     }
@@ -8721,20 +8721,20 @@
                     finishedWork.memoizedProps
                   );
               else
-                flags !== lanes ? (null === flags ? (root2 = current.stateNode, null === root2 || offscreenSubtreeWasHidden || root2.parentNode.removeChild(root2)) : flags.count--, null === lanes ? offscreenSubtreeIsHidden || mountHoistable(ii, finishedWork.type, finishedWork.stateNode) : acquireResource(ii, lanes, finishedWork.memoizedProps)) : null === lanes && null !== finishedWork.stateNode && commitHostUpdate(
+                flags !== lanes ? (null === flags ? (root2 = current2.stateNode, null === root2 || offscreenSubtreeWasHidden || root2.parentNode.removeChild(root2)) : flags.count--, null === lanes ? offscreenSubtreeIsHidden || mountHoistable(ii, finishedWork.type, finishedWork.stateNode) : acquireResource(ii, lanes, finishedWork.memoizedProps)) : null === lanes && null !== finishedWork.stateNode && commitHostUpdate(
                   finishedWork,
                   finishedWork.memoizedProps,
-                  current.memoizedProps
+                  current2.memoizedProps
                 );
             break;
           case 27:
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             commitReconciliationEffects(finishedWork);
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return));
-            null !== current && flags & 4 && commitHostUpdate(
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return));
+            null !== current2 && flags & 4 && commitHostUpdate(
               finishedWork,
               finishedWork.memoizedProps,
-              current.memoizedProps
+              current2.memoizedProps
             );
             break;
           case 5:
@@ -8743,7 +8743,7 @@
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             offscreenDirectParentIsHidden = ii;
             commitReconciliationEffects(finishedWork);
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return));
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return));
             if (finishedWork.flags & 32) {
               root2 = finishedWork.stateNode;
               try {
@@ -8755,7 +8755,7 @@
             flags & 4 && null != finishedWork.stateNode && (root2 = finishedWork.memoizedProps, commitHostUpdate(
               finishedWork,
               root2,
-              null !== current ? current.memoizedProps : root2
+              null !== current2 ? current2.memoizedProps : root2
             ));
             flags & 1024 && (needsFormReset = true);
             break;
@@ -8782,7 +8782,7 @@
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             currentHoistableRoot = ii;
             commitReconciliationEffects(finishedWork);
-            if (flags & 4 && null !== current && current.memoizedState.isDehydrated)
+            if (flags & 4 && null !== current2 && current2.memoizedState.isDehydrated)
               try {
                 retryIfBlockedOn(root2.containerInfo);
               } catch (error) {
@@ -8794,7 +8794,7 @@
           case 4:
             flags = offscreenDirectParentIsHidden;
             offscreenDirectParentIsHidden = offscreenSubtreeIsHidden;
-            current = pushMutationContext();
+            current2 = pushMutationContext();
             ii = currentHoistableRoot;
             currentHoistableRoot = getHoistableRoot(
               finishedWork.stateNode.containerInfo
@@ -8803,7 +8803,7 @@
             commitReconciliationEffects(finishedWork);
             currentHoistableRoot = ii;
             viewTransitionMutationContext && inUpdateViewTransition && (rootViewTransitionAffected = true);
-            viewTransitionMutationContext = current;
+            viewTransitionMutationContext = current2;
             offscreenDirectParentIsHidden = flags;
             break;
           case 12:
@@ -8818,12 +8818,12 @@
           case 13:
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             commitReconciliationEffects(finishedWork);
-            finishedWork.child.flags & 8192 && null !== finishedWork.memoizedState !== (null !== current && null !== current.memoizedState) && (globalMostRecentFallbackTime = now());
+            finishedWork.child.flags & 8192 && null !== finishedWork.memoizedState !== (null !== current2 && null !== current2.memoizedState) && (globalMostRecentFallbackTime = now());
             flags & 4 && (root2 = finishedWork.updateQueue, null !== root2 && (finishedWork.updateQueue = null, attachSuspenseRetryListeners(finishedWork, root2)));
             break;
           case 22:
             ii = null !== finishedWork.memoizedState;
-            _eventPayloads$ii2 = null !== current && null !== current.memoizedState;
+            _eventPayloads$ii2 = null !== current2 && null !== current2.memoizedState;
             var prevOffscreenSubtreeIsHidden = offscreenSubtreeIsHidden, prevOffscreenSubtreeWasHidden = offscreenSubtreeWasHidden, prevOffscreenDirectParentIsHidden$166 = offscreenDirectParentIsHidden;
             offscreenSubtreeIsHidden = prevOffscreenSubtreeIsHidden || ii;
             offscreenDirectParentIsHidden = prevOffscreenDirectParentIsHidden$166 || ii;
@@ -8833,7 +8833,7 @@
             offscreenDirectParentIsHidden = prevOffscreenDirectParentIsHidden$166;
             offscreenSubtreeIsHidden = prevOffscreenSubtreeIsHidden;
             commitReconciliationEffects(finishedWork);
-            flags & 8192 && (root2 = finishedWork.stateNode, root2._visibility = ii ? root2._visibility & -2 : root2._visibility | 1, !ii || null === current || _eventPayloads$ii2 || offscreenSubtreeIsHidden || offscreenSubtreeWasHidden || (root2 = _eventPayloads$ii2 || offscreenSubtreeWasHidden, lanes = offscreenSubtreeIsHidden, current = offscreenSubtreeWasHidden, offscreenSubtreeIsHidden = ii || offscreenSubtreeIsHidden, offscreenSubtreeWasHidden = root2, recursivelyTraverseDisappearLayoutEffects(finishedWork, 2), offscreenSubtreeIsHidden = lanes, offscreenSubtreeWasHidden = current), !ii && offscreenDirectParentIsHidden || hideOrUnhideAllChildren(finishedWork, ii));
+            flags & 8192 && (root2 = finishedWork.stateNode, root2._visibility = ii ? root2._visibility & -2 : root2._visibility | 1, !ii || null === current2 || _eventPayloads$ii2 || offscreenSubtreeIsHidden || offscreenSubtreeWasHidden || (root2 = _eventPayloads$ii2 || offscreenSubtreeWasHidden, lanes = offscreenSubtreeIsHidden, current2 = offscreenSubtreeWasHidden, offscreenSubtreeIsHidden = ii || offscreenSubtreeIsHidden, offscreenSubtreeWasHidden = root2, recursivelyTraverseDisappearLayoutEffects(finishedWork, 2), offscreenSubtreeIsHidden = lanes, offscreenSubtreeWasHidden = current2), !ii && offscreenDirectParentIsHidden || hideOrUnhideAllChildren(finishedWork, ii));
             flags & 4 && (root2 = finishedWork.updateQueue, null !== root2 && (lanes = root2.retryQueue, null !== lanes && (root2.retryQueue = null, attachSuspenseRetryListeners(finishedWork, lanes))));
             break;
           case 19:
@@ -8842,7 +8842,7 @@
             flags & 4 && (root2 = finishedWork.updateQueue, null !== root2 && (finishedWork.updateQueue = null, attachSuspenseRetryListeners(finishedWork, root2)));
             break;
           case 30:
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return));
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return));
             flags = pushMutationContext();
             ii = inUpdateViewTransition;
             _eventPayloads$ii2 = (lanes & 335544064) === lanes;
@@ -8853,14 +8853,14 @@
             );
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes);
             commitReconciliationEffects(finishedWork);
-            _eventPayloads$ii2 && null !== current && viewTransitionMutationContext && (finishedWork.flags |= 4);
+            _eventPayloads$ii2 && null !== current2 && viewTransitionMutationContext && (finishedWork.flags |= 4);
             inUpdateViewTransition = ii;
             viewTransitionMutationContext = flags;
             break;
           case 21:
             break;
           case 7:
-            flags & 512 && (offscreenSubtreeWasHidden || null === current || safelyDetachRef(current, current.return)), current && null !== current.stateNode && (current.stateNode._fragmentFiber = finishedWork);
+            flags & 512 && (offscreenSubtreeWasHidden || null === current2 || safelyDetachRef(current2, current2.return)), current2 && null !== current2.stateNode && (current2.stateNode._fragmentFiber = finishedWork);
           default:
             recursivelyTraverseMutationEffects(root2, finishedWork, lanes), commitReconciliationEffects(finishedWork);
         }
@@ -8944,8 +8944,8 @@
         else measureNestedViewTransitions(parentFiber, false);
       }
       function commitAfterMutationEffectsOnFiber(finishedWork, root2) {
-        var current = finishedWork.alternate;
-        if (null === current) commitEnterViewTransitions(finishedWork, false);
+        var current2 = finishedWork.alternate;
+        if (null === current2) commitEnterViewTransitions(finishedWork, false);
         else
           switch (finishedWork.tag) {
             case 3:
@@ -8956,11 +8956,11 @@
                 finishedWork = viewTransitionCancelableChildren;
                 if (null !== finishedWork)
                   for (var i = 0; i < finishedWork.length; i += 3) {
-                    current = finishedWork[i];
+                    current2 = finishedWork[i];
                     var oldName = finishedWork[i + 1];
-                    restoreViewTransitionName(current, finishedWork[i + 2]);
-                    current = current.ownerDocument.documentElement;
-                    null !== current && current.animate(
+                    restoreViewTransitionName(current2, finishedWork[i + 2]);
+                    current2 = current2.ownerDocument.documentElement;
+                    null !== current2 && current2.animate(
                       { opacity: [0, 0], pointerEvents: ["none", "none"] },
                       {
                         duration: 0,
@@ -9001,7 +9001,7 @@
               viewTransitionContextChanged = i;
               break;
             case 22:
-              null === finishedWork.memoizedState && (null !== current.memoizedState ? commitEnterViewTransitions(finishedWork, false) : recursivelyTraverseAfterMutationEffects(root2, finishedWork));
+              null === finishedWork.memoizedState && (null !== current2.memoizedState ? commitEnterViewTransitions(finishedWork, false) : recursivelyTraverseAfterMutationEffects(root2, finishedWork));
               break;
             case 30:
               i = viewTransitionContextChanged;
@@ -9011,11 +9011,11 @@
               viewTransitionContextChanged && (finishedWork.flags |= 4);
               var props = finishedWork.memoizedProps, state = finishedWork.stateNode;
               root2 = getViewTransitionName(props, state);
-              state = getViewTransitionName(current.memoizedProps, state);
+              state = getViewTransitionName(current2.memoizedProps, state);
               var className = getViewTransitionClassName(props.default, props.update);
-              "none" === className ? root2 = false : (props = current.memoizedState, current.memoizedState = null, current = finishedWork.child, viewTransitionHostInstanceIdx = 0, root2 = measureViewTransitionHostInstancesRecursive(
+              "none" === className ? root2 = false : (props = current2.memoizedState, current2.memoizedState = null, current2 = finishedWork.child, viewTransitionHostInstanceIdx = 0, root2 = measureViewTransitionHostInstancesRecursive(
                 finishedWork,
-                current,
+                current2,
                 root2,
                 state,
                 className,
@@ -9117,7 +9117,7 @@
       function recursivelyTraverseReappearLayoutEffects(finishedRoot$jscomp$0, parentFiber, layoutEffectTraversalFlags) {
         layoutEffectTraversalFlags = 0 !== (parentFiber.subtreeFlags & 8772) ? layoutEffectTraversalFlags : layoutEffectTraversalFlags & -2;
         for (parentFiber = parentFiber.child; null !== parentFiber; ) {
-          var current = parentFiber.alternate, finishedRoot = finishedRoot$jscomp$0, finishedWork = parentFiber, flags = finishedWork.flags, includeWorkInProgressEffects = 0 !== (layoutEffectTraversalFlags & 1);
+          var current2 = parentFiber.alternate, finishedRoot = finishedRoot$jscomp$0, finishedWork = parentFiber, flags = finishedWork.flags, includeWorkInProgressEffects = 0 !== (layoutEffectTraversalFlags & 1);
           switch (finishedWork.tag) {
             case 0:
             case 11:
@@ -9135,25 +9135,25 @@
                 finishedWork,
                 layoutEffectTraversalFlags
               );
-              current = finishedWork;
-              finishedRoot = current.stateNode;
+              current2 = finishedWork;
+              finishedRoot = current2.stateNode;
               if ("function" === typeof finishedRoot.componentDidMount)
                 try {
                   finishedRoot.componentDidMount();
                 } catch (error) {
-                  captureCommitPhaseError(current, current.return, error);
+                  captureCommitPhaseError(current2, current2.return, error);
                 }
-              current = finishedWork;
-              finishedRoot = current.updateQueue;
+              current2 = finishedWork;
+              finishedRoot = current2.updateQueue;
               if (null !== finishedRoot) {
-                var instance = current.stateNode;
+                var instance = current2.stateNode;
                 try {
                   var hiddenCallbacks = finishedRoot.shared.hiddenCallbacks;
                   if (null !== hiddenCallbacks)
                     for (finishedRoot.shared.hiddenCallbacks = null, finishedRoot = 0; finishedRoot < hiddenCallbacks.length; finishedRoot++)
                       callCallback(hiddenCallbacks[finishedRoot], instance);
                 } catch (error) {
-                  captureCommitPhaseError(current, current.return, error);
+                  captureCommitPhaseError(current2, current2.return, error);
                 }
               }
               includeWorkInProgressEffects && flags & 64 && commitClassCallbacks(finishedWork);
@@ -9168,7 +9168,7 @@
                 finishedWork,
                 layoutEffectTraversalFlags
               );
-              includeWorkInProgressEffects && null === current && flags & 4 && commitHostMount(finishedWork);
+              includeWorkInProgressEffects && null === current2 && flags & 4 && commitHostMount(finishedWork);
               safelyAttachRef(finishedWork, finishedWork.return);
               break;
             case 6:
@@ -9186,7 +9186,7 @@
                 finishedWork,
                 layoutEffectTraversalFlags
               );
-              includeWorkInProgressEffects && null === current && flags & 4 && commitHostMount(finishedWork);
+              includeWorkInProgressEffects && null === current2 && flags & 4 && commitHostMount(finishedWork);
               safelyAttachRef(finishedWork, finishedWork.return);
               break;
             case 12:
@@ -9240,18 +9240,18 @@
           parentFiber = parentFiber.sibling;
         }
       }
-      function commitOffscreenPassiveMountEffects(current, finishedWork) {
+      function commitOffscreenPassiveMountEffects(current2, finishedWork) {
         var previousCache = null;
-        null !== current && null !== current.memoizedState && null !== current.memoizedState.cachePool && (previousCache = current.memoizedState.cachePool.pool);
-        current = null;
-        null !== finishedWork.memoizedState && null !== finishedWork.memoizedState.cachePool && (current = finishedWork.memoizedState.cachePool.pool);
-        current !== previousCache && (null != current && current.refCount++, null != previousCache && releaseCache(previousCache));
+        null !== current2 && null !== current2.memoizedState && null !== current2.memoizedState.cachePool && (previousCache = current2.memoizedState.cachePool.pool);
+        current2 = null;
+        null !== finishedWork.memoizedState && null !== finishedWork.memoizedState.cachePool && (current2 = finishedWork.memoizedState.cachePool.pool);
+        current2 !== previousCache && (null != current2 && current2.refCount++, null != previousCache && releaseCache(previousCache));
       }
-      function commitCachePassiveMountEffect(current, finishedWork) {
-        current = null;
-        null !== finishedWork.alternate && (current = finishedWork.alternate.memoizedState.cache);
+      function commitCachePassiveMountEffect(current2, finishedWork) {
+        current2 = null;
+        null !== finishedWork.alternate && (current2 = finishedWork.alternate.memoizedState.cache);
         finishedWork = finishedWork.memoizedState.cache;
-        finishedWork !== current && (finishedWork.refCount++, null != current && releaseCache(current));
+        finishedWork !== current2 && (finishedWork.refCount++, null != current2 && releaseCache(current2));
       }
       function recursivelyTraversePassiveMountEffects(root2, parentFiber, committedLanes, committedTransitions) {
         var isViewTransitionEligible = (committedLanes & 335544064) === committedLanes;
@@ -10240,12 +10240,12 @@
       }
       function replaySuspendedUnitOfWork(unitOfWork) {
         var next = unitOfWork;
-        var current = next.alternate;
+        var current2 = next.alternate;
         switch (next.tag) {
           case 15:
           case 0:
             next = replayFunctionComponent(
-              current,
+              current2,
               next,
               next.pendingProps,
               next.type,
@@ -10255,7 +10255,7 @@
             break;
           case 11:
             next = replayFunctionComponent(
-              current,
+              current2,
               next,
               next.pendingProps,
               next.type.render,
@@ -10268,7 +10268,7 @@
             var fiber = next;
             fiber === hydrationParentFiber && (isHydrating ? (popToNextHostParent(fiber), 5 === fiber.tag && null != fiber.stateNode && (nextHydratableInstance = fiber.stateNode)) : (popToNextHostParent(fiber), isHydrating = true));
           default:
-            unwindInterruptedWork(current, next), next = workInProgress = resetWorkInProgress(next, entangledRenderLanes), next = beginWork(current, next, entangledRenderLanes);
+            unwindInterruptedWork(current2, next), next = workInProgress = resetWorkInProgress(next, entangledRenderLanes), next = beginWork(current2, next, entangledRenderLanes);
         }
         unitOfWork.memoizedProps = unitOfWork.pendingProps;
         null === next ? completeUnitOfWork(unitOfWork) : workInProgress = next;
@@ -11384,15 +11384,15 @@
         };
       }
       function accumulateTwoPhaseListeners(targetFiber, reactName) {
-        for (var captureName = reactName + "Capture", listeners = []; null !== targetFiber; ) {
+        for (var captureName = reactName + "Capture", listeners2 = []; null !== targetFiber; ) {
           var _instance2 = targetFiber, stateNode = _instance2.stateNode;
           _instance2 = _instance2.tag;
-          5 !== _instance2 && 26 !== _instance2 && 27 !== _instance2 || null === stateNode || (_instance2 = getListener(targetFiber, captureName), null != _instance2 && listeners.unshift(
+          5 !== _instance2 && 26 !== _instance2 && 27 !== _instance2 || null === stateNode || (_instance2 = getListener(targetFiber, captureName), null != _instance2 && listeners2.unshift(
             createDispatchListener(targetFiber, _instance2, stateNode)
-          ), _instance2 = getListener(targetFiber, reactName), null != _instance2 && listeners.push(
+          ), _instance2 = getListener(targetFiber, reactName), null != _instance2 && listeners2.push(
             createDispatchListener(targetFiber, _instance2, stateNode)
           ));
-          if (3 === targetFiber.tag) return listeners;
+          if (3 === targetFiber.tag) return listeners2;
           targetFiber = targetFiber.return;
         }
         return [];
@@ -11405,18 +11405,18 @@
         return inst ? inst : null;
       }
       function accumulateEnterLeaveListenersForEvent(dispatchQueue, event, target, common, inCapturePhase) {
-        for (var registrationName = event._reactName, listeners = []; null !== target && target !== common; ) {
+        for (var registrationName = event._reactName, listeners2 = []; null !== target && target !== common; ) {
           var _instance3 = target, alternate = _instance3.alternate, stateNode = _instance3.stateNode;
           _instance3 = _instance3.tag;
           if (null !== alternate && alternate === common) break;
-          5 !== _instance3 && 26 !== _instance3 && 27 !== _instance3 || null === stateNode || (alternate = stateNode, inCapturePhase ? (stateNode = getListener(target, registrationName), null != stateNode && listeners.unshift(
+          5 !== _instance3 && 26 !== _instance3 && 27 !== _instance3 || null === stateNode || (alternate = stateNode, inCapturePhase ? (stateNode = getListener(target, registrationName), null != stateNode && listeners2.unshift(
             createDispatchListener(target, stateNode, alternate)
-          )) : inCapturePhase || (stateNode = getListener(target, registrationName), null != stateNode && listeners.push(
+          )) : inCapturePhase || (stateNode = getListener(target, registrationName), null != stateNode && listeners2.push(
             createDispatchListener(target, stateNode, alternate)
           )));
           target = target.return;
         }
-        0 !== listeners.length && dispatchQueue.push({ event, listeners });
+        0 !== listeners2.length && dispatchQueue.push({ event, listeners: listeners2 });
       }
       var NORMALIZE_NEWLINES_REGEX = /\r\n?/g;
       var NORMALIZE_NULL_AND_REPLACEMENT_REGEX = /\u0000|\uFFFD/g;
@@ -12565,8 +12565,8 @@
         if (null != optionsOrUseCapture && "boolean" !== typeof optionsOrUseCapture && (signal = optionsOrUseCapture.signal || null, null !== signal && signal.aborted))
           return;
         null === this._eventListeners && (this._eventListeners = []);
-        var listeners = this._eventListeners;
-        if (-1 === indexOfEventListener(listeners, type, listener, optionsOrUseCapture)) {
+        var listeners2 = this._eventListeners;
+        if (-1 === indexOfEventListener(listeners2, type, listener, optionsOrUseCapture)) {
           var fragmentInstance = this, attachedListener = listener;
           null != optionsOrUseCapture && "boolean" !== typeof optionsOrUseCapture && true === optionsOrUseCapture.once && (attachedListener = function(event) {
             fragmentInstance.removeEventListener(
@@ -12583,7 +12583,7 @@
             optionsOrUseCapture
           ), signal.addEventListener("abort", cleanup, { once: true }), cleanup = signal.removeEventListener.bind(signal, "abort", cleanup));
           signal = getAttachOptions(optionsOrUseCapture);
-          listeners.push({
+          listeners2.push({
             type,
             listener,
             optionsOrUseCapture,
@@ -12599,7 +12599,7 @@
             signal
           );
         }
-        this._eventListeners = listeners;
+        this._eventListeners = listeners2;
       };
       function addEventListenerToChild(child, type, listener, optionsOrUseCapture) {
         getInstanceFromHostFiber(child).addEventListener(
@@ -12610,14 +12610,14 @@
         return false;
       }
       FragmentInstance.prototype.removeEventListener = function(type, listener, optionsOrUseCapture) {
-        var listeners = this._eventListeners;
-        if (null !== listeners && (listener = indexOfEventListener(
-          listeners,
+        var listeners2 = this._eventListeners;
+        if (null !== listeners2 && (listener = indexOfEventListener(
+          listeners2,
           type,
           listener,
           optionsOrUseCapture
         ), -1 !== listener)) {
-          var _listeners$index = listeners[listener];
+          var _listeners$index = listeners2[listener];
           optionsOrUseCapture = _listeners$index.attachedListener;
           var cleanup = _listeners$index.cleanup;
           _listeners$index = getAttachOptions(_listeners$index.optionsOrUseCapture);
@@ -12629,7 +12629,7 @@
             optionsOrUseCapture,
             _listeners$index
           );
-          listeners.splice(listener, 1);
+          listeners2.splice(listener, 1);
           null !== cleanup && cleanup();
         }
       };
@@ -14381,8 +14381,8 @@
       ReactDOMHydrationRoot.prototype.render = ReactDOMRoot.prototype.render = function(children) {
         var root2 = this._internalRoot;
         if (null === root2) throw Error(formatProdErrorMessage(409));
-        var current = root2.current, lane = requestUpdateLane();
-        updateContainerImpl(current, lane, children, root2, null, null);
+        var current2 = root2.current, lane = requestUpdateLane();
+        updateContainerImpl(current2, lane, children, root2, null, null);
       };
       ReactDOMHydrationRoot.prototype.unmount = ReactDOMRoot.prototype.unmount = function() {
         var root2 = this._internalRoot;
@@ -14552,16 +14552,16 @@
   };
   function surfaceOf(node) {
     if (typeof document === "undefined") return "#ffffff";
-    let current = node;
-    while (current && current !== document.documentElement) {
-      const value = getComputedStyle(current).backgroundColor;
+    let current2 = node;
+    while (current2 && current2 !== document.documentElement) {
+      const value = getComputedStyle(current2).backgroundColor;
       const match = value && value.match(/rgba?\(([^)]+)\)/);
       if (match) {
         const parts = match[1].split(",").map(Number);
         const alpha = parts.length > 3 ? parts[3] : 1;
         if (alpha > 0.5) return `rgb(${parts[0]}, ${parts[1]}, ${parts[2]})`;
       }
-      current = current.parentElement;
+      current2 = current2.parentElement;
     }
     const dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
     return dark ? "#1c1d21" : "#ffffff";
@@ -14710,7 +14710,12 @@
     } catch {
       data = {};
     }
-    if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
+    if (!response.ok || data.ok === false) {
+      const error = new Error(data.error || `HTTP ${response.status}`);
+      error.code = data.code ?? null;
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -15178,6 +15183,9 @@
     "上移": "Move up",
     "下移": "Move down",
     "删除这个效果": "Remove this effect",
+    "这个效果来自旧工程。总线没有自己的长度：试听里它不生效；导出会按它改变整首的长度——慢速会在结尾被截断，快速会提前结束并把剩余时长补成静音。建议删除后再导出。": "This effect comes from an older project. The bus has no length of its own: the preview cannot play it, and an export changes the length of the whole mix — a slower speed is cut off at the end, a faster one ends early and pads the rest with silence. Delete it before exporting.",
+    "已恢复为 {0}": "Restored to {0}",
+    "需在 {0}–{1}，已恢复为 {2}": "Must be {0}–{1}; restored to {2}",
     "总线效果：作用在母带推子之后的整条混音上": "Bus effects: applied to the whole mix after the master fader",
     "总线": "Bus",
     "返回片段属性": "Back to clip properties",
@@ -15250,6 +15258,79 @@
     "关闭后模型不再配音；已生成的配音不会删除": "Turn off to stop the model narrating; narration already generated is not deleted",
     "唱歌（anyaudio_sing）": "Singing (anyaudio_sing)",
     "关闭后模型不再唱歌；已装的声库不会删除": "Turn off to stop the model singing; installed voicebanks are not deleted",
+    "耳朵（anyaudio_ears）": "Ears (anyaudio_ears)",
+    "关闭后模型不再分轨、听写、识谱；已下载的耳朵文件仍可在设置页管理": "Turn off to stop the model separating, transcribing and scoring; downloaded ears files are still managed on the settings page",
+    "耳朵": "Ears",
+    "耳朵状态": "Ears status",
+    "耳朵负责听：分轨、听写、识谱对齐。它只用自己的「耳朵基础环境」，和唱歌、VST3 各自独立、互不影响；不装耳朵时其他功能照常可用。": "The ears listen: separation, transcription and note alignment. They use their own ears base environment and stay independent of singing and VST3; everything else works without them.",
+    "耳朵基础环境：{0}": "Ears base environment: {0}",
+    "分轨（人声与其余）": "Separation (vocal and the rest)",
+    "英文听写（Whisper Medium）": "English dictation (Whisper Medium)",
+    "中文听写（FunASR）": "Chinese dictation (FunASR)",
+    "识谱（GAME 1.0.3）": "Scoring (GAME 1.0.3)",
+    "UVR-MDX-NET 把人声与其余声音分开，两条音频相加还原原曲。": "UVR-MDX-NET splits the voice from everything else; the two files add back to the original.",
+    "英文用 Whisper Medium 听写，给每个词带时间。中文不走它，中文用下面那套 FunASR。": "English is read by Whisper Medium, with a time for every word. Chinese does not use it; Chinese uses FunASR below.",
+    "中文用 FunASR 的 paraformer 组合（识别 + 断句 + 标点）听写，每个字带时间。它需要 torch 等重依赖，会单独装进耳朵目录下的一套环境里，不动已有的基础环境和英文听写。": "Chinese is read by FunASR's paraformer combination (recogniser + segmenter + punctuation), with a time for every character. It needs torch and other heavy dependencies, so it is installed into its own environment under the ears folder and leaves the base environment and English dictation untouched.",
+    "中文环境在，但依赖没装完：重新安装这一项即可。": "The Chinese environment is there but its dependencies are incomplete: install this item again.",
+    "中文环境还没建：安装这一项会一起建好（独立的 Python 环境，不动基础环境）。": "The Chinese environment is not built yet: installing this item builds it too (a separate Python environment; the base one is not touched).",
+    "这台机器上还留着旧的 Whisper small（兼容用）：能出词，但它不是达标配置——中文应为 FunASR，英文应为 Whisper Medium。": "This machine still has the old Whisper small (compatibility): it can produce words, but it is not the accepted configuration — Chinese should be FunASR and English should be Whisper Medium.",
+    "把人声听成音符，并把词挂到音上，产出可改的带词谱。": "Hears the voice as notes and attaches the words to them, giving an editable score with lyrics.",
+    "耳朵已就绪，接口与识谱都可用。": "The ears are ready: stems, text and scores all work.",
+    "尚未就绪：{0}": "Not ready yet: {0}",
+    "耳朵基础环境": "Ears base environment",
+    "存放位置：{0}": "Stored in {0}",
+    "该磁盘可用约 {0} GB": "About {0} GB free on that disk",
+    "运行环境在，但依赖没装完：请重新安装「耳朵基础环境」。": "The runtime is there but its dependencies are incomplete: install the ears base environment again.",
+    "按需勾选并一键安装": "Tick what you need, install in one click",
+    "只在明确勾选后下载。翻唱要三样；只知道词就只要耳朵基础环境 + 对应语言的听写；已有独立人声但缺谱则加识谱。": "Nothing downloads until you tick it. A cover needs all three; timed words need only the ears base plus the dictation for that language; an isolated vocal that needs a score adds scoring.",
+    "只供耳朵内部使用：独立的 Python 运行环境与依赖，和唱歌、VST3 各用一套，互不借用也不改版本。分轨、听写、识谱都要它。": "Used inside the ears only: an independent Python runtime and dependencies, separate from singing and VST3, with no shared packages or versions. Separation, transcription and scoring all need it.",
+    "只列出还没装的。全部装完后这一块会自动收起，之后仍能在「耳朵状态」里检查和移除。": "Only what is still missing is listed. Once everything is installed this block folds away; the ears status card still offers the check and removal.",
+    "管理安装": "Manage installation",
+    "管理耳朵文件": "Manage ears files",
+    "耳朵已经全部装好。需要腾空间时可以在这里单独移除；移除后随时能重装。": "Everything the ears need is installed. Remove a piece here when you need the space; you can install it again at any time.",
+    "已安装的耳朵组件": "Installed ears components",
+    "已安装 {0} 项": "{0} installed",
+    "管理已安装": "Manage installed",
+    "收起管理": "Done managing",
+    "移除「{0}」？只会删除耳朵自己下载的文件，其他插件和工程不受影响。": "Remove “{0}”? Only the files the ears downloaded are deleted; other plugins and projects are unaffected.",
+    "装耳朵": "Install the ears",
+    "耳朵负责听：把混合音频拆成人声与伴奏、把词听成带时间的文字、把人声听成可改的谱。翻唱、有声书加音效、给已有视频重做声音都要它。": "The ears listen: split a mix into vocal and backing, turn words into timed text, and turn a vocal into an editable score. Covers, audiobooks with effects and re-scoring a video all need them.",
+    "它只用自己的一套环境，和唱歌、VST3 互不影响；现在跳过，以后在设置页「耳朵」里装也一样。": "They use their own environment, independent of singing and VST3. Skipping now is fine: the ears can be installed later from the 耳朵 tab in Settings.",
+    "耳朵已就绪：分轨、听写、识谱都能用。": "The ears are ready: separation, transcription and scoring all work.",
+    "耳朵尚未就绪，装好上面列出的各项即可。": "The ears are not ready yet; install the items listed above.",
+    "听写按语言各用一套：中文用 FunASR（重依赖会单独装进耳朵目录），英文用 Whisper Medium。这一步按界面语言装其中一套，另一种以后在设置页补装；它下载量最大，所以留到最后。": "Dictation uses one model per language: FunASR for Chinese (its heavy dependencies go into a separate environment under the ears folder) and Whisper Medium for English. This step installs the one matching the interface language; the other can be added later from Settings. It downloads the most, which is why it comes last.",
+    "听写（中文或英文任一种）": "Dictation (Chinese or English)",
+    "需要重新加载一次": "One reload needed",
+    "正在运行的宿主还在用安装前的耳朵代码，它报不出中文听写的真实状态——磁盘上已经装好的模型和环境不受影响，也不需要重装。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可。": "The running host still uses the ears code from before this install, so it cannot report the real state of Chinese dictation — the models and environment already on disk are unaffected and nothing needs reinstalling. Restart DSH once (or reload the AnyAudio plugin) and open this page again.",
+    "宿主仍在用安装前的耳朵代码：重启一次 DSH 后再看这一页。": "The host still runs the ears code from before this install: restart DSH once and look at this page again.",
+    "正在运行的宿主还在用安装前的耳朵代码：这里报不出中文听写的真实状态，磁盘上已经装好的东西不受影响。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可，不需要重装。": "The running host still uses the ears code from before this install, so the real state of Chinese dictation cannot be shown here; what is already on disk is unaffected. Restart DSH once (or reload the AnyAudio plugin) and open this page again — nothing needs reinstalling.",
+    "安装耳朵": "Install the ears",
+    "耳朵已安装": "Ears installed",
+    "已安装 {0} 个音源（SF2 {1} 个、VST3 {2} 个）": "{0} sources installed (SF2: {1}, VST3: {2})",
+    "约 {0} MB": "about {0} MB",
+    "安装所选": "Install selected",
+    "检查环境": "Check environment",
+    "耳朵组件已安装": "Ears components installed",
+    "正在安装…": "Installing…",
+    "已有一个安装任务在进行": "An install is already running",
+    "环境检查通过（{0}）": "Environment check passed ({0})",
+    "缺少依赖：{0}": "Missing dependencies: {0}",
+    "环境检查没有通过：{0}": "The environment check failed: {0}",
+    "未知原因": "unknown reason",
+    "耳朵运行环境还没装：先安装「耳朵基础环境」。": "The ears runtime is not installed yet: install the ears base environment first.",
+    "依赖没装全：请重新安装「耳朵基础环境」。": "The dependencies are incomplete: install the ears base environment again.",
+    "磁盘空间不足：换一个磁盘或先清理空间，再安装。": "Not enough disk space: free some space (or use another disk) and install again.",
+    "缺少耳朵组件：按需勾选后点击「安装所选」。": "An ears component is missing: tick what you need and press Install selected.",
+    "下载失败：网络或镜像不可用，稍后重试即可，已下载的部分不会重来。": "The download failed: the network or mirror is unavailable. Retry later — what already downloaded is kept.",
+    "移除失败": "Removal failed",
+    "已移除所选文件": "Selected files removed",
+    "耳朵文件": "Ears files",
+    "听写与识别": "Dictation and recognition",
+    "听写按语言各用一个模型：中文走 FunASR，英文走 Whisper Medium（达标配置）。指定语言能减少自动判断的误差；旧的 Whisper small 只会作为兼容兜底，不算达标。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。": "Dictation uses one model per language: FunASR for Chinese, Whisper Medium for English (the accepted configuration). Pinning the language removes detection errors; the old Whisper small is only a compatibility fallback and does not count. Ask for a three-pass separation in the tool call when the vocal needs to be cleaner.",
+    "听写用同一个多语模型；指定语言能减少自动判断的误差。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。": "Transcription uses one multilingual model; naming the language avoids detection errors. When a cleaner vocal is needed, ask the tool for a three-pass separation.",
+    "默认听写语言": "Default transcription language",
+    "自动判断": "Detect automatically",
+    "CPU 线程": "CPU threads",
     "音源（anyaudio_sources）": "Sound sources (anyaudio_sources)",
     "查询与安装音源；关闭后需到设置页安装音源": "Inspect and install sound sources; when off, install them from the settings page",
     "按频段加减；六段够用": "Boost or cut per band; six is plenty",
@@ -15262,6 +15343,9 @@
   };
   var LANG = detectLanguage(null);
   var PREFERENCE = "auto";
+  function language() {
+    return LANG;
+  }
   function setLanguage(value) {
     LANG = value === "en" ? "en" : "zh";
     return LANG;
@@ -15479,23 +15563,23 @@
   function canRedo(history) {
     return history.future.length > 0;
   }
-  function undo(history, current) {
-    if (history.past.length === 0) return { project: current, history };
+  function undo(history, current2) {
+    if (history.past.length === 0) return { project: current2, history };
     const previous = history.past[history.past.length - 1];
     return {
       project: previous,
       history: {
         past: history.past.slice(0, -1),
-        future: [current, ...history.future]
+        future: [current2, ...history.future]
       }
     };
   }
-  function redo(history, current) {
-    if (history.future.length === 0) return { project: current, history };
+  function redo(history, current2) {
+    if (history.future.length === 0) return { project: current2, history };
     const [next, ...rest] = history.future;
     return {
       project: next,
-      history: { past: [...history.past, current], future: rest }
+      history: { past: [...history.past, current2], future: rest }
     };
   }
 
@@ -15545,43 +15629,43 @@
       void reload();
     }, [reload]);
     const update = (0, import_react4.useCallback)((mutator, note) => {
-      const current = projectRef.current;
-      if (!current) return;
-      const draft = structuredClone(current);
+      const current2 = projectRef.current;
+      if (!current2) return;
+      const draft = structuredClone(current2);
       const next = mutator(draft) ?? draft;
       next.durationSec = contentEndSec(next);
       if (note) {
         next.history = [...next.history, { at: nowIso(), by: "user", note }];
       }
-      trailRef.current = pushHistory(trailRef.current, current);
+      trailRef.current = pushHistory(trailRef.current, current2);
       setTrailVersion((value) => value + 1);
       adopt(next);
       setDirty(true);
     }, [adopt]);
     const undo2 = (0, import_react4.useCallback)(() => {
-      const current = projectRef.current;
-      if (!current) return;
-      const step = undo(trailRef.current, current);
-      if (step.project === current) return;
+      const current2 = projectRef.current;
+      if (!current2) return;
+      const step = undo(trailRef.current, current2);
+      if (step.project === current2) return;
       trailRef.current = step.history;
       setTrailVersion((value) => value + 1);
       adopt(step.project);
       setDirty(true);
     }, [adopt]);
     const redo2 = (0, import_react4.useCallback)(() => {
-      const current = projectRef.current;
-      if (!current) return;
-      const step = redo(trailRef.current, current);
-      if (step.project === current) return;
+      const current2 = projectRef.current;
+      if (!current2) return;
+      const step = redo(trailRef.current, current2);
+      if (step.project === current2) return;
       trailRef.current = step.history;
       setTrailVersion((value) => value + 1);
       adopt(step.project);
       setDirty(true);
     }, [adopt]);
     const save = (0, import_react4.useCallback)(async () => {
-      const current = projectRef.current;
-      if (!current) return;
-      await saveProject(root, current);
+      const current2 = projectRef.current;
+      if (!current2) return;
+      await saveProject(root, current2);
       await api(draftUrl2(root, projectId), { method: "DELETE" });
       setDirty(false);
       setHasDraft(false);
@@ -15591,6 +15675,13 @@
       await api(draftUrl2(root, projectId), { method: "DELETE" });
       await reload();
     }, [root, projectId, reload]);
+    const refreshMaterials = (0, import_react4.useCallback)(async () => {
+      try {
+        const data = await api(`/clipbay/project?root=${encodeURIComponent(root)}&id=${encodeURIComponent(projectId)}`);
+        setMaterials(data.materials ?? []);
+      } catch {
+      }
+    }, [root, projectId]);
     void trailVersion;
     return {
       status,
@@ -15600,6 +15691,7 @@
       dirty,
       hasDraft,
       reload,
+      refreshMaterials,
       update,
       undo: undo2,
       redo: redo2,
@@ -15730,7 +15822,7 @@
     const targetGain = 10 ** (targetDb / 20);
     const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
     const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
-    let current = 1;
+    let current2 = 1;
     for (let i = 0; i < frames; i++) {
       const db = 20 * Math.log10(envelope[i] + 1e-9);
       let wanted = 1;
@@ -15738,15 +15830,40 @@
         const amount = Math.min(1, (db - thresholdDb) / 20);
         wanted = targetGain ** amount;
       }
-      const coefficient = wanted < current ? attack : release;
-      current = coefficient * current + (1 - coefficient) * wanted;
-      curve[i] = current;
+      const coefficient = wanted < current2 ? attack : release;
+      current2 = coefficient * current2 + (1 - coefficient) * wanted;
+      curve[i] = current2;
     }
     return curve;
   }
   function pitchFactor(fx) {
     const resolved = resolveFx(fx);
     return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
+  }
+  function stretchChannels(channels, factor) {
+    const frames = channels[0].length;
+    const outFrames = Math.max(1, Math.round(frames / factor));
+    const grain = Math.max(64, Math.round(0.06 * 44100));
+    const hopOut = Math.floor(grain / 2);
+    const window2 = new Float32Array(grain);
+    for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
+    return channels.map((source) => {
+      const out = new Float32Array(outFrames);
+      const weight = new Float32Array(outFrames);
+      for (let start = 0; start < outFrames; start += hopOut) {
+        const sourceStart = Math.round(start * factor);
+        for (let i = 0; i < grain; i++) {
+          const target = start + i;
+          if (target >= outFrames) break;
+          const from = sourceStart + i;
+          if (from >= source.length) break;
+          out[target] += source[from] * window2[i];
+          weight[target] += window2[i];
+        }
+      }
+      for (let i = 0; i < outFrames; i++) if (weight[i] > 1e-6) out[i] /= weight[i];
+      return out;
+    });
   }
 
   // src/client/clipbay/mix-params.js
@@ -15965,7 +16082,7 @@
       nodes,
       effects: usable,
       effectTypes: usable.map((entry) => entry.effectType ?? entry.fx.type),
-      pitchFx: built.find((entry) => entry.fx.type === "pitch")?.fx ?? null,
+      pitchFx: built.filter((entry) => entry.fx.type === "pitch").map((entry) => entry.fx),
       duckCurves: usable.filter((entry) => entry.duckGain).map((entry) => ({ fx: entry.fx, gain: entry.duckGain })),
       dispose() {
         for (const node of nodes) {
@@ -15979,7 +16096,8 @@
   }
   function updateFxChain(built, chain) {
     if (!built) return true;
-    const wanted = resolveChain(chain);
+    const resolved = resolveChain(chain);
+    const wanted = resolved.filter((fx) => fx.type !== "pitch");
     if (wanted.length !== built.effects.length) return false;
     for (let index = 0; index < wanted.length; index++) {
       const fx = wanted[index];
@@ -16035,7 +16153,12 @@
           break;
       }
     }
+    const pitchWanted = resolved.filter((fx) => fx.type === "pitch");
+    if (pitchKey(pitchWanted) !== pitchKey(built.pitchFx)) return false;
     return true;
+  }
+  function pitchKey(list) {
+    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
   }
   function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
     if (!gainNode || !curve || curve.length === 0) return;
@@ -16046,9 +16169,29 @@
     const span = count / pointsPerSecond;
     gainNode.gain.setValueCurveAtTime(slice, when, span);
   }
-  function chainPlaybackRate(chain) {
-    const fx = resolveChain(chain).find((entry) => entry.type === "pitch");
-    return fx ? pitchFactor(resolveFx(fx)) : 1;
+  function chainPitch(chain) {
+    const list = resolveChain(chain).filter((fx) => fx.type === "pitch");
+    if (list.length === 0) return { factor: 1, stretch: 1, playbackRate: 1, preservePitch: false };
+    let factor = 1;
+    let stretch = 1;
+    let playbackRate = 1;
+    for (const fx of list) {
+      const resolved = resolveFx(fx);
+      const part = pitchFactor(resolved);
+      factor *= part;
+      if (resolved.preservePitch) stretch *= part;
+      else playbackRate *= part;
+    }
+    return { factor, stretch, playbackRate, preservePitch: stretch !== 1 };
+  }
+  function stretchBuffer(context, buffer, factor) {
+    if (!(factor > 0) || Math.abs(factor - 1) < 1e-9 || !buffer) return buffer;
+    const channels = [];
+    for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
+    const stretched = stretchChannels(channels, factor);
+    const out = context.createBuffer(channels.length, stretched[0].length, buffer.sampleRate);
+    for (let index = 0; index < channels.length; index++) out.copyToChannel(stretched[index], index);
+    return out;
   }
 
   // src/client/clipbay/audio.js
@@ -16127,9 +16270,12 @@
         if (!(length > 0)) continue;
         const clipStart = Number(item.startSec) || 0;
         if (clipStart + length <= start) continue;
+        const { factor, stretch, playbackRate } = chainPitch(item.fx);
+        const speed = factor > 0 ? factor : 1;
         const skipped = Math.max(0, start - clipStart);
-        const duration = length - skipped;
-        if (!(duration > 0)) continue;
+        const sourceSkipped = Math.min(length, skipped * speed);
+        const sourceDuration = length - sourceSkipped;
+        if (!(sourceDuration > 0)) continue;
         const params = itemParams(item, track);
         const itemGain = item.muted ? 0 : params.gain;
         out.push({
@@ -16137,18 +16283,27 @@
           trackId: track.id,
           material: item.material,
           when: Math.max(0, clipStart - start),
-          duration,
-          inSec: (Number(item.inSec) || 0) + skipped,
+          // The slot, in timeline seconds: the playhead and the clip's place on the
+          // timeline are described in these, and a speed change must not move it.
+          duration: length - skipped,
+          // The part of the material that is still ahead, in material seconds, and
+          // where it starts. `duration / speed` is how long it takes to play.
+          sourceDuration,
+          speed,
+          stretch,
+          playbackRate,
+          inSec: (Number(item.inSec) || 0) + sourceSkipped,
           // The two factors are kept apart as well as multiplied: the graph applies
           // them on separate nodes so a track fader never overwrites a clip fade.
           trackGain,
           itemGain,
           gain: trackGain * itemGain,
           pan: params.pan,
-          // Fades are relative to the clip, so a clip entered mid-way keeps only
-          // the part of its fade the playhead has not passed yet.
-          fadeInSec: Math.max(0, params.fadeInSec - skipped),
-          fadeOutSec: Math.min(params.fadeOutSec, duration)
+          // Fades are shaped on the material (the renderer applies them before its
+          // speed change), so the part already played is taken off in material
+          // seconds as well.
+          fadeInSec: Math.max(0, params.fadeInSec - sourceSkipped),
+          fadeOutSec: Math.min(params.fadeOutSec, sourceDuration)
         });
       }
     }
@@ -16179,7 +16334,7 @@
       get(materialId) {
         if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId));
         if (pending.has(materialId)) return pending.get(materialId);
-        const request = fetch(materialUrl(root, projectId, materialId)).then((response) => {
+        const request2 = fetch(materialUrl(root, projectId, materialId)).then((response) => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return response.arrayBuffer();
         }).then((data) => context.decodeAudioData(data)).then(asStereo).then((buffer) => {
@@ -16190,8 +16345,8 @@
           pending.delete(materialId);
           throw error;
         });
-        pending.set(materialId, request);
-        return request;
+        pending.set(materialId, request2);
+        return request2;
       }
     };
   }
@@ -16206,6 +16361,7 @@
     }, []);
     const contextRef = (0, import_react5.useRef)(null);
     const cacheRef = (0, import_react5.useRef)(null);
+    const stretchRef = (0, import_react5.useRef)(/* @__PURE__ */ new Map());
     const sourcesRef = (0, import_react5.useRef)([]);
     const masterRef = (0, import_react5.useRef)(null);
     const masterChainRef = (0, import_react5.useRef)(null);
@@ -16339,17 +16495,28 @@
       };
       setError("");
       setPlaying(true);
+      const stretchedBufferFor = (material, buffer, factor) => {
+        const key = `${material}@${factor}`;
+        const cache2 = stretchRef.current;
+        const cached = cache2.get(key);
+        if (cached) return cached;
+        const stretched = stretchBuffer(context, buffer, factor);
+        if (cache2.size >= 3) cache2.delete(cache2.keys().next().value);
+        cache2.set(key, stretched);
+        return stretched;
+      };
       const scheduleOne = (entry, buffer) => {
         const source = context.createBufferSource();
-        source.buffer = buffer;
         const fade = context.createGain();
         const itemLevel = context.createGain();
         itemLevel.gain.value = entry.gain;
         const clipStart = startedAtRef.current + entry.when;
-        const offset = Math.max(0, entry.inSec);
-        const duration = Math.max(0, Math.min(entry.duration, buffer.duration - offset));
-        if (!(duration > 0)) return null;
-        scheduleFades(fade.gain, clipStart, duration, entry.fadeInSec, entry.fadeOutSec);
+        const speed = Number(entry.speed) > 0 ? Number(entry.speed) : 1;
+        const sourceIn = Math.max(0, entry.inSec);
+        const sourceSpan = Math.max(0, Math.min(entry.sourceDuration ?? entry.duration, buffer.duration - sourceIn));
+        if (!(sourceSpan > 0)) return null;
+        const audibleSec = sourceSpan / speed;
+        scheduleFades(fade.gain, clipStart, audibleSec, entry.fadeInSec / speed, entry.fadeOutSec / speed);
         const splitter = context.createChannelSplitter(2);
         const merger = context.createChannelMerger(2);
         const panLeft = context.createGain();
@@ -16372,10 +16539,21 @@
         panLeft.connect(merger, 0, 0);
         panRight.connect(merger, 0, 1);
         merger.connect(master);
-        const rate = chainPlaybackRate(item?.fx);
-        if (rate !== 1) source.playbackRate.value = rate;
-        const tailSec = needsTail(item?.fx) ? Math.max(0, Math.min(PREVIEW_TAIL_SEC, buffer.duration - offset - duration)) : 0;
-        source.start(clipStart, offset, duration + tailSec);
+        const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
+        let playBuffer = buffer;
+        let playOffset = sourceIn;
+        let playSpan = sourceSpan;
+        const playbackRate = Number(entry.playbackRate) > 0 ? Number(entry.playbackRate) : 1;
+        if (stretch !== 1) {
+          playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
+          playOffset = sourceIn / stretch;
+          playSpan = sourceSpan / stretch;
+        }
+        source.buffer = playBuffer;
+        if (playbackRate !== 1) source.playbackRate.value = playbackRate;
+        const tailSec = needsTail(item?.fx) ? Math.max(0, Math.min(PREVIEW_TAIL_SEC, buffer.duration - sourceIn - sourceSpan)) : 0;
+        const tailInBuffer = stretch !== 1 ? tailSec / stretch : tailSec;
+        source.start(clipStart, playOffset, playSpan + tailInBuffer);
         return {
           source,
           fade,
@@ -16466,6 +16644,7 @@
     (0, import_react5.useEffect)(() => () => {
       tokenRef.current++;
       stopSources();
+      stretchRef.current.clear();
       if (contextRef.current) {
         contextRef.current.close().catch(() => {
         });
@@ -16919,22 +17098,93 @@
     return { project: next, note: t("设置总线效果链（{0}）", describeFxChain(next.masterFx)) };
   }
 
+  // src/client/clipbay/track-style.js
+  var SHADES = {
+    sing: ["#5fd8c0", "#8fe4d3", "#3fb8a2"],
+    instrument: ["#81a6ff", "#a8c1ff", "#5f88e8"],
+    sfx: ["#eeac64", "#f2c692", "#d08e44"],
+    tts: ["#a58bf6", "#c0adf9", "#8a6ae0"],
+    other: ["#8f98a8", "#aab2c0", "#73798a"]
+  };
+  var FAMILY_LABEL = {
+    sing: { zh: "演唱", en: "Vocals" },
+    instrument: { zh: "音源", en: "Instruments" },
+    sfx: { zh: "音效", en: "Effects" },
+    tts: { zh: "配音", en: "Voice" },
+    other: { zh: "其他", en: "Other" }
+  };
+  function trackFamily(track, materialById) {
+    const materials = (track?.items ?? []).map((item) => materialById?.get?.(item.material)).filter(Boolean);
+    if (materials.some((material) => material.kind === "sing")) return "sing";
+    switch (track?.category) {
+      case "music":
+        return "instrument";
+      case "tts":
+        return "tts";
+      case "foley":
+      case "ambience":
+        return "sfx";
+      default:
+        return "other";
+    }
+  }
+  function trackStyles(tracks, materialById) {
+    const counts = /* @__PURE__ */ new Map();
+    const styles = /* @__PURE__ */ new Map();
+    for (const track of tracks ?? []) {
+      const family = trackFamily(track, materialById);
+      const index = counts.get(family) ?? 0;
+      counts.set(family, index + 1);
+      styles.set(track.id, { family, shade: index % 3, color: SHADES[family][index % 3] });
+    }
+    return styles;
+  }
+
+  // src/client/clipbay/copy.js
+  function tr(zh, en) {
+    return language() === "en" ? en : zh;
+  }
+
+  // src/client/clipbay/roll-hook.js
+  var current = null;
+  var listeners = /* @__PURE__ */ new Set();
+  function currentPianoRoll() {
+    return current;
+  }
+  function subscribePianoRoll(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  function canEditScore(track, materialById) {
+    for (const item of track?.items ?? []) {
+      const material = materialById?.get?.(item.material);
+      if (material?.kind === "sing") return true;
+    }
+    return false;
+  }
+  function scoreTargets(track, materialById) {
+    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing").map((item) => ({
+      itemId: item.id,
+      materialId: item.material,
+      startSec: Number(item.startSec) || 0,
+      inSec: Number(item.inSec) || 0,
+      outSec: Number(item.outSec) || 0
+    })).sort((a, b) => a.startSec - b.startSec);
+  }
+
   // src/client/clipbay/timeline.js
   var TRACK_HEIGHT = 52;
+  var TRACK_HEIGHT_COMPACT = 40;
   var HEAD_WIDTH = 148;
   var HEAD_MIN = 120;
   var HEAD_MAX = 340;
   var RULER_HEIGHT = 22;
   var EDGE_GRAB = 6;
-  var CATEGORY_COLOR = {
-    music: "#4f7cff",
-    "music-stem": "#6d8cff",
-    tts: "#2ea36b",
-    ambience: "#3aa0a8",
-    foley: "#c9822a",
-    "video-audio": "#a06cc0",
-    other: "#7a7a7a"
-  };
+  function usePianoRoll() {
+    const [roll, setRoll] = (0, import_react8.useState)(() => currentPianoRoll());
+    (0, import_react8.useEffect)(() => subscribePianoRoll(() => setRoll(currentPianoRoll())), []);
+    return roll;
+  }
   function rulerStep(scale) {
     const candidates = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
     for (const step of candidates) {
@@ -16993,13 +17243,12 @@
       }
     }, marks);
   }
-  function Clip({ item, track, peaks, scale, height, selected, preview, audible = true, onPointerDown, onSelect }) {
+  function Clip({ item, track, peaks, scale, height, color, selected, preview, audible = true, onPointerDown, onSelect, onOpen }) {
     const lengthSec = itemLengthSec(item);
     const dragging = preview && preview.itemId === item.id && preview.trackId === track.id;
     const offset = dragging ? preview.deltaSec * scale : 0;
     const width = Math.max(2, lengthSec * scale);
     const left = item.startSec * scale + offset;
-    const color = CATEGORY_COLOR[track.category] || CATEGORY_COLOR.other;
     const fadeIn = Math.min(width / 2, (Number(item.fadeInSec) || 0) * scale);
     const fadeOut = Math.min(width / 2, (Number(item.fadeOutSec) || 0) * scale);
     const dimmed = track.muted || item.muted || !audible;
@@ -17010,6 +17259,14 @@
         onClick: (event) => {
           event.stopPropagation();
           onSelect();
+        },
+        // A single click only selects. The right column stays as it is — someone
+        // working with the column collapsed asked not to have it jump open on every
+        // click — and a double click is the deliberate way in (方案 §3: 「收起后单击不
+        // 主动展开，双击或点属性才打开」).
+        onDoubleClick: (event) => {
+          event.stopPropagation();
+          onOpen?.();
         },
         style: {
           position: "absolute",
@@ -17055,7 +17312,7 @@
       })
     );
   }
-  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", onSelect, onEdit }) {
+  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenScore }) {
     const [name, setName] = (0, import_react8.useState)(track.name);
     const [editing, setEditing] = (0, import_react8.useState)(false);
     (0, import_react8.useEffect)(() => {
@@ -17102,6 +17359,9 @@
           left: 0,
           zIndex: 2,
           background: active ? `linear-gradient(${C.soft}, ${C.soft}), ${surface}` : surface,
+          // The family's colour, as the 3px inset stripe the draft puts on every head:
+          // it survives the head being dark, scrolled over, or out of focus.
+          boxShadow: style ? `inset 3px 0 ${style.color}` : "none",
           // A track silenced by someone else's solo greys out rather than
           // disappearing: it is still there to be clicked and un-soloed.
           opacity: audible ? 1 : 0.5
@@ -17133,6 +17393,26 @@
           title: t("双击改名"),
           style: { fontSize: 11, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
         }, track.name),
+        // 改谱 lives on the head because the entry is per singing track (方案 §4).
+        // It is drawn only when a 卷帘窗 is registered *and* this track has a sing
+        // material — a build without the editor shows no button at all, rather than
+        // a disabled one that explains itself in a tooltip.
+        showScoreEntry ? h(Btn, {
+          onClick: (event) => {
+            event.stopPropagation();
+            onOpenScore?.();
+          },
+          title: tr("打开卷帘窗改谱", "Open the note editor"),
+          style: {
+            padding: "0 4px",
+            fontSize: 9,
+            lineHeight: 1.5,
+            flex: "0 0 auto",
+            color: "#a5d6ff",
+            borderColor: "#4c6e99",
+            background: "#213953"
+          }
+        }, tr("改谱", "Notes")) : null,
         h(Btn, {
           kind: track.muted ? "primary" : "plain",
           onClick: (event) => {
@@ -17160,10 +17440,9 @@
           style: { padding: "0 3px", fontSize: 9, lineHeight: 1.4 }
         }, "✕")
       ),
-      // The measured level of what is on this track (improvement plan 03, I-38).
-      // A track has no fader any more, so this row is the whole story of how loud
-      // the group is — and with no number there, the only way to compare seven
-      // tracks was to select each clip and read its properties.
+      // The measured level of what is on this track (improvement plan 03, I-38),
+      // and the family that decides the colour. A track has no fader any more, so
+      // this row is the whole story of how loud the group is.
       h(
         "div",
         {
@@ -17178,20 +17457,28 @@
             color: levelDb === null ? C.muted : C.good
           }
         },
-        h("span", null, levelDb === null ? t("电平未知") : `${levelDb.toFixed(1)} dBFS`),
-        levelDb !== null ? h("span", { style: { color: C.muted } }, t("素材")) : null
+        style ? h(
+          "span",
+          { style: { color: style.color, fontWeight: 600, flex: "0 0 auto" } },
+          FAMILY_LABEL[style.family]?.zh ?? ""
+        ) : null,
+        h(
+          "span",
+          { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+          levelDb === null ? t("电平未知") : `${levelDb.toFixed(1)} dBFS ${t("素材")}`
+        )
       )
     );
   }
-  function TrackRow({ track, peaksById, scale, active, headWidth, audible = true, levelDb = null, surface, onSelect, onEdit, drag, selection, onClipPointerDown, onClipSelect, range, onRangeStart }) {
-    const height = TRACK_HEIGHT;
+  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, range, onRangeStart }) {
+    const height = rowHeight;
     const band = range && range.trackId === track.id && range.toSec > range.fromSec;
     return h(
       "div",
       {
         style: { display: "flex", borderBottom: `1px solid ${C.border}` }
       },
-      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, onSelect, onEdit }),
+      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenScore }),
       h(
         "div",
         { style: { position: "relative", height, flex: 1, overflow: "hidden" }, "data-track-body": true },
@@ -17202,10 +17489,12 @@
           peaks: peaksById.get(item.material),
           scale,
           height,
+          color: style?.color,
           audible,
           selected: selection?.itemId === item.id,
           preview: drag.preview,
           onSelect: () => onClipSelect(track.id, item.id),
+          onOpen: () => onClipOpen?.(track.id, item.id),
           onPointerDown: (event) => onClipPointerDown(event, track, item)
         })),
         // The range the person dragged: drawn behind nothing, on top of the clips,
@@ -17232,14 +17521,17 @@
       )
     );
   }
-  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onUndo, onRedo, range, onRange, onClearSelection }) {
-    const [scale, setScale] = (0, import_react8.useState)(60);
+  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
     const [activeTrackId, setActiveTrackId] = (0, import_react8.useState)(project.tracks[0]?.id ?? null);
     const [headWidth, setHeadWidth] = (0, import_react8.useState)(HEAD_WIDTH);
     const peaksById = usePeaks(root, projectId, materials);
     const levelByMaterial = new Map(
       (materials ?? []).map((material) => [material.id, typeof material.rmsDb === "number" ? material.rmsDb : null])
     );
+    const materialById = new Map((materials ?? []).map((material) => [material.id, material]));
+    const styles = trackStyles(project.tracks, materialById);
+    const compact = rowHeight < TRACK_HEIGHT;
+    const roll = usePianoRoll();
     const trackLevel = (track) => {
       let loudest = null;
       for (const item of track.items ?? []) {
@@ -17299,23 +17591,23 @@
     (0, import_react8.useEffect)(() => {
       if (!rangeDrag) return void 0;
       const move = (event) => {
-        const current = rangeRef.current;
-        if (!current || current.pointerId !== event.pointerId) return;
+        const current2 = rangeRef.current;
+        if (!current2 || current2.pointerId !== event.pointerId) return;
         const target = event.target;
         const box = target?.closest?.("[data-track-body]")?.getBoundingClientRect();
         if (!box) return;
         const at = Math.max(0, Math.min(duration, (event.clientX - box.left) / scale));
         onRange?.({
-          trackId: current.trackId,
-          fromSec: Math.min(current.anchorSec, at),
-          toSec: Math.max(current.anchorSec, at)
+          trackId: current2.trackId,
+          fromSec: Math.min(current2.anchorSec, at),
+          toSec: Math.max(current2.anchorSec, at)
         });
       };
       const finish = () => {
-        const current = rangeRef.current;
+        const current2 = rangeRef.current;
         rangeRef.current = null;
         setRangeDrag(false);
-        if (!current) return;
+        if (!current2) return;
         if (range && range.toSec - range.fromSec < 0.05) {
           onRange?.(null);
           onClearSelection?.();
@@ -17353,20 +17645,20 @@
     (0, import_react8.useEffect)(() => {
       if (!drag) return void 0;
       const move = (event) => {
-        const current = dragRef.current;
-        if (!current || current.pointerId !== event.pointerId) return;
-        const deltaSec = (event.clientX - current.startX) / scale;
-        current.deltaSec = deltaSec;
-        current.moved = current.moved || Math.abs(event.clientX - current.startX) > 2;
-        setDrag({ ...current.payload, deltaSec });
+        const current2 = dragRef.current;
+        if (!current2 || current2.pointerId !== event.pointerId) return;
+        const deltaSec = (event.clientX - current2.startX) / scale;
+        current2.deltaSec = deltaSec;
+        current2.moved = current2.moved || Math.abs(event.clientX - current2.startX) > 2;
+        setDrag({ ...current2.payload, deltaSec });
       };
       const finish = (event) => {
-        const current = dragRef.current;
-        if (!current || current.pointerId !== event.pointerId) return;
+        const current2 = dragRef.current;
+        if (!current2 || current2.pointerId !== event.pointerId) return;
         dragRef.current = null;
         setDrag(null);
-        if (current.moved && Math.abs(current.deltaSec) > 1e-4) {
-          onCommit(current.deltaSec, current.payload);
+        if (current2.moved && Math.abs(current2.deltaSec) > 1e-4) {
+          onCommit(current2.deltaSec, current2.payload);
         }
       };
       window.addEventListener("pointermove", move);
@@ -17379,6 +17671,7 @@
       };
     }, [drag, scale, onCommit]);
     (0, import_react8.useEffect)(() => {
+      if (keyboardSuspended) return;
       const onKey = (event) => {
         const tag = event.target?.tagName;
         if (event.key === "Escape") {
@@ -17406,11 +17699,12 @@
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [selection, onEdit, onUndo, onRedo, onClearSelection]);
+    }, [selection, onEdit, onUndo, onRedo, onClearSelection, keyboardSuspended]);
     const seekTo = (0, import_react8.useCallback)((seconds) => {
       transport?.seek?.(Math.max(0, Math.min(duration, seconds)));
     }, [transport, duration]);
     (0, import_react8.useEffect)(() => {
+      if (keyboardSuspended) return;
       const onKey = (event) => {
         const target = event.target;
         const tag = target?.tagName;
@@ -17424,34 +17718,37 @@
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [transport]);
+    }, [transport, keyboardSuspended]);
     const dragPreview = drag ? { trackId: drag.trackId, itemId: drag.itemId, deltaSec: drag.deltaSec } : null;
     const playheadX = positionSec * scale;
+    const scrollerRef = (0, import_react8.useRef)(null);
+    const [visibleRows, setVisibleRows] = (0, import_react8.useState)(0);
+    (0, import_react8.useEffect)(() => {
+      const node = scrollerRef.current;
+      if (!node) return void 0;
+      const read = () => {
+        const height = node.clientHeight - RULER_HEIGHT;
+        setVisibleRows(Math.max(0, Math.floor(height / rowHeight)));
+        onVisibleSpan?.(Math.max(0, node.clientWidth - headWidth) / scale);
+      };
+      read();
+      if (typeof ResizeObserver !== "function") return void 0;
+      const observer = new ResizeObserver(read);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, [rowHeight, headWidth, scale, onVisibleSpan]);
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: 6, flex: 1, minHeight: 0 } },
-      // One compact row. Every pixel here comes out of the track area, so the
-      // transport is icon-only (title carries the word) and the track count is
-      // printed once, in the header, not again beside the zoom.
-      h(
-        "div",
-        { style: { display: "flex", alignItems: "center", gap: 6, minHeight: 22 } },
-        h(Btn, {
-          onClick: () => transport?.playing ? transport.pause() : transport?.play?.(),
-          kind: "primary",
-          title: transport?.playing ? t("暂停") : t("播放"),
-          style: { padding: "2px 10px", fontSize: 12, lineHeight: 1.3 }
-        }, transport?.playing ? "❚❚" : "▶"),
-        h("span", { style: { ...S.mono, fontSize: 11, minWidth: 92 } }, `${clockLabel(positionSec)} / ${clockLabel(duration)}`),
-        h("span", { style: { flex: 1 } }),
-        h(Btn, { onClick: () => setScale((value) => Math.max(10, value / 1.5)), title: t("缩小"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.5 } }, "−"),
-        h("span", { style: { ...S.mono, fontSize: 10, minWidth: 46, textAlign: "center" } }, `${Math.round(scale)} px/s`),
-        h(Btn, { onClick: () => setScale((value) => Math.min(600, value * 1.5)), title: t("放大"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.5 } }, "+")
-      ),
+      // The transport moved into the panel's tool row (交互稿 二稿 §3: 标题行只放
+      // 返回、工程名、保存、撤销重做、添加到对话、导出；播放与缩放归工具栏). What is
+      // left here is the track area itself, so every pixel of this component is
+      // height the person can see a track in.
       transport?.error ? h("div", { style: S.notice("error") }, transport.error) : null,
       h(
         "div",
         {
+          ref: scrollerRef,
           // The only scrolling area in the panel: the transport row above and the
           // ruler inside stay put, so the person never loses the time reference
           // while scrolling a tall project.
@@ -17508,16 +17805,38 @@
             track,
             peaksById,
             scale,
+            rowHeight,
+            style: styles.get(track.id) ?? null,
+            compact,
+            showScoreEntry: Boolean(roll) && (roll.canEdit ? Boolean(roll.canEdit(track, materialById)) : canEditScore(track, materialById)),
+            // The context is built here, where the arrangement and the transport
+            // already are; the panel decides what to do with it.
+            onOpenScore: () => onOpenScore?.({
+              root,
+              projectId,
+              project,
+              track,
+              materials,
+              targets: scoreTargets(track, materialById),
+              selection,
+              onEdit,
+              transport,
+              // 应用改谱后重新读素材索引，波形与电平立刻跟上新素材 (方案 §4 第 5 条)。
+              refreshMaterials,
+              // 卷帘窗把「所选音+歌词」发布回来，添加到对话用它 (方案 §4 第 6 条)。
+              onMentionPayload
+            }),
             headWidth,
             audible: audibleByTrack.get(track.id) !== false,
             levelDb: trackLevel(track),
             active: track.id === activeTrackId,
             onSelect: () => setActiveTrackId(track.id),
-            onEdit: (request) => onEdit?.({ ...request, trackId: track.id }),
+            onEdit: (request2) => onEdit?.({ ...request2, trackId: track.id }),
             drag: { preview: dragPreview },
             selection,
             onClipPointerDown: startDrag,
             onClipSelect: (trackId, itemId) => onSelect?.(trackId, itemId),
+            onClipOpen,
             range,
             surface,
             onRangeStart: startRange
@@ -17535,6 +17854,15 @@
             }
           })
         )
+      ),
+      // The capacity line from 交互稿 二稿 §3: 「完整可见 9 / 13 轨」. It answers
+      // "why is there a compact mode" in place, with a measured number — and no
+      // pixel figure, which says nothing to the person editing the track.
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 8, minHeight: 14, fontSize: 10, color: C.muted } },
+        h("span", null, `${tr("完整可见", "Fully visible")} ${Math.min(visibleRows, project.tracks.length)} / ${project.tracks.length} ${t("轨")}`),
+        h("span", { style: { flex: 1 } })
       )
     );
   }
@@ -17561,8 +17889,9 @@
     }
     return { count, label };
   }
-  function MaterialBin({ root, projectId, materials, project, onDeleted }) {
-    const [open, setOpen] = (0, import_react9.useState)(false);
+  function MaterialBin({ root, projectId, materials, project, onDeleted, docked = false, onClose }) {
+    const [openState, setOpen] = (0, import_react9.useState)(false);
+    const open = docked || openState;
     const [playing, setPlaying] = (0, import_react9.useState)(null);
     const [error, setError] = (0, import_react9.useState)("");
     const [busy, setBusy] = (0, import_react9.useState)(null);
@@ -17610,9 +17939,16 @@
     return h(
       "div",
       {
-        style: { border: `1px solid ${C.border}`, borderRadius: 8, display: "flex", flexDirection: "column" }
+        style: docked ? { display: "flex", flexDirection: "column", minHeight: 0 } : { border: `1px solid ${C.border}`, borderRadius: 8, display: "flex", flexDirection: "column" }
       },
-      h(
+      docked ? h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "0 0 6px" } },
+        h("span", { style: S.chip }, `${rows.length}`),
+        orphans.length > 0 ? h("span", { style: { ...S.chip, borderColor: C.warn, color: C.warn } }, `${orphans.length} ${t("条未被引用")}`) : null,
+        h("span", { style: { flex: 1 } }),
+        h("span", { style: { ...S.desc, fontWeight: 400 } }, totalBytes > 0 ? `${(totalBytes / 1048576).toFixed(1)} MB` : "")
+      ) : h(
         "div",
         {
           onClick: () => setOpen(!open),
@@ -17623,13 +17959,61 @@
         h("span", { style: S.chip }, `${rows.length}`),
         orphans.length > 0 ? h("span", { style: { ...S.chip, borderColor: C.warn, color: C.warn } }, `${orphans.length} ${t("条未被引用")}`) : null,
         h("span", { style: { flex: 1 } }),
-        h("span", { style: { ...S.desc, fontWeight: 400 } }, totalBytes > 0 ? `${(totalBytes / 1048576).toFixed(1)} MB` : "")
+        h("span", { style: { ...S.desc, fontWeight: 400 } }, totalBytes > 0 ? `${(totalBytes / 1048576).toFixed(1)} MB` : ""),
+        onClose ? h(Btn, { onClick: (event) => {
+          event.stopPropagation();
+          onClose();
+        }, style: tinyBtn }, "✕") : null
       ),
       open ? h(
         "div",
-        { style: { borderTop: `1px solid ${C.border}`, padding: "4px 8px 6px", display: "flex", flexDirection: "column", gap: 4 } },
+        {
+          style: docked ? { display: "flex", flexDirection: "column", gap: 4, minHeight: 0, overflow: "auto" } : { borderTop: `1px solid ${C.border}`, padding: "4px 8px 6px", display: "flex", flexDirection: "column", gap: 4 }
+        },
         error ? h("p", { style: { ...S.desc, color: C.bad, margin: 0 } }, error) : null,
-        rows.length === 0 ? h("p", { style: { ...S.desc, margin: 0 } }, t("这个工程还没有素材。")) : h(
+        rows.length === 0 ? h("p", { style: { ...S.desc, margin: 0 } }, t("这个工程还没有素材。")) : docked ? h(
+          "div",
+          { style: { display: "flex", flexDirection: "column" } },
+          rows.map(({ material, count, label }) => h(
+            "div",
+            {
+              key: material.id,
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 0",
+                borderBottom: `1px solid ${C.border}`,
+                minWidth: 0
+              }
+            },
+            h(
+              "div",
+              { style: { flex: 1, minWidth: 0 } },
+              h("div", {
+                title: material.source?.label || label || material.id,
+                style: { fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+              }, material.source?.label || label || material.id),
+              h("div", {
+                style: {
+                  fontSize: 10,
+                  color: C.muted,
+                  fontVariantNumeric: "tabular-nums",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap"
+                }
+              }, `${material.kind} · ${Number(material.durationSec || 0).toFixed(2)}s · ${typeof material.rmsDb === "number" ? dbLabel(material.rmsDb) : t("未知")} · ` + (count ? `${count} ${t("个片段")}` : t("未引用")))
+            ),
+            h(Btn, { onClick: () => preview(material.id), style: tinyBtn, title: tr("试听这段素材", "Preview this material") }, playing === material.id ? "⏸" : "▶"),
+            count === 0 ? h(Btn, {
+              onClick: () => remove(material.id),
+              disabled: busy === material.id,
+              style: { ...tinyBtn, borderColor: C.bad, color: C.bad },
+              title: t("删除这个没有被引用的素材（不可撤销）")
+            }, busy === material.id ? "…" : "✕") : null
+          ))
+        ) : h(
           "table",
           { style: { width: "100%", borderCollapse: "collapse", fontSize: 11 } },
           h(
@@ -17780,6 +18164,106 @@
   }
 
   // src/client/clipbay/fx-editor.js
+  var FX_FIELD_RANGES = {
+    eq: { freqHz: [20, 2e4], gainDb: [-24, 24], q: [0.1, 18] },
+    compressor: {
+      thresholdDb: [-60, 0],
+      ratio: [1, 20],
+      attackSec: [1e-3, 1],
+      releaseSec: [0.01, 2],
+      kneeDb: [0, 40],
+      makeupDb: [-24, 24]
+    },
+    limiter: { ceilingDb: [-12, 0], releaseSec: [0.01, 2] },
+    reverb: { roomSize: [0, 1], damping: [0, 1], wet: [0, 1], dry: [0, 1], width: [0, 1] },
+    delay: { timeSec: [0.01, 2], feedback: [0, 0.95], wet: [0, 1], dry: [0, 1] },
+    duck: { targetDb: [-40, 0], thresholdDb: [-60, 0], attackSec: [1e-3, 1], releaseSec: [0.01, 2] },
+    pitch: { rate: [0.25, 4], pitchSemitones: [-12, 12] }
+  };
+  function fieldRange(type, field2) {
+    return FX_FIELD_RANGES[type]?.[field2] ?? null;
+  }
+  function readFieldNumber(raw, range) {
+    const text = String(raw ?? "").trim();
+    if (text === "") return { kind: "blank", value: null };
+    const number = Number(text);
+    if (!Number.isFinite(number)) return { kind: "invalid", value: null };
+    if (!range) return { kind: "ok", value: number };
+    const [min, max] = range;
+    if (number < min || number > max) return { kind: "range", value: null, min, max };
+    return { kind: "ok", value: number };
+  }
+  function fieldFallbackNote(range, committed) {
+    if (!range) return t("已恢复为 {0}", committed);
+    return t("需在 {0}–{1}，已恢复为 {2}", range[0], range[1], committed);
+  }
+  function formatFieldNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? String(number) : "";
+  }
+  function NumericField({ type, field: field2, label, value, step, onValue }) {
+    const range = fieldRange(type, field2);
+    const [editing, setEditing] = (0, import_react2.useState)(false);
+    const [draft, setDraft] = (0, import_react2.useState)("");
+    const [note, setNote] = (0, import_react2.useState)("");
+    const verdict = editing ? readFieldNumber(draft, range) : { kind: "ok" };
+    const rejected = verdict.kind === "blank" || verdict.kind === "invalid" || verdict.kind === "range";
+    const shown = editing ? draft : formatFieldNumber(value);
+    const title = range ? `${range[0]} – ${range[1]}（步进 ${step || "0.1"}）` : void 0;
+    const commit = (text) => {
+      const result = readFieldNumber(text, range);
+      if (result.kind === "ok") {
+        onValue(result.value);
+        return true;
+      }
+      return false;
+    };
+    return h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", gap: 1, minWidth: 0 } },
+      h("span", { style: { fontSize: 9, color: C.muted, whiteSpace: "nowrap" } }, label),
+      h("input", {
+        // A text box, not `type="number"`: the browser sanitises an unfinished
+        // entry ("1.", "-", "") to an empty value, so a controlled number input
+        // cannot keep what the person is in the middle of typing. This one keeps
+        // the text and leaves the verdict to `readFieldNumber`, which is the only
+        // place that decides whether a number may reach the project.
+        type: "text",
+        inputMode: "decimal",
+        value: shown,
+        title,
+        onFocus: () => {
+          setEditing(true);
+          setDraft(formatFieldNumber(value));
+          setNote("");
+        },
+        onChange: (event) => {
+          const text = event.target.value;
+          setDraft(text);
+          if (commit(text)) setNote("");
+        },
+        onBlur: () => {
+          const result = readFieldNumber(draft, range);
+          setEditing(false);
+          if (result.kind === "ok") {
+            if (result.value !== Number(value)) onValue(result.value);
+            setNote("");
+            return;
+          }
+          setNote(fieldFallbackNote(range, formatFieldNumber(value)));
+        },
+        onKeyDown: (event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        },
+        style: {
+          ...S.input,
+          ...cellInput,
+          ...rejected && editing ? { borderColor: C.bad } : {}
+        }
+      }),
+      note ? h("span", { style: { fontSize: 9, color: C.warn, whiteSpace: "normal", lineHeight: 1.3 } }, note) : null
+    );
+  }
   var FX_LABELS2 = {
     eq: "EQ",
     compressor: "压缩",
@@ -17808,14 +18292,8 @@
       control
     );
   }
-  function numberField(label, value, onChange, { step = "0.1", min, max } = {}) {
-    return field(label, h(NumberInput, {
-      value,
-      step,
-      style: cellInput,
-      onChange: (next) => onChange(Number(next)),
-      title: min !== void 0 ? `${min} – ${max}` : void 0
-    }));
+  function numberField(type, field2, label, value, onValue, { step = "0.1" } = {}) {
+    return h(NumericField, { type, field: field2, label, value, step, onValue });
   }
   function sliderField(label, value, onChange, { min = 0, max = 1, step = 0.01 } = {}) {
     return h(
@@ -17849,17 +18327,17 @@
                 set({ bands: next });
               }
             })),
-            numberField("Hz", band.freqHz, (freqHz) => {
+            numberField("eq", "freqHz", "Hz", band.freqHz, (freqHz) => {
               const next = bands.slice();
               next[index] = { ...band, freqHz };
               set({ bands: next });
             }, { step: "10" }),
-            numberField("dB", band.gainDb, (gainDb) => {
+            numberField("eq", "gainDb", "dB", band.gainDb, (gainDb) => {
               const next = bands.slice();
               next[index] = { ...band, gainDb };
               set({ bands: next });
             }, { step: "0.5" }),
-            numberField("Q", band.q, (q) => {
+            numberField("eq", "q", "Q", band.q, (q) => {
               const next = bands.slice();
               next[index] = { ...band, q };
               set({ bands: next });
@@ -17880,19 +18358,19 @@
         return h(
           "div",
           { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 3 } },
-          numberField(t("阈值 dB"), fx.thresholdDb, (thresholdDb) => set({ thresholdDb }), { step: "1" }),
-          numberField(t("比率"), fx.ratio, (ratio) => set({ ratio }), { step: "0.5" }),
-          numberField(t("增益 dB"), fx.makeupDb, (makeupDb) => set({ makeupDb }), { step: "0.5" }),
-          numberField(t("起音 s"), fx.attackSec, (attackSec) => set({ attackSec }), { step: "0.005" }),
-          numberField(t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" }),
-          numberField(t("膝 dB"), fx.kneeDb, (kneeDb) => set({ kneeDb }), { step: "1" })
+          numberField("compressor", "thresholdDb", t("阈值 dB"), fx.thresholdDb, (thresholdDb) => set({ thresholdDb }), { step: "1" }),
+          numberField("compressor", "ratio", t("比率"), fx.ratio, (ratio) => set({ ratio }), { step: "0.5" }),
+          numberField("compressor", "makeupDb", t("增益 dB"), fx.makeupDb, (makeupDb) => set({ makeupDb }), { step: "0.5" }),
+          numberField("compressor", "attackSec", t("起音 s"), fx.attackSec, (attackSec) => set({ attackSec }), { step: "0.005" }),
+          numberField("compressor", "releaseSec", t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" }),
+          numberField("compressor", "kneeDb", t("膝 dB"), fx.kneeDb, (kneeDb) => set({ kneeDb }), { step: "1" })
         );
       case "limiter":
         return h(
           "div",
           { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-          numberField(t("封顶 dB"), fx.ceilingDb, (ceilingDb) => set({ ceilingDb }), { step: "0.5" }),
-          numberField(t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" })
+          numberField("limiter", "ceilingDb", t("封顶 dB"), fx.ceilingDb, (ceilingDb) => set({ ceilingDb }), { step: "0.5" }),
+          numberField("limiter", "releaseSec", t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" })
         );
       case "reverb":
         return h(
@@ -17911,8 +18389,8 @@
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-            numberField(t("时间 s"), fx.timeSec, (timeSec) => set({ timeSec }), { step: "0.01" }),
-            numberField(t("反馈"), fx.feedback, (feedback) => set({ feedback }), { step: "0.05" })
+            numberField("delay", "timeSec", t("时间 s"), fx.timeSec, (timeSec) => set({ timeSec }), { step: "0.01" }),
+            numberField("delay", "feedback", t("反馈"), fx.feedback, (feedback) => set({ feedback }), { step: "0.05" })
           ),
           sliderField(t("湿声"), fx.wet, (wet) => set({ wet })),
           sliderField(t("干声"), fx.dry, (dry) => set({ dry })),
@@ -17930,10 +18408,10 @@
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-            numberField(t("压低 dB"), fx.targetDb, (targetDb) => set({ targetDb }), { step: "0.5" }),
-            numberField(t("阈值 dB"), fx.thresholdDb, (thresholdDb) => set({ thresholdDb }), { step: "1" }),
-            numberField(t("起音 s"), fx.attackSec, (attackSec) => set({ attackSec }), { step: "0.01" }),
-            numberField(t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" })
+            numberField("duck", "targetDb", t("压低 dB"), fx.targetDb, (targetDb) => set({ targetDb }), { step: "0.5" }),
+            numberField("duck", "thresholdDb", t("阈值 dB"), fx.thresholdDb, (thresholdDb) => set({ thresholdDb }), { step: "1" }),
+            numberField("duck", "attackSec", t("起音 s"), fx.attackSec, (attackSec) => set({ attackSec }), { step: "0.01" }),
+            numberField("duck", "releaseSec", t("释放 s"), fx.releaseSec, (releaseSec) => set({ releaseSec }), { step: "0.01" })
           )
         );
       case "pitch":
@@ -17943,8 +18421,8 @@
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-            numberField(t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
-            numberField(t("半音"), fx.pitchSemitones, (pitchSemitones) => set({ pitchSemitones }), { step: "1" })
+            numberField("pitch", "rate", t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
+            numberField("pitch", "pitchSemitones", t("半音"), fx.pitchSemitones, (pitchSemitones) => set({ pitchSemitones }), { step: "1" })
           ),
           h(Switch, {
             checked: fx.preservePitch,
@@ -17957,9 +18435,18 @@
         return null;
     }
   }
+  var BUS_FORBIDDEN_EFFECTS = ["pitch"];
+  function addableEffectTypes(level) {
+    if (level !== "master") return FX_TYPES.slice();
+    return FX_TYPES.filter((type) => !BUS_FORBIDDEN_EFFECTS.includes(type));
+  }
+  function effectNeedsBusWarning(level, fx) {
+    return level === "master" && BUS_FORBIDDEN_EFFECTS.includes(fx?.type);
+  }
   function FxEditor({ level, chain, tracks, onChange, disabled, disabledHint }) {
     const list = Array.isArray(chain) ? chain : [];
     const title = level === "master" ? t("总线效果") : level === "track" ? t("轨道效果") : t("片段效果");
+    const addable = addableEffectTypes(level);
     const move = (index, delta) => {
       const target = index + delta;
       if (target < 0 || target >= list.length) return;
@@ -17999,7 +18486,7 @@
             value: "",
             options: [
               { value: "", label: t("+ 添加效果") },
-              ...FX_TYPES.map((type) => ({ value: type, label: t(FX_LABELS2[type]) }))
+              ...addable.map((type) => ({ value: type, label: t(FX_LABELS2[type]) }))
             ],
             onChange: (type) => {
               if (!type) return;
@@ -18033,6 +18520,20 @@
               style: tinyBtn2
             }, "✕")
           ),
+          // An older project's bus chain can still hold one. Saying what it does
+          // and offering the delete right there is the difference between a guard
+          // rail and a silent removal.
+          effectNeedsBusWarning(level, fx) ? h(
+            "div",
+            {
+              style: { ...S.notice("warn"), padding: "5px 6px", fontSize: 10, lineHeight: 1.45, display: "flex", flexDirection: "column", gap: 4 }
+            },
+            h("span", null, t("这个效果来自旧工程。总线没有自己的长度：试听里它不生效；导出会按它改变整首的长度——慢速会在结尾被截断，快速会提前结束并把剩余时长补成静音。建议删除后再导出。")),
+            h(Btn, {
+              onClick: () => onChange(list.filter((_, i) => i !== index)),
+              style: { ...tinyBtn2, alignSelf: "flex-start" }
+            }, t("删除这个效果"))
+          ) : null,
           h(FxParams, {
             fx,
             tracks,
@@ -18042,7 +18543,9 @@
               onChange(copy);
             }
           }),
-          FX_HINTS[fx.type] ? h("span", { style: { fontSize: 9, color: C.muted } }, t(FX_HINTS[fx.type])) : null
+          // The generic hint claims "与导出一致", which is exactly what is untrue
+          // on a bus; the warning above is the honest line there.
+          FX_HINTS[fx.type] && !effectNeedsBusWarning(level, fx) ? h("span", { style: { fontSize: 9, color: C.muted } }, t(FX_HINTS[fx.type])) : null
         );
       })
     );
@@ -18254,6 +18757,184 @@
 ${mentionText}`;
   }
 
+  // src/client/clipbay/entries.js
+  var CREATION_ENTRIES = [
+    {
+      id: "original",
+      label: { zh: "原创歌曲", en: "Original song" },
+      intent: {
+        zh: "主题、曲风、语言、声库、人声与伴奏分轨",
+        en: "subject, style, language, voicebank, vocal and backing on separate tracks"
+      },
+      prompt: {
+        zh: "帮我写一首关于夏末海边的中文流行歌，用绮萱演唱，主唱、钢琴、贝斯和鼓分轨，保留可编辑的人声谱。",
+        en: "Write me a Chinese pop song about the seaside at the end of summer, sung by 绮萱, with the vocal, piano, bass and drums on separate tracks, and keep an editable vocal score."
+      }
+    },
+    {
+      id: "cover",
+      label: { zh: "翻唱歌曲", en: "Cover song" },
+      intent: {
+        zh: "源文件、声库、保留伴奏，原唱参考轨可选",
+        en: "source file, voicebank, keep the backing, optional reference vocal"
+      },
+      prompt: {
+        zh: "用绮萱翻唱我附上的歌曲，保留原伴奏，主唱单独一轨，生成可编辑的带词谱。",
+        en: "Use 绮萱 to cover the song I attached, keep the original backing, put the lead vocal on its own track and give me an editable lyric score."
+      }
+    },
+    {
+      id: "score",
+      label: { zh: "配乐编曲", en: "Score and arrange" },
+      intent: {
+        zh: "场景、时长、配器、循环、是否避让旁白",
+        en: "scene, length, instruments, looping, ducking under narration"
+      },
+      prompt: {
+        zh: "为一段 60 秒的森林探索场景编曲，用钢琴和弦乐，能循环播放。",
+        en: "Score a 60-second forest exploration scene with piano and strings, and make it loopable."
+      }
+    },
+    {
+      id: "video",
+      label: { zh: "视频制作", en: "Video" },
+      intent: {
+        zh: "素材或故事、画面节奏、配音与配乐",
+        en: "material or story, picture rhythm, voice and music"
+      },
+      prompt: {
+        zh: "用我提供的照片制作 30 秒旅行短片，按音乐节奏切换画面，保留环境声。",
+        en: "Turn the photos I provide into a 30-second travel short film, cutting the picture to the music and keeping the ambience."
+      }
+    },
+    {
+      id: "resound",
+      label: { zh: "视频声音重制", en: "Redo video sound" },
+      intent: {
+        zh: "保留画面及指定对白，按动作重做环境与音效",
+        en: "keep the picture and the dialogue that stays, rebuild ambience and effects from the action"
+      },
+      prompt: {
+        zh: "保留视频画面和对白，按画面动作重新制作音效、环境音和配乐，各自独立成轨。",
+        en: "Keep the picture and the dialogue of this video, and rebuild the sound effects, ambience and score from what happens on screen, each on its own track."
+      }
+    },
+    {
+      id: "audiobook",
+      label: { zh: "有声书制作", en: "Audiobook" },
+      intent: {
+        zh: "文本制作与已有对白对轨，分别安排角色、音乐和音效",
+        en: "text or already-recorded dialogue, with roles, music and effects arranged separately"
+      },
+      prompt: {
+        zh: "我准备好有声书对轨干音，请先听一遍，根据情节加入氛围音、动作音效和配乐。",
+        en: "The dialogue for my audiobook is already recorded and in sync. Listen through it first, then add atmosphere, action effects and a score to fit the story."
+      }
+    },
+    {
+      id: "asmr",
+      label: { zh: "ASMR", en: "ASMR" },
+      intent: {
+        zh: "近距离轻声、左右空间、环境层次、避免突发响声",
+        en: "close whisper, left-right space, layered ambience, nothing sudden or loud"
+      },
+      prompt: {
+        zh: "制作一段雨夜书房 ASMR，轻声耳语、翻页声、窗外细雨分轨，避免突然的大声响。",
+        en: "Make an ASMR piece set in a study on a rainy night: whispered voices, turning pages and rain outside the window on separate tracks, and nothing sudden or loud."
+      }
+    }
+  ];
+  var ENTRY_ICONS = {
+    original: "M9 17V5l11-2v12M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    cover: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6",
+    score: "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4v4m8 2v4M8 16v4",
+    video: "M3 5h18v14H3zM10 9l5 3-5 3z",
+    resound: "M3 8v8m5-12v16m5-13v10m5-14v18m4-11v4",
+    audiobook: "M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15",
+    asmr: "M4 11a8 8 0 1 1 15 4c-3 4-3 7-7 7-3 0-4-2-4-4m0-7a4 4 0 1 1 7 2l-2 2"
+  };
+  function draftWithEntry(currentDraft, promptText, previous) {
+    const current2 = typeof currentDraft === "string" ? currentDraft : "";
+    const text = typeof promptText === "string" ? promptText : "";
+    if (text === "") return current2;
+    let base = current2;
+    if (typeof previous === "string" && previous !== "") {
+      const trimmed = base.replace(/\s+$/, "");
+      if (trimmed.endsWith(previous)) {
+        base = trimmed.slice(0, trimmed.length - previous.length).replace(/\s+$/, "");
+      }
+    }
+    if (base.trim() === "") return text;
+    return `${base.replace(/\s+$/, "")}
+${text}`;
+  }
+  function entryText(entry, lang) {
+    const pick = (field2) => field2 && (field2[lang] ?? field2.zh) || "";
+    return {
+      label: pick(entry?.label),
+      intent: pick(entry?.intent),
+      prompt: pick(entry?.prompt)
+    };
+  }
+
+  // src/client/clipbay/roll/material-edit.js
+  function setClipMaterial(project, { trackId, itemId, materialId, label }) {
+    if (!materialId || typeof materialId !== "string") throw new Error("缺少新素材标识");
+    const next = structuredClone(project);
+    const track = (next.tracks ?? []).find((entry) => entry.id === trackId);
+    if (!track) throw new Error(`找不到轨道「${trackId}」`);
+    const item = (track.items ?? []).find((entry) => entry.id === itemId);
+    if (!item) throw new Error(`找不到片段「${itemId}」`);
+    const previousMaterialId = item.material;
+    item.material = materialId;
+    if (typeof label === "string" && label.trim()) item.label = label.trim().slice(0, 24);
+    return {
+      project: next,
+      previousMaterialId,
+      note: `改谱后只替换片段「${item.label || item.id}」的演唱`
+    };
+  }
+
+  // src/client/clipbay/roll/api.js
+  var CLIENT_HEADER = { "x-any-audio-client": "any-audio/1" };
+  function query(params) {
+    return Object.entries(params).filter(([, value]) => value !== void 0 && value !== null && value !== "").map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
+  }
+  async function request(path, { method = "GET", body, signal } = {}) {
+    const response = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        ...CLIENT_HEADER,
+        ...body === void 0 ? {} : { "content-type": "application/json" }
+      },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal
+    });
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+    if (!response.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
+    return data;
+  }
+  function getDrafts(root, projectId) {
+    return request(`/clipbay/score/draft?${query({ root, project: projectId })}`);
+  }
+
+  // src/client/clipbay/roll/index.js
+  async function unappliedRollDrafts(root, projectId) {
+    try {
+      const data = await getDrafts(root, projectId);
+      return Object.values(data?.drafts ?? {});
+    } catch {
+      return [];
+    }
+  }
+
   // src/client/clipbay/panel.js
   function workspaceForSession(items, sessionId2) {
     if (!Array.isArray(items) || items.length === 0) return null;
@@ -18310,7 +18991,104 @@ ${mentionText}`;
       }, text) : null
     );
   }
-  function ProjectList({ root, onOpen }) {
+  function EntryIcon({ id, size = 16 }) {
+    return h("svg", {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.8,
+      strokeLinejoin: "round",
+      strokeLinecap: "round",
+      style: { flex: "0 0 auto" }
+    }, h("path", { d: ENTRY_ICONS[id] ?? "" }));
+  }
+  function CreationBar({ filledId, onPick }) {
+    const lang = language();
+    return h("div", {
+      style: {
+        display: "flex",
+        gap: 8,
+        overflowX: "auto",
+        paddingBottom: 4,
+        scrollbarWidth: "thin"
+      }
+    }, CREATION_ENTRIES.map((entry) => {
+      const text = entryText(entry, lang);
+      const active = filledId === entry.id;
+      return h("button", {
+        key: entry.id,
+        type: "button",
+        title: text.intent,
+        onClick: () => onPick(entry),
+        style: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 7,
+          flex: "1 0 auto",
+          padding: "9px 13px",
+          borderRadius: 8,
+          cursor: "pointer",
+          whiteSpace: "nowrap",
+          fontSize: 12.5,
+          border: `1px solid ${active ? C.accent : C.border}`,
+          background: active ? C.soft : "transparent",
+          color: active ? C.accent : "inherit"
+        }
+      }, h(EntryIcon, { id: entry.id }), h("span", null, text.label));
+    }));
+  }
+  function ExampleCard({ entry, onPick, onCopy, copied }) {
+    const text = entryText(entry, language());
+    return h(
+      "div",
+      {
+        style: {
+          border: `1px solid ${C.border}`,
+          borderRadius: 14,
+          padding: "24px 26px",
+          marginTop: 16,
+          display: "flex",
+          flexDirection: "column",
+          gap: 11,
+          background: C.softer,
+          maxWidth: 680
+        }
+      },
+      h("span", { style: { ...S.desc, fontSize: 11 } }, tr("开始第一件作品", "Start the first one")),
+      h(
+        "h3",
+        { style: { margin: 0, fontSize: 19, fontWeight: 650, letterSpacing: -0.2 } },
+        tr("想听到什么？直接告诉 Agent", "What do you want to hear? Tell the agent")
+      ),
+      h("p", { style: { margin: 0, fontSize: 13.5, lineHeight: 1.85 } }, text.prompt),
+      h(
+        "div",
+        { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } },
+        h(
+          Btn,
+          { kind: "primary", onClick: () => onPick(entry) },
+          tr("填入对话输入框", "Put this in the chat box")
+        ),
+        h(
+          Btn,
+          { onClick: () => onCopy(text.prompt) },
+          copied ? tr("已复制", "Copied") : tr("复制提示词", "Copy the prompt")
+        )
+      ),
+      h(
+        "p",
+        { style: { ...S.desc, margin: 0, fontSize: 11 } },
+        tr(
+          "可先改写内容、附上文件，再决定是否发送。",
+          "Rewrite it or attach files first — sending is still your call."
+        )
+      )
+    );
+  }
+  function ProjectList({ root, onOpen, filledId, onPickEntry, fillNotice }) {
     const [projects, setProjects] = (0, import_react2.useState)(null);
     const [error, setError] = (0, import_react2.useState)("");
     const [copied, setCopied] = (0, import_react2.useState)("");
@@ -18326,22 +19104,27 @@ ${mentionText}`;
     (0, import_react2.useEffect)(() => {
       void reload();
     }, [reload]);
+    const copy = (0, import_react2.useCallback)(async (text) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(text);
+      } catch {
+        setCopied("");
+      }
+    }, []);
     if (error) {
       return h(
         "div",
         { style: S.workbench },
+        h("div", { style: S.header }, h("h2", { style: S.title }, t("剪辑台"))),
+        h(CreationBar, { filledId, onPick: onPickEntry }),
         h(Notice, { tone: "error" }, error),
         h("div", null, h(Btn, { onClick: () => void reload() }, t("重试")))
       );
     }
     if (!projects) return h("div", { style: S.workbench }, h("p", { style: S.desc }, t("正在读取工程…")));
     if (projects.length === 0) {
-      const examples = [
-        t("做一个 30 秒的水墨动画：石缝里的一粒种子长成树苗。配一点中国风音乐和风声，不要旁白。"),
-        t("古筝主旋律，弦乐铺底，大提琴走低音；人声出现时把音乐压下去。"),
-        t("帮我写一首日式 RPG 的战斗曲目，可无限循环，30 秒到 60 秒。乐器用鼓组 + 电吉他 + 弦乐。"),
-        t("帮我把《三国演义》第一章做成有声小说，旁白低沉浑厚，角色音色要有所区分，配一些简单的配乐和音效即可。")
-      ];
+      const example = CREATION_ENTRIES.find((entry) => entry.id === filledId) ?? CREATION_ENTRIES[0];
       return h(
         "div",
         { style: S.workbench },
@@ -18350,30 +19133,35 @@ ${mentionText}`;
           { style: S.header },
           h("h2", { style: S.title }, t("剪辑台"))
         ),
-        h("p", { style: S.desc }, t("这个工作区还没有工程。在会话里像平时一样提需求，Agent 会自己建工程并渲染音频：")),
+        h(CreationBar, { filledId, onPick: onPickEntry }),
         h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: 8, marginTop: 4 } },
-          examples.map((line, index) => h(
-            "div",
-            {
-              key: index,
-              style: { border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", display: "flex", gap: 10, alignItems: "flex-start" }
-            },
-            h("span", { style: { flex: 1, fontSize: 12, lineHeight: 1.6 } }, `「${line}」`),
-            h(Btn, {
-              onClick: async () => {
-                try {
-                  await navigator.clipboard.writeText(line);
-                  setCopied(line);
-                } catch {
-                  setCopied("");
-                }
-              }
-            }, copied === line ? t("已复制") : t("复制"))
-          ))
+          "p",
+          { style: { ...S.desc, margin: 0, fontSize: 11 } },
+          tr(
+            "按钮只把提示词填进对话框，不会自己发送；框里已有的内容会保留。",
+            "A button only writes the prompt into the chat box — it never sends, and whatever is already there stays."
+          )
         ),
-        h("p", { style: { ...S.desc, marginTop: 6 } }, t("也可以直接说「新建一个剪辑台工程」，先有一个空工程再让它往里加东西。"))
+        fillNotice ? h(Notice, fillNotice.tone === "error" ? { tone: "error" } : null, fillNotice.text) : null,
+        h(ExampleCard, {
+          entry: example,
+          copied: copied !== "" && copied === entryText(example, language()).prompt,
+          onPick: onPickEntry,
+          onCopy: (text) => void copy(text)
+        }),
+        h(
+          "p",
+          { style: { ...S.desc, marginTop: 10 } },
+          tr(
+            "这个工作区还没有工程。把提示词填进对话发出去，Agent 会自己建工程并渲染音频。",
+            "This workspace has no projects yet. Send the prompt into the conversation and the agent will create one and render the audio."
+          )
+        ),
+        h(
+          "p",
+          { style: { ...S.desc, marginTop: 4 } },
+          t("也可以直接说「新建一个剪辑台工程」，先有一个空工程再让它往里加东西。")
+        )
       );
     }
     return h(
@@ -18387,15 +19175,56 @@ ${mentionText}`;
         h("span", { style: { flex: 1 } }),
         h(Btn, { onClick: () => void reload() }, t("刷新"))
       ),
+      // The same seven entries sit above an existing project list (方案 §2: 「已有
+      // 工程时紧邻标题」) — starting something new does not mean going back to an
+      // empty workspace first.
+      h(CreationBar, { filledId, onPick: onPickEntry }),
+      fillNotice ? h(Notice, fillNotice.tone === "error" ? { tone: "error" } : null, fillNotice.text) : null,
       // One card per project, wide enough that a picture is worth looking at.
       // The card carries what a person decides on: what it looks like, how long it
       // is, how many tracks and materials, when it last changed, and whether a
       // draft is waiting. The id is kept but pushed to the quiet corner — it is a
       // thing to copy, not a thing to read.
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "baseline", gap: 8, marginTop: 6 } },
+        h("h3", { style: { margin: 0, fontSize: 14, fontWeight: 600 } }, tr("最近工程", "Recent projects"))
+      ),
       h("div", {
         style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 }
       }, projects.map((project) => h(ProjectCard, { key: project.id, root, project, onOpen })))
     );
+  }
+  var GLYPH = {
+    play: "M6 4l13 8-13 8z",
+    pause: "M8 5v14M16 5v14",
+    stop: "M6 6h12v12H6z",
+    undo: "M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12h-2",
+    redo: "M16 4l5 5-5 5m5-5H10a6 6 0 0 0 0 12h2",
+    send: "M3 4h18v13H9l-6 4zM7 9h10M7 13h6",
+    bin: "M2 5h7l2 2h11v13H2z",
+    panel: "M3 4h18v16H3zM14 4v16",
+    expand: "M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5"
+  };
+  function noteName(midi) {
+    const value = Math.round(Number(midi));
+    if (!Number.isFinite(value)) return "—";
+    const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+    return `${names[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
+  }
+  var TOOL_BTN = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, lineHeight: 1.2 };
+  function Glyph({ d, size = 16, title }) {
+    return h("svg", {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.8,
+      strokeLinejoin: "round",
+      strokeLinecap: "round",
+      style: { display: "block", flex: "0 0 auto" }
+    }, title ? h("title", null, title) : null, h("path", { d }));
   }
   function ProjectCard({ root, project, onOpen }) {
     const [hover, setHover] = (0, import_react2.useState)(false);
@@ -18504,12 +19333,12 @@ ${mentionText}`;
     const days = Math.round(hours / 24);
     return t("{0} 天前修改", days);
   }
-  function applyClipEdit(project, track, item, request, playhead, trackId, itemId) {
-    switch (request.kind) {
+  function applyClipEdit(project, track, item, request2, playhead, trackId, itemId) {
+    switch (request2.kind) {
       case "move":
-        return moveClip(project, { trackId, itemId, startSec: item.startSec + request.deltaSec });
+        return moveClip(project, { trackId, itemId, startSec: item.startSec + request2.deltaSec });
       case "trim":
-        return trimClip(project, { trackId, itemId, edge: request.edge, deltaSec: request.deltaSec });
+        return trimClip(project, { trackId, itemId, edge: request2.edge, deltaSec: request2.deltaSec });
       case "split":
         return splitClip(project, { trackId, itemId, atSec: playhead });
       case "delete":
@@ -18517,20 +19346,31 @@ ${mentionText}`;
       case "duplicate":
         return duplicateClip(project, { trackId, itemId });
       case "gain":
-        return setClipGain(project, { trackId, itemId, gainDb: request.gainDb });
+        return setClipGain(project, { trackId, itemId, gainDb: request2.gainDb });
       case "pan":
-        return setClipPan(project, { trackId, itemId, pan: request.pan });
+        return setClipPan(project, { trackId, itemId, pan: request2.pan });
       case "fades":
         return setClipFades(project, {
           trackId,
           itemId,
-          fadeInSec: request.fadeInSec,
-          fadeOutSec: request.fadeOutSec
+          fadeInSec: request2.fadeInSec,
+          fadeOutSec: request2.fadeOutSec
         });
       case "mute":
-        return setClipMuted(project, { trackId, itemId, muted: request.muted });
+        return setClipMuted(project, { trackId, itemId, muted: request2.muted });
       case "fx":
-        return setClipFx(project, { trackId, itemId, chain: request.chain });
+        return setClipFx(project, { trackId, itemId, chain: request2.chain });
+      // 卷帘窗 applies an edited score by pointing the clip at the new material
+      // (方案 §4: 「应用后只替换对应片段」). It is one clip's material and nothing
+      // else, so it goes through the same history and the same autosave as every
+      // other edit — undo puts the old take back.
+      case "clip-material":
+        return setClipMaterial(project, {
+          trackId,
+          itemId,
+          materialId: request2.materialId,
+          label: request2.label
+        });
       default:
         return null;
     }
@@ -18538,27 +19378,36 @@ ${mentionText}`;
   function useNoInput() {
     return null;
   }
-  var COMPOSER_FALLBACK = 127;
-  function useComposerInset() {
-    const [inset, setInset] = (0, import_react2.useState)(COMPOSER_FALLBACK);
+  function useComposerInset(panel) {
+    const [inset, setInset] = (0, import_react2.useState)(0);
     (0, import_react2.useEffect)(() => {
       if (typeof document === "undefined") return void 0;
       const seat = document.querySelector("[data-composer-seat]");
-      if (!seat) return void 0;
+      if (!seat || !panel) return void 0;
       const read = () => {
-        const height = Math.round(seat.getBoundingClientRect().height);
-        if (height > 0) setInset(height);
+        const panelBox = panel.getBoundingClientRect();
+        const seatBox = seat.getBoundingClientRect();
+        const overlap = Math.round(panelBox.bottom - seatBox.top);
+        setInset(overlap > 0 ? overlap : 0);
       };
       read();
-      if (typeof ResizeObserver !== "function") return void 0;
-      const observer = new ResizeObserver(read);
-      observer.observe(seat);
-      return () => observer.disconnect();
-    }, []);
+      window.addEventListener("resize", read);
+      window.addEventListener("scroll", read, true);
+      const settle = typeof requestAnimationFrame === "function" ? requestAnimationFrame(read) : null;
+      const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+      observer?.observe(seat);
+      observer?.observe(panel);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", read);
+        window.removeEventListener("scroll", read, true);
+        if (settle !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(settle);
+      };
+    }, [panel]);
     return inset;
   }
   function ProjectShell({ root, projectId, onBack, inputActions, useInput, settingsEntry = "none" }) {
-    const { status, error, project, materials, dirty, hasDraft, reload, update, undo: undo2, redo: redo2, save, discard, canUndo: canUndo2, canRedo: canRedo2 } = useProject(root, projectId);
+    const { status, error, project, materials, dirty, hasDraft, reload, refreshMaterials, update, undo: undo2, redo: redo2, save, discard, canUndo: canUndo2, canRedo: canRedo2 } = useProject(root, projectId);
     const transport = usePlayback(root, projectId);
     const setTransportProject = transport.setProject;
     const [selection, setSelection] = (0, import_react2.useState)(null);
@@ -18568,8 +19417,19 @@ ${mentionText}`;
     const [leavePrompt, setLeavePrompt] = (0, import_react2.useState)(false);
     const [helpOpen, setHelpOpen] = (0, import_react2.useState)(false);
     const [mentionNotice, setMentionNotice] = (0, import_react2.useState)("");
-    const [fxTarget, setFxTarget] = (0, import_react2.useState)(null);
-    const composerInset = useComposerInset();
+    const [dockView, setDockView] = (0, import_react2.useState)("clip");
+    const [dockOpen, setDockOpen] = (0, import_react2.useState)(true);
+    const [videoCollapsed, setVideoCollapsed] = (0, import_react2.useState)(false);
+    const [previewBig, setPreviewBig] = (0, import_react2.useState)(false);
+    const [rollState, setRollState] = (0, import_react2.useState)(null);
+    const [rollMention, setRollMention] = (0, import_react2.useState)(null);
+    const [exportOpen, setExportOpen] = (0, import_react2.useState)(false);
+    const [rollDraftWarning, setRollDraftWarning] = (0, import_react2.useState)(0);
+    const [scale, setScale] = (0, import_react2.useState)(60);
+    const [visibleSpan, setVisibleSpan] = (0, import_react2.useState)(0);
+    const [density, setDensity] = (0, import_react2.useState)("standard");
+    const [panelNode, setPanelNode] = (0, import_react2.useState)(null);
+    const composerInset = useComposerInset(panelNode);
     const surface = useSurface();
     const [exportFormat, setExportFormat] = (0, import_react2.useState)("");
     const [exportNormalize, setExportNormalize] = (0, import_react2.useState)(false);
@@ -18645,7 +19505,51 @@ ${mentionText}`;
       setSelection(null);
       setRange(null);
     }, []);
+    const handOver = (0, import_react2.useCallback)(async (text, caught) => {
+      const reason = caught instanceof Error ? `（${caught.message}）` : "";
+      try {
+        await navigator.clipboard.writeText(text);
+        setMentionNotice(tr(
+          `这个界面没有可写入的输入框${reason}，引用已复制到剪贴板，粘贴到对话里就行。`,
+          `This surface has no chat box${caught instanceof Error ? ` (${caught.message})` : ""}, so the reference was copied — paste it into the conversation.`
+        ));
+      } catch {
+        setMentionNotice(tr(
+          `没能写入输入框，也没能复制。可手动复制：${text}`,
+          `Could not write the chat box, and could not copy. Copy this by hand:
+${text}`
+        ));
+      }
+    }, []);
     const addToConversation = (0, import_react2.useCallback)(() => {
+      if (rollMention && project && rollMention.itemId) {
+        const track = project.tracks.find((entry) => entry.id === rollMention.trackId);
+        if (track) {
+          const base = buildMention(project, {
+            trackId: rollMention.trackId,
+            fromSec: rollMention.fromSec,
+            toSec: rollMention.toSec
+          });
+          if (base) {
+            const note = rollMention.selected;
+            const detail = note ? `
+「${note.lyric || "—"}」 ${noteName(note.midi)} · ${Math.round((Number(note.dur) || 0) * 1e3)} ms` : "";
+            const text = `${base.text}${detail}`;
+            if (!inputActions?.setDraft) {
+              void handOver(text);
+              return;
+            }
+            try {
+              inputActions.setDraft(appendToDraft(draft, text));
+              inputActions.persistDraft?.();
+              setMentionNotice(t("已加入对话输入框，切到「对话」继续补充要求。"));
+            } catch (caught) {
+              void handOver(text, caught);
+            }
+            return;
+          }
+        }
+      }
       const target = range && range.toSec > range.fromSec ? { trackId: range.trackId, fromSec: range.fromSec, toSec: range.toSec } : selection ? { trackId: selection.trackId, itemId: selection.itemId } : null;
       if (!project || !target) {
         setMentionNotice(t("选中一个片段或一条轨道，再点这里把它放进对话。"));
@@ -18657,7 +19561,7 @@ ${mentionText}`;
         return;
       }
       if (!inputActions?.setDraft) {
-        setMentionNotice(t("加入失败：{0}", "this build of the chat input does not expose setDraft"));
+        void handOver(mention.text);
         return;
       }
       try {
@@ -18665,44 +19569,44 @@ ${mentionText}`;
         inputActions.persistDraft?.();
         setMentionNotice(t("已加入对话输入框，切到「对话」继续补充要求。"));
       } catch (caught) {
-        setMentionNotice(t("加入失败：{0}", caught instanceof Error ? caught.message : String(caught)));
+        void handOver(mention.text, caught);
       }
-    }, [project, selection, range, inputActions, draft]);
-    const applyEdit = (0, import_react2.useCallback)((request) => {
+    }, [project, selection, range, inputActions, draft, rollMention, handOver]);
+    const applyEdit = (0, import_react2.useCallback)((request2) => {
       if (!project) return;
-      const trackId = request.trackId ?? selection?.trackId;
-      const itemId = request.itemId ?? selection?.itemId;
+      const trackId = request2.trackId ?? selection?.trackId;
+      const itemId = request2.itemId ?? selection?.itemId;
       const track = project.tracks.find((entry) => entry.id === trackId);
       const item = track?.items.find((entry) => entry.id === itemId);
       const playhead = transport.positionSec;
       let result;
       try {
-        switch (request.kind) {
+        switch (request2.kind) {
           case "track-name":
             if (!track) throw new EditError(`no such track: ${trackId}`);
-            result = renameTrack(project, { trackId, name: request.name });
+            result = renameTrack(project, { trackId, name: request2.name });
             break;
           case "track-mute":
             if (!track) throw new EditError(`no such track: ${trackId}`);
-            result = setTrackMuted(project, { trackId, muted: request.muted });
+            result = setTrackMuted(project, { trackId, muted: request2.muted });
             break;
           case "track-solo":
             if (!track) throw new EditError(`no such track: ${trackId}`);
-            result = setTrackSolo(project, { trackId, solo: request.solo });
+            result = setTrackSolo(project, { trackId, solo: request2.solo });
             break;
           case "track-delete":
             if (!track) throw new EditError(`no such track: ${trackId}`);
             result = deleteTrack(project, { trackId });
             break;
           case "master-fx":
-            result = setMasterFx(project, { chain: request.chain });
+            result = setMasterFx(project, { chain: request2.chain });
             break;
           case "master-fader":
-            result = setMasterFader(project, { masterFaderDb: request.masterFaderDb });
+            result = setMasterFader(project, { masterFaderDb: request2.masterFaderDb });
             break;
           default:
             if (!track || !item) return;
-            result = applyClipEdit(project, track, item, request, playhead, trackId, itemId);
+            result = applyClipEdit(project, track, item, request2, playhead, trackId, itemId);
             if (!result) return;
         }
         assertWithinLimits(result.project);
@@ -18713,8 +19617,28 @@ ${mentionText}`;
       setEditError("");
       if (!result.note) return;
       update(() => result.project, result.note);
-      if (request.kind === "delete" || request.kind === "track-delete") setSelection(null);
+      if (request2.kind === "delete" || request2.kind === "track-delete") setSelection(null);
     }, [project, selection, transport.positionSec, update]);
+    const openScore = (0, import_react2.useCallback)((context) => {
+      const roll = currentPianoRoll();
+      if (!roll) return;
+      context?.transport?.pause?.();
+      transport?.pause?.();
+      setRollState({ roll, context });
+      roll.open?.(context);
+    }, [transport]);
+    const startExport = (0, import_react2.useCallback)(async (format, options) => {
+      if (!rollDraftWarning) {
+        const drafts = await unappliedRollDrafts(root, projectId);
+        if (drafts.length > 0) {
+          setRollDraftWarning(drafts.length);
+          setExportOpen(false);
+          return;
+        }
+      }
+      setRollDraftWarning(0);
+      void exporter.start(format, options);
+    }, [root, projectId, rollDraftWarning, exporter]);
     if (status === "loading") {
       return h("div", { style: S.workbench }, h("p", { style: S.desc }, t("正在读取工程…")));
     }
@@ -18732,16 +19656,21 @@ ${mentionText}`;
     const formats = availableFormats(project);
     const chosenFormat = formats.includes(exportFormat) ? exportFormat : formats[0];
     const faderDb = Number(project.masterFaderDb) || 0;
-    const fxEditor = fxTarget === "master" ? { level: "master", chain: project.masterFx ?? [], title: t("总线效果"), apply: (chain) => applyEdit({ kind: "master-fx", chain }) } : null;
+    const fxEditor = dockView === "master" ? { level: "master", chain: project.masterFx ?? [], title: t("总线效果"), apply: (chain) => applyEdit({ kind: "master-fx", chain }) } : null;
+    const contentEnd2 = Math.max(1, contentEndSec(project));
+    const transportError = transport?.error ?? "";
     return h(
       "div",
       {
+        ref: setPanelNode,
         "data-conversation-composer-overlay": "",
         style: {
           ...S.workbench,
           height: "100%",
           minHeight: 300,
           overflow: "hidden",
+          // Only the overlapping part of the composer: 0 when the host already ends
+          // the view above it (measured 675px view → 9 rows, was 8).
           paddingBottom: composerInset,
           // The guide is a drawer over the clip bay, not over the whole window: it
           // explains the surface the person is looking at, so it must not cover the
@@ -18750,21 +19679,26 @@ ${mentionText}`;
           position: "relative"
         }
       },
-      // The header, the notices and the preview row are frozen: only the track
-      // area scrolls, so the picture and the tools never scroll away (improvement
-      // plan 01, I-05 — the "frozen pane" the user asked for).
+      // The title row, and only the title row: 返回 · 工程名 · 保存 · 撤销重做 ·
+      // 添加到对话 · 导出 (方案 §3). Everything that used to share this row — the
+      // format picker, the normalise switch, MIDI and RPP — moved into the export
+      // menu below, so the row says what the project is instead of listing all the
+      // ways to get out of it.
       h(
         "div",
-        { style: S.header },
-        h(Btn, { onClick: () => dirty ? setLeavePrompt(true) : onBack() }, t("← 返回")),
-        h("h2", { style: S.title }, project.name),
+        { style: { ...S.header, flexWrap: "nowrap", gap: 6, minHeight: 30 } },
+        h(Btn, {
+          onClick: () => dirty ? setLeavePrompt(true) : onBack(),
+          title: tr("返回工程列表", "Back to the project list"),
+          style: { padding: "4px 8px" }
+        }, "←"),
+        h("h2", {
+          title: project.name,
+          style: { ...S.title, fontSize: 15, minWidth: 0, maxWidth: "30vw", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+        }, project.name),
         h("span", { style: S.chip }, `${project.tracks.length} ${t("轨")}`),
-        h("span", { style: S.chip }, `${materials.length} ${t("个素材")}`),
-        h("span", { style: { flex: 1 } }),
         // The round marks beside a button say what that button does when the label
-        // cannot: 保存 vs 放弃 is a difference worth stating in place. The guide gets
-        // a plain word instead, because a large panel and a tooltip are not the same
-        // affordance and two question marks in a row read as a defect.
+        // cannot: 保存 vs 放弃 is a difference worth stating in place.
         h(HelpDot, { title: t("保存"), text: t("把当前草稿写进工程文件。不点保存，Agent 看到的是上次保存的版本。") }),
         h(Btn, {
           onClick: () => {
@@ -18779,74 +19713,108 @@ ${mentionText}`;
           cancel();
           void discard();
         }, title: t("放弃未保存的修改") }, t("放弃")) : null,
-        h(Btn, { onClick: addToConversation, kind: selection || range ? "primary" : void 0, disabled: !selection && !range }, t("添加到对话")),
-        h(HelpDot, { title: t("添加到对话"), text: t("把选中的片段或轨道作为引用放进输入框。它不会自己发消息，你可以先引用，再给指令。举例：「这段台词换个音色」「重新编排这段旋律」。") }),
-        // The bus fader (spec §10.2's 总推子). It sits beside the bus chain button
-        // because the two act on the whole mix, and it stays a slider rather than a
-        // number box so it can be pulled while the transport runs — the head of a
-        // track carries the same control, and the two behave identically.
+        h("span", { style: { flex: 1 } }),
         h(
-          "div",
-          { style: { display: "flex", alignItems: "center", gap: 6, width: 180, alignSelf: "center" } },
-          h(
-            "span",
-            { style: { ...S.mono, fontSize: 10, minWidth: 62, whiteSpace: "nowrap" } },
-            `${t("总线音量")} ${faderDb} dB`
-          ),
-          h(Slider, {
-            min: -60,
-            max: 12,
-            step: 0.5,
-            value: faderDb,
-            title: t("总线音量：整条混音的推子，作用在总线效果之前"),
-            onChange: (value) => applyEdit({ kind: "master-fader", masterFaderDb: value })
-          })
+          Btn,
+          { onClick: undo2, disabled: !canUndo2, title: "Ctrl+Z", style: { ...TOOL_BTN, padding: "4px 8px" } },
+          h(Glyph, { d: GLYPH.undo, title: t("撤销") })
         ),
-        // The bus chain is one control, so it carries one plain title: a round
-        // question mark beside a button whose label already says "bus" was noise
-        // the person asked to remove (2026-11-10).
-        h(Btn, {
-          onClick: () => setFxTarget(fxTarget === "master" ? null : "master"),
-          kind: fxTarget === "master" ? "primary" : void 0,
-          title: t("总线效果：作用在母带推子之后的整条混音上")
-        }, t("总线")),
-        h(Btn, { onClick: undo2, disabled: !canUndo2, title: "Ctrl+Z" }, t("撤销")),
-        h(Btn, { onClick: redo2, disabled: !canRedo2, title: "Ctrl+Shift+Z" }, t("重做")),
-        h("span", { style: { width: 8 } }),
+        h(
+          Btn,
+          { onClick: redo2, disabled: !canRedo2, title: "Ctrl+Shift+Z", style: { ...TOOL_BTN, padding: "4px 8px" } },
+          h(Glyph, { d: GLYPH.redo, title: t("重做") })
+        ),
+        h(
+          Btn,
+          {
+            onClick: addToConversation,
+            kind: selection || range ? "primary" : void 0,
+            disabled: !selection && !range,
+            style: { ...TOOL_BTN, padding: "4px 10px" }
+          },
+          h(Glyph, { d: GLYPH.send, size: 14 }),
+          t("添加到对话")
+        ),
+        h(HelpDot, { title: t("添加到对话"), text: t("把选中的片段或轨道作为引用放进输入框。它不会自己发消息，你可以先引用，再给指令。举例：「这段台词换个音色」「重新编排这段旋律」。") }),
         exporter.running ? h(Btn, { onClick: () => void exporter.cancel() }, t("取消导出")) : h(
           "div",
-          { style: { display: "flex", alignItems: "center", gap: 8 } },
-          h(
-            "div",
-            { style: { width: 92 } },
-            h(Select, {
-              value: chosenFormat,
-              onChange: setExportFormat,
-              options: formats.map((format) => ({ value: format, label: format.toUpperCase() }))
-            })
-          ),
-          h(Switch, {
-            checked: exportNormalize,
-            onChange: setExportNormalize,
-            label: t("导出时归一化")
-          }),
+          { style: { position: "relative" } },
           h(Btn, {
-            onClick: () => void exporter.start(chosenFormat, { normalize: exportNormalize }),
             kind: "primary",
-            title: t("用当前状态渲染成品，导出后工程不会自动保存。")
-          }, t("导出成品"))
+            onClick: () => setExportOpen(!exportOpen),
+            title: tr("导出成品、MIDI 或工程文件", "Export the mix, a MIDI file or the project")
+          }, tr("导出", "Export"), " ▾"),
+          exportOpen ? h("div", { onClick: () => setExportOpen(false), style: { position: "fixed", inset: 0, zIndex: 59 } }) : null,
+          exportOpen ? h(
+            "div",
+            {
+              style: {
+                position: "absolute",
+                top: "100%",
+                right: 0,
+                marginTop: 6,
+                zIndex: 60,
+                width: 276,
+                padding: 10,
+                borderRadius: 10,
+                border: `1px solid ${C.border}`,
+                background: surface,
+                boxShadow: "0 12px 32px rgba(0,0,0,0.28)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8
+              }
+            },
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", gap: 6 } },
+              h("span", { style: { ...S.desc, whiteSpace: "nowrap" } }, tr("成品格式", "Format")),
+              h(
+                "div",
+                { style: { width: 100 } },
+                h(Select, {
+                  value: chosenFormat,
+                  onChange: setExportFormat,
+                  options: formats.map((format) => ({ value: format, label: format.toUpperCase() }))
+                })
+              )
+            ),
+            h(Switch, { checked: exportNormalize, onChange: setExportNormalize, label: tr("响度归一化", "Normalise loudness") }),
+            h(Btn, {
+              kind: "primary",
+              onClick: () => {
+                setExportOpen(false);
+                void startExport(chosenFormat, { normalize: exportNormalize });
+              },
+              title: t("用当前状态渲染成品，导出后工程不会自动保存。")
+            }, tr("导出成品", "Export the mix")),
+            h(Btn, {
+              onClick: () => {
+                setExportOpen(false);
+                void exportMidi();
+              },
+              disabled: midiBusy,
+              title: t("把所有音乐素材的谱面导出成 MIDI，一轨一个文件，落到项目的 midi/ 目录。")
+            }, midiBusy ? t("正在导出…") : tr("导出 MIDI", "Export MIDI")),
+            h(Btn, {
+              onClick: () => {
+                setExportOpen(false);
+                void exportRpp();
+              },
+              disabled: rppBusy,
+              title: t("把当前编排导出成 REAPER 工程文件，落在工程的 rpp/ 下。")
+            }, rppBusy ? t("正在导出…") : tr("导出工程（RPP）", "Export project (RPP)")),
+            h(
+              "span",
+              { style: { ...S.desc, fontSize: 10, lineHeight: 1.5 } },
+              tr(
+                "成品按当前状态渲染；MIDI 只含谱面；工程可在 REAPER 中打开。",
+                "The mix renders the current state; MIDI carries scores only; the project opens in REAPER."
+              )
+            )
+          ) : null
         ),
-        h(Btn, {
-          onClick: () => void exportMidi(),
-          disabled: midiBusy,
-          title: t("把所有音乐素材的谱面导出成 MIDI，一轨一个文件，落到项目的 midi/ 目录。")
-        }, midiBusy ? t("正在导出…") : t("导出 MIDI")),
-        h(Btn, {
-          onClick: () => void exportRpp(),
-          disabled: rppBusy,
-          title: t("把当前编排导出成 REAPER 工程文件，落在工程的 rpp/ 下。")
-        }, rppBusy ? t("正在导出…") : t("导出工程")),
-        h(Btn, { onClick: () => setHelpOpen(true) }, t("帮助")),
+        h(Btn, { onClick: () => setHelpOpen(true), title: tr("剪辑台使用说明", "Clip bay guide") }, t("帮助")),
         // 只有宿主声明了独立设置页才出现。开新标签页是必须的：设置页没有回剪辑台
         // 的入口，当前页跳过去就等于回不来了（2026-12-02）。
         settingsEntry === "page" ? h("a", {
@@ -18875,93 +19843,264 @@ ${mentionText}`;
       exporter.job ? h(Notice, exporter.job.status === "error" ? { tone: "error" } : null, describeJob(exporter.job)) : null,
       midiNotice ? h(Notice, midiNotice.tone === "error" ? { tone: "error" } : null, midiNotice.text) : null,
       rppNotice ? h(Notice, rppNotice.tone === "error" ? { tone: "error" } : null, rppNotice.text) : null,
-      // The preview row: picture on the left, properties on the right, the way
-      // 剪映 puts them.
-      //
-      // The properties column was 220px, which cannot lay out an EQ band (type, Hz,
-      // dB, Q, delete) — that is the crowding the person reported. It gets a fixed
-      // width now and the picture takes whatever is left, which is the split they
-      // asked for: "右侧固定加宽一些，剩余的给左侧的视频窗口区". A chain editor needs
-      // more room than a gain field, so the width follows which one is open.
-      //
-      // `maxWidth` is the safety valve: on a panel squeezed by a wide right sidebar
-      // the column yields instead of pushing the picture into a thumbnail.
-      h(
+      // Not an error, and not a block: the export is one click away, but the person
+      // is told their score edit is not in it yet.
+      rollDraftWarning > 0 ? h(
         "div",
-        { style: { display: "flex", gap: 10, minHeight: 0, flex: "0 0 auto", maxHeight: "38%" } },
+        { style: { ...S.notice("warn"), display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
         h(
-          "div",
-          { style: { flex: "1 1 0", minWidth: 0, minHeight: 0, display: "flex" } },
-          h(Preview, { root, projectId, project, transport })
+          "span",
+          { style: { flex: 1, minWidth: 200 } },
+          tr(
+            `有 ${rollDraftWarning} 处改谱还没应用：成品里仍是原来的演唱。先到轨头「改谱」里应用，或直接导出。`,
+            `${rollDraftWarning} score edit(s) are not applied yet, so the export still has the old take. Apply it in 改谱 first, or export anyway.`
+          )
         ),
         h(
+          Btn,
+          { onClick: () => {
+            setRollDraftWarning(0);
+            void startExport(chosenFormat, { normalize: exportNormalize });
+          } },
+          tr("仍然导出", "Export anyway")
+        ),
+        h(Btn, { onClick: () => setRollDraftWarning(0) }, tr("返回改谱", "Back to the score"))
+      ) : null,
+      // The tool row: transport and zoom on the left, the three ways into the right
+      // column on the right (交互稿 二稿 §3). It gives back the row the picture used
+      // to take across the top, so the tracks get the height instead.
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minHeight: 28 } },
+        h(Btn, {
+          kind: "primary",
+          onClick: () => transport?.playing ? transport.pause() : transport?.play?.(),
+          title: transport?.playing ? t("暂停") : t("播放"),
+          style: { ...TOOL_BTN, width: 32, padding: "3px 0" }
+        }, h(Glyph, { d: transport?.playing ? GLYPH.pause : GLYPH.play, size: 13 })),
+        h(Btn, {
+          onClick: () => {
+            transport?.pause?.();
+            transport?.seek?.(0);
+          },
+          title: tr("停止并回到开头", "Stop and go back to the start"),
+          style: { ...TOOL_BTN, padding: "3px 7px" }
+        }, h(Glyph, { d: GLYPH.stop, size: 11 })),
+        h(
+          "span",
+          { style: { ...S.mono, fontSize: 12, minWidth: 108 } },
+          `${clockLabel(transport?.positionSec ?? 0)} / ${clockLabel(contentEnd2)}`
+        ),
+        h("span", { style: { width: 1, height: 18, background: C.border, margin: "0 2px" } }),
+        h(Btn, { onClick: () => setScale((value) => Math.max(10, value / 1.5)), title: t("缩小"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.6 } }, "−"),
+        h("span", {
+          role: "status",
+          "aria-live": "polite",
+          "aria-label": visibleSpan > 0 ? `${tr("时间轴可见时长", "Visible timeline span")} ${clockLabel(visibleSpan)}` : tr("时间轴可见时长", "Visible timeline span"),
+          title: tr("当前时间轴能看到的时长；缩放会改变它", "How much time the timeline shows; zoom changes it"),
+          style: { ...S.mono, fontSize: 10, minWidth: 72, textAlign: "center" }
+        }, visibleSpan > 0 ? `${tr("可见", "Visible")} ${clockLabel(visibleSpan)}` : "—"),
+        h(Btn, { onClick: () => setScale((value) => Math.min(600, value * 1.5)), title: t("放大"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.6 } }, "+"),
+        h("span", { style: { flex: 1 } }),
+        h(Btn, {
+          onClick: () => setDensity(density === "compact" ? "standard" : "compact"),
+          kind: density === "compact" ? "primary" : void 0,
+          title: density === "compact" ? tr("切回标准轨高", "Back to standard track height") : tr("压到紧凑轨高，同样的高度能多看几条轨", "Compact rows: more tracks in the same height"),
+          style: { padding: "4px 8px" }
+        }, density === "compact" ? tr("紧凑轨高", "Compact") : tr("标准轨高", "Standard")),
+        h(Btn, {
+          onClick: () => {
+            setDockView("bin");
+            setDockOpen(true);
+          },
+          kind: dockOpen && dockView === "bin" ? "primary" : void 0,
+          title: tr("打开素材箱", "Open the material bin"),
+          style: { ...TOOL_BTN, padding: "4px 8px" }
+        }, h(Glyph, { d: GLYPH.bin, size: 14 }), t("素材箱")),
+        // The bus fader keeps its place because it is pulled while the transport
+        // runs; the chain beside it opens in the dock like every other editor.
+        h(
           "div",
+          { style: { display: "flex", alignItems: "center", gap: 5, width: 172 } },
+          h(
+            "span",
+            { style: { ...S.mono, fontSize: 10, minWidth: 58, whiteSpace: "nowrap" } },
+            `${t("总线音量")} ${faderDb} dB`
+          ),
+          h(Slider, {
+            min: -60,
+            max: 12,
+            step: 0.5,
+            value: faderDb,
+            title: t("总线音量：整条混音的推子，作用在总线效果之前"),
+            onChange: (value) => applyEdit({ kind: "master-fader", masterFaderDb: value })
+          })
+        ),
+        h(Btn, {
+          onClick: () => {
+            setDockView(dockView === "master" ? "clip" : "master");
+            setDockOpen(true);
+          },
+          kind: dockOpen && dockView === "master" ? "primary" : void 0,
+          title: t("总线效果：作用在母带推子之后的整条混音上")
+        }, t("总线")),
+        h(Btn, {
+          onClick: () => {
+            setDockOpen(!dockOpen);
+            setDockView("clip");
+          },
+          title: dockOpen ? tr("收起右栏，把宽度还给时间轴", "Collapse the column and give the width back to the timeline") : tr("打开属性栏", "Open the properties column"),
+          style: { ...TOOL_BTN, padding: "4px 8px" }
+        }, h(Glyph, { d: GLYPH.panel, size: 14 }), dockOpen ? tr("收起", "Collapse") : tr("属性", "Properties"))
+      ),
+      // The studio: the tracks take every pixel the title and tool rows do not, and
+      // the right column stops beside them instead of pushing them down (方案 §3:
+      // 「右侧停靠栏，上方等比视频、下方片段属性」).
+      h(
+        "div",
+        { style: { display: "flex", gap: 8, flex: 1, minHeight: 0 } },
+        h(
+          "div",
+          { style: { flex: "1 1 0", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" } },
+          h(Timeline, {
+            keyboardSuspended: !!rollState?.roll?.Render,
+            root,
+            projectId,
+            project,
+            materials,
+            transport,
+            onEdit: applyEdit,
+            selection,
+            onSelect: selectClip,
+            onClipOpen: () => {
+              setDockOpen(true);
+              setDockView("clip");
+            },
+            onOpenScore: openScore,
+            onMentionPayload: setRollMention,
+            refreshMaterials,
+            onUndo: undo2,
+            onRedo: redo2,
+            range,
+            onRange: setRange,
+            onClearSelection: clearSelection,
+            scale,
+            onScale: setScale,
+            onVisibleSpan: setVisibleSpan,
+            rowHeight: density === "compact" ? TRACK_HEIGHT_COMPACT : TRACK_HEIGHT
+          })
+        ),
+        dockOpen ? h(
+          "aside",
           {
             style: {
-              flex: fxEditor ? "0 0 420px" : "0 0 340px",
-              minWidth: 260,
+              flex: "0 0 clamp(270px, 22vw, 355px)",
+              minWidth: 0,
               maxWidth: "55%",
-              boxSizing: "border-box",
-              overflow: "auto",
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
               border: `1px solid ${C.border}`,
               borderRadius: 8,
-              padding: "8px 10px",
-              background: C.softer
+              background: C.softer,
+              overflow: "hidden"
             }
           },
-          fxEditor ? h(
+          // No video, no picture block: a pure-audio project used to reserve a
+          // black placeholder above the properties (方案 §3: 「没有视频就不创建预览区」).
+          project.video?.path ? h(
             "div",
-            { style: { display: "flex", flexDirection: "column", gap: 6, minWidth: 0 } },
+            {
+              style: {
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                padding: "8px 10px",
+                borderBottom: `1px solid ${C.border}`,
+                flex: "0 0 auto"
+              }
+            },
             h(
               "div",
-              { style: { display: "flex", alignItems: "center", gap: 4 } },
-              h(Btn, { onClick: () => setFxTarget(null), title: t("返回片段属性"), style: { padding: "1px 6px", fontSize: 11, lineHeight: 1.4 } }, "←"),
-              h("span", { style: { fontSize: 11, color: C.muted, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, fxEditor.title)
+              { style: { display: "flex", alignItems: "center", gap: 6 } },
+              h(
+                "span",
+                { style: { fontSize: 11, fontWeight: 600, flex: 1, minWidth: 0 } },
+                tr("视频预览", "Video preview")
+              ),
+              h(Btn, {
+                onClick: () => setVideoCollapsed(!videoCollapsed),
+                style: { padding: "1px 6px", fontSize: 10, lineHeight: 1.5 },
+                title: videoCollapsed ? tr("展开视频", "Show the video") : tr("收起视频，把高度留给属性", "Hide the video and give the height to the properties")
+              }, videoCollapsed ? tr("展开", "Show") : tr("收起", "Hide")),
+              h(Btn, {
+                onClick: () => setPreviewBig(true),
+                style: { padding: "1px 6px", fontSize: 10, lineHeight: 1.5 },
+                title: tr("放大预览（播放不停止）", "Enlarge the preview (playback keeps going)")
+              }, "⛶")
             ),
-            h(FxEditor, {
+            videoCollapsed ? null : h(
+              "div",
+              {
+                onClick: () => setPreviewBig(true),
+                title: tr("点一下放大", "Click to enlarge"),
+                style: { position: "relative", aspectRatio: "16 / 9", background: "#000", borderRadius: 6, overflow: "hidden", cursor: "zoom-in" }
+              },
+              // One <video> at a time. Two elements on the same source made
+              // Chrome's media stack stall at readyState 0 for every later
+              // element in the tab (measured: colour bars, then black, and a
+              // freshly created element could not load either). While the big
+              // preview is up it owns the picture; the dock says so and keeps
+              // the space so the column does not jump.
+              previewBig ? h("div", {
+                style: {
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: C.muted,
+                  fontSize: 11,
+                  textAlign: "center",
+                  padding: 8
+                }
+              }, tr("正在大图预览", "Showing the enlarged preview")) : h(Preview, { root, projectId, project, transport })
+            )
+          ) : null,
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: 6, padding: "7px 10px 3px", flex: "0 0 auto" } },
+            h("span", {
+              style: { fontSize: 12, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+            }, dockView === "bin" ? t("素材箱") : fxEditor ? fxEditor.title : tr("片段属性", "Clip properties")),
+            fxEditor ? h(Btn, { onClick: () => setDockView("clip"), title: tr("返回片段属性", "Back to the clip properties"), style: { padding: "1px 6px", fontSize: 11 } }, "←") : null,
+            h(Btn, { onClick: () => setDockOpen(false), title: tr("收起右栏", "Collapse the column"), style: { padding: "1px 6px", fontSize: 11 } }, "✕")
+          ),
+          // The one scrolling area on this side: the column keeps its height, and
+          // a long chain scrolls inside it instead of pushing the tracks shorter
+          // (方案 §3: 「片段属性过长只滚右栏」).
+          h(
+            "div",
+            { style: { flex: 1, minHeight: 0, overflow: "auto", padding: "0 10px 10px" } },
+            dockView === "bin" ? h(MaterialBin, { root, projectId, materials, project, onDeleted: reload, docked: true }) : fxEditor ? h(FxEditor, {
               level: fxEditor.level,
               chain: fxEditor.chain,
               tracks: project.tracks,
               onChange: fxEditor.apply
+            }) : h(ClipProperties, {
+              selection,
+              track: selectedTrack,
+              item: selectedItem,
+              material: selectedMaterial,
+              // The chain editor needs every track, because a duck effect has to
+              // name the track whose level drives it.
+              tracks: project.tracks,
+              onClear: clearSelection,
+              onEdit: (request2) => applyEdit({ ...request2, trackId: selection?.trackId, itemId: selection?.itemId })
             })
-          ) : h(ClipProperties, {
-            selection,
-            track: selectedTrack,
-            item: selectedItem,
-            material: selectedMaterial,
-            // The chain editor needs every track, because a duck effect has to name
-            // the track whose level drives it.
-            tracks: project.tracks,
-            onClear: clearSelection,
-            onEdit: (request) => applyEdit({ ...request, trackId: selection?.trackId, itemId: selection?.itemId })
-          })
-        )
+          )
+        ) : null
       ),
-      // The material bin sits between the property column and the timeline: it is a
-      // reference list, not an editing surface, so it folds away when the person is
-      // working on the tracks (improvement plan 03, I-40).
-      h(MaterialBin, {
-        root,
-        projectId,
-        materials,
-        project,
-        onDeleted: reload
-      }),
-      h(Timeline, {
-        root,
-        projectId,
-        project,
-        materials,
-        transport,
-        onEdit: applyEdit,
-        selection,
-        onSelect: selectClip,
-        onUndo: undo2,
-        onRedo: redo2,
-        range,
-        onRange: setRange,
-        onClearSelection: clearSelection
-      }),
       // The leave prompt is a modal, not a toast: it is the only moment the person
       // can lose an evening of edits, and a corner message is easy to miss
       // (improvement plan 05).
@@ -19018,6 +20157,55 @@ ${mentionText}`;
               }
             }, t("保存并离开"))
           )
+        )
+      ) : null,
+      // 卷帘窗, mounted by whichever editor registered itself. It fills the clip bay
+      // (the panel root is `position: relative`), so it covers the tracks without
+      // covering the session list — 方案 §4's 「临时隐藏其他轨」 is the editor's job,
+      // this is only the slot it draws into.
+      rollState?.roll?.Render ? h(rollState.roll.Render, {
+        context: rollState.context,
+        onClose: () => {
+          setRollState(null);
+          setRollMention(null);
+        }
+      }) : null,
+      // The enlarged picture floats over the clip bay only, and it is the same
+      // transport: opening it does not touch the position, and closing it does not
+      // stop the sound (方案 §3: 「窗内放大预览可关闭，播放不停止」).
+      previewBig && project.video?.path ? h(
+        "div",
+        {
+          onClick: () => setPreviewBig(false),
+          style: {
+            position: "fixed",
+            inset: 0,
+            zIndex: 62,
+            padding: 24,
+            background: "rgba(0,0,0,0.78)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }
+        },
+        h(
+          "div",
+          {
+            onClick: (event) => event.stopPropagation(),
+            style: { width: "min(1200px, 94vw)", display: "flex", flexDirection: "column", gap: 8 }
+          },
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: 10, color: "#fff" } },
+            h("span", {
+              style: { flex: 1, fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+            }, project.name),
+            h("span", { style: { fontSize: 11, color: "#c7cedb" } }, tr("播放不会停止", "Playback keeps running")),
+            h(Btn, { onClick: () => setPreviewBig(false) }, tr("关闭", "Close"))
+          ),
+          h("div", {
+            style: { position: "relative", width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 8, overflow: "hidden" }
+          }, h(Preview, { root, projectId, project, transport }))
         )
       ) : null,
       h(HelpDrawer, { open: helpOpen, onClose: () => setHelpOpen(false), surface })
@@ -19146,11 +20334,56 @@ ${mentionText}`;
     const [preference, setPreference] = (0, import_react2.useState)(null);
     const [settingsEntry, setSettingsEntry] = (0, import_react2.useState)("none");
     const [, setLangTick] = (0, import_react2.useState)(0);
+    const [filled, setFilled] = (0, import_react2.useState)(null);
+    const [fillNotice, setFillNotice] = (0, import_react2.useState)(null);
+    const useInputState = typeof useInput === "function" ? useInput : useNoInput;
+    const draft = useInputState((state) => state)?.draft ?? "";
     const adoptLanguage = (next) => {
       setLanguage(next);
       if (typeof document !== "undefined") document.documentElement.lang = next === "en" ? "en" : "zh-CN";
       setLangTick((tick) => tick + 1);
     };
+    const copyEntry = (0, import_react2.useCallback)(async (text, caught) => {
+      const reason = caught instanceof Error ? `（${caught.message}）` : "";
+      try {
+        await navigator.clipboard.writeText(text);
+        setFillNotice({
+          tone: "warn",
+          text: tr(
+            `这个界面没有可写入的输入框${reason}，提示词已复制到剪贴板，粘贴到对话里就行。`,
+            `This surface cannot write the chat box${reason ? ` (${caught.message})` : ""}, so the prompt was copied — paste it into the conversation.`
+          )
+        });
+      } catch {
+        setFillNotice({
+          tone: "error",
+          text: `${tr("没能写入输入框，也没能复制。可手动复制这段：", "Could not write the chat box, and could not copy. Copy this by hand:")}
+${text}`
+        });
+      }
+    }, []);
+    const pickEntry = (0, import_react2.useCallback)((entry) => {
+      const text = entryText(entry, language()).prompt;
+      if (!text) return;
+      const next = draftWithEntry(draft, text, filled?.text);
+      if (!inputActions?.setDraft) {
+        void copyEntry(text, null);
+        return;
+      }
+      try {
+        inputActions.setDraft(next);
+        inputActions.persistDraft?.();
+        setFilled({ id: entry.id, text });
+        setFillNotice({
+          text: tr(
+            "已填入对话输入框，没有发送。可以接着改写或加附件，再自己按发送。",
+            "Written into the chat box — nothing was sent. Edit it or attach files, then send when you are ready."
+          )
+        });
+      } catch (caught) {
+        void copyEntry(text, caught);
+      }
+    }, [draft, filled, inputActions, copyEntry]);
     (0, import_react2.useEffect)(() => {
       setOpened(null);
     }, [workspace?.path]);
@@ -19207,7 +20440,13 @@ ${mentionText}`;
         settingsEntry
       });
     }
-    return h(ProjectList, { root: workspace.path, onOpen: setOpened });
+    return h(ProjectList, {
+      root: workspace.path,
+      onOpen: setOpened,
+      filledId: filled?.id ?? null,
+      onPickEntry: pickEntry,
+      fillNotice
+    });
   }
 
   // workbuddy/bridge/editor/entry.js
