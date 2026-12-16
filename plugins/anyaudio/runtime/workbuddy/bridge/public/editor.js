@@ -14693,6 +14693,122 @@
     return h("div", { style: S.notice(tone) }, children);
   }
 
+  // src/client/clipbay/roll-hook.js
+  var current = null;
+  var listeners = /* @__PURE__ */ new Set();
+  function registerPianoRoll(impl) {
+    if (impl && typeof impl.open !== "function") {
+      throw new Error("piano roll: the implementation must expose open(context)");
+    }
+    current = impl || null;
+    for (const listener of listeners) listener();
+    return () => {
+      if (current === impl) {
+        current = null;
+        for (const listener of listeners) listener();
+      }
+    };
+  }
+  function currentPianoRoll() {
+    return current;
+  }
+  function subscribePianoRoll(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  function canEditScore(track, materialById) {
+    for (const item of track?.items ?? []) {
+      const material = materialById?.get?.(item.material);
+      if (material?.kind === "sing") return true;
+    }
+    return false;
+  }
+  function scoreTargets(track, materialById) {
+    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing").map((item) => ({
+      itemId: item.id,
+      materialId: item.material,
+      startSec: Number(item.startSec) || 0,
+      inSec: Number(item.inSec) || 0,
+      outSec: Number(item.outSec) || 0
+    })).sort((a, b) => a.startSec - b.startSec);
+  }
+
+  // src/client/clipbay/roll/material-edit.js
+  function setClipMaterial(project, { trackId, itemId, materialId, label }) {
+    if (!materialId || typeof materialId !== "string") throw new Error("缺少新素材标识");
+    const next = structuredClone(project);
+    const track = (next.tracks ?? []).find((entry) => entry.id === trackId);
+    if (!track) throw new Error(`找不到轨道「${trackId}」`);
+    const item = (track.items ?? []).find((entry) => entry.id === itemId);
+    if (!item) throw new Error(`找不到片段「${itemId}」`);
+    const previousMaterialId = item.material;
+    item.material = materialId;
+    if (typeof label === "string" && label.trim()) item.label = label.trim().slice(0, 24);
+    return {
+      project: next,
+      previousMaterialId,
+      note: `改谱后只替换片段「${item.label || item.id}」的演唱`
+    };
+  }
+
+  // src/client/clipbay/roll/hook-props.js
+  function materialMap(materials) {
+    const map = /* @__PURE__ */ new Map();
+    for (const material of materials ?? []) {
+      if (material?.id) map.set(material.id, material);
+    }
+    return map;
+  }
+  function clipMaterialEdit({ trackId, itemId, materialId, label }) {
+    return { kind: "clip-material", trackId, itemId, materialId, label };
+  }
+  function resolveRollItem({ track, targets, selection, transport, materials } = {}) {
+    const items = track?.items ?? [];
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const candidates = (Array.isArray(targets) && targets.length ? targets : scoreTargets(track, materialMap(materials))).filter((target) => byId.has(target.itemId));
+    if (candidates.length === 0) return null;
+    const selectedId = selection?.itemId;
+    const sameTrack = !selection?.trackId || selection.trackId === track.id;
+    if (sameTrack && selectedId && candidates.some((target) => target.itemId === selectedId)) {
+      return byId.get(selectedId);
+    }
+    const playhead = Number(transport?.positionSec) || 0;
+    const under = candidates.find((target) => {
+      const item = byId.get(target.itemId);
+      const from = Number(item.startSec) || 0;
+      const length = Math.max(0, Number(item.outSec) - Number(item.inSec));
+      return playhead >= from && playhead < from + length;
+    });
+    return byId.get((under ?? candidates[0]).itemId);
+  }
+  function rollPropsFromOpen(context, { onClose } = {}) {
+    if (!context?.track) return null;
+    const item = resolveRollItem(context);
+    if (!item) return null;
+    const trackId = context.track.id;
+    return {
+      root: context.root,
+      projectId: context.projectId,
+      project: context.project,
+      materials: context.materials ?? [],
+      trackId,
+      trackName: context.track.name,
+      item,
+      // A host that already receives useProject's update can pass it; otherwise
+      // apply goes through the one edit kind the panel needs to add.
+      ...typeof context.update === "function" ? { update: context.update } : {},
+      applyMaterial: (materialId, { label } = {}) => context.onEdit?.(
+        clipMaterialEdit({ trackId, itemId: item.id, materialId, label })
+      ),
+      onMentionPayload: context.onMentionPayload,
+      refreshMaterials: context.refreshMaterials,
+      onClose
+    };
+  }
+
+  // src/client/clipbay/audio.js
+  var import_react3 = __toESM(require_react(), 1);
+
   // src/client/api.js
   var API = "/api/dsh-any-audio";
   async function api(path, { method = "GET", body } = {}) {
@@ -14717,6 +14833,2150 @@
       throw error;
     }
     return data;
+  }
+
+  // src/audio/fx.js
+  var FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
+  var TAILED_FX = /* @__PURE__ */ new Set(["reverb", "delay"]);
+  function needsTail(chain) {
+    return (chain ?? []).some((fx) => TAILED_FX.has(fx?.type));
+  }
+  var MAX_FX_PER_CHAIN = 8;
+  var MAX_EQ_BANDS = 6;
+  function defaultFx(type) {
+    switch (type) {
+      case "eq":
+        return { type: "eq", bands: [{ type: "peaking", freqHz: 1e3, gainDb: 0, q: 1 }] };
+      case "compressor":
+        return { type: "compressor", thresholdDb: -18, ratio: 3, attackSec: 0.01, releaseSec: 0.12, kneeDb: 6, makeupDb: 0 };
+      case "limiter":
+        return { type: "limiter", ceilingDb: -1, releaseSec: 0.08 };
+      case "reverb":
+        return { type: "reverb", roomSize: 0.6, damping: 0.4, wet: 0.28, dry: 0.85, width: 0.8 };
+      case "delay":
+        return { type: "delay", timeSec: 0.28, feedback: 0.3, wet: 0.22, dry: 0.85, pingPong: false };
+      case "duck":
+        return { type: "duck", sourceTrackId: "", targetDb: -9, thresholdDb: -42, attackSec: 0.12, releaseSec: 0.4 };
+      case "pitch":
+        return { type: "pitch", rate: 1, pitchSemitones: 0, preservePitch: false };
+      default:
+        throw new Error(`unknown effect type "${type}"; use ${FX_TYPES.join(", ")}`);
+    }
+  }
+  function num(value, fallback) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+  function resolveFx(fx) {
+    const base = defaultFx(fx?.type);
+    switch (base.type) {
+      case "eq": {
+        const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS) : base.bands;
+        return {
+          type: "eq",
+          bands: bands.map((band) => {
+            const type = ["peaking", "lowshelf", "highshelf"].includes(band?.type) ? band.type : "peaking";
+            return {
+              type,
+              freqHz: clamp(num(band?.freqHz, 1e3), 20, 2e4),
+              gainDb: clamp(num(band?.gainDb, 0), -24, 24),
+              q: clamp(num(band?.q, 1), 0.1, 18)
+            };
+          })
+        };
+      }
+      case "compressor":
+        return {
+          type: "compressor",
+          thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
+          ratio: clamp(num(fx?.ratio, base.ratio), 1, 20),
+          attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
+          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2),
+          kneeDb: clamp(num(fx?.kneeDb, base.kneeDb), 0, 40),
+          makeupDb: clamp(num(fx?.makeupDb, base.makeupDb), -24, 24)
+        };
+      case "limiter":
+        return {
+          type: "limiter",
+          ceilingDb: clamp(num(fx?.ceilingDb, base.ceilingDb), -12, 0),
+          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+        };
+      case "reverb":
+        return {
+          type: "reverb",
+          roomSize: clamp(num(fx?.roomSize, base.roomSize), 0, 1),
+          damping: clamp(num(fx?.damping, base.damping), 0, 1),
+          wet: clamp(num(fx?.wet, base.wet), 0, 1),
+          dry: clamp(num(fx?.dry, base.dry), 0, 1),
+          width: clamp(num(fx?.width, base.width), 0, 1)
+        };
+      case "delay":
+        return {
+          type: "delay",
+          timeSec: clamp(num(fx?.timeSec, base.timeSec), 0.01, 2),
+          feedback: clamp(num(fx?.feedback, base.feedback), 0, 0.95),
+          wet: clamp(num(fx?.wet, base.wet), 0, 1),
+          dry: clamp(num(fx?.dry, base.dry), 0, 1),
+          pingPong: fx?.pingPong === true
+        };
+      case "duck":
+        return {
+          type: "duck",
+          sourceTrackId: typeof fx?.sourceTrackId === "string" ? fx.sourceTrackId.trim() : "",
+          targetDb: clamp(num(fx?.targetDb, base.targetDb), -40, 0),
+          thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
+          attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
+          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+        };
+      case "pitch":
+        return {
+          type: "pitch",
+          rate: clamp(num(fx?.rate, 1), 0.25, 4),
+          pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
+          preservePitch: fx?.preservePitch === true
+        };
+      default:
+        throw new Error(`unknown effect type "${fx?.type}"`);
+    }
+  }
+  function resolveChain(chain) {
+    if (!Array.isArray(chain)) return [];
+    return chain.slice(0, MAX_FX_PER_CHAIN).map((fx) => resolveFx(fx));
+  }
+  function buildDuckCurve(envelope, sampleRate, { targetDb = -9, thresholdDb = -42, attackSec = 0.12, releaseSec = 0.4 } = {}) {
+    const frames = envelope.length;
+    const curve = new Float32Array(frames);
+    const targetGain = 10 ** (targetDb / 20);
+    const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
+    const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
+    let current2 = 1;
+    for (let i = 0; i < frames; i++) {
+      const db = 20 * Math.log10(envelope[i] + 1e-9);
+      let wanted = 1;
+      if (db > thresholdDb) {
+        const amount = Math.min(1, (db - thresholdDb) / 20);
+        wanted = targetGain ** amount;
+      }
+      const coefficient = wanted < current2 ? attack : release;
+      current2 = coefficient * current2 + (1 - coefficient) * wanted;
+      curve[i] = current2;
+    }
+    return curve;
+  }
+  function pitchFactor(fx) {
+    const resolved = resolveFx(fx);
+    return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
+  }
+  function stretchChannels(channels, factor) {
+    const frames = channels[0].length;
+    const outFrames = Math.max(1, Math.round(frames / factor));
+    const grain = Math.max(64, Math.round(0.06 * 44100));
+    const hopOut = Math.floor(grain / 2);
+    const window2 = new Float32Array(grain);
+    for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
+    return channels.map((source) => {
+      const out = new Float32Array(outFrames);
+      const weight = new Float32Array(outFrames);
+      for (let start = 0; start < outFrames; start += hopOut) {
+        const sourceStart = Math.round(start * factor);
+        for (let i = 0; i < grain; i++) {
+          const target = start + i;
+          if (target >= outFrames) break;
+          const from = sourceStart + i;
+          if (from >= source.length) break;
+          out[target] += source[from] * window2[i];
+          weight[target] += window2[i];
+        }
+      }
+      for (let i = 0; i < outFrames; i++) if (weight[i] > 1e-6) out[i] /= weight[i];
+      return out;
+    });
+  }
+
+  // src/client/clipbay/mix-params.js
+  function dbToGain(db) {
+    const value = Number(db) || 0;
+    return value === 0 ? 1 : 10 ** (value / 20);
+  }
+  function panGains(pan) {
+    const amount = Math.max(-1, Math.min(1, Number(pan) || 0));
+    if (amount === 0) return [1, 1];
+    const angle = (amount + 1) * Math.PI / 4;
+    return [Math.cos(angle), Math.sin(angle)];
+  }
+  function itemParams(item, track) {
+    const gainDb = Number(item?.gainDb) || 0;
+    return {
+      gainDb,
+      gain: dbToGain(gainDb),
+      // The clip's pan, and nothing else. A track used to add its own pan on top,
+      // which made the same field mean two things and put a second copy of every
+      // balance decision one level up (improvement plan 03, I-41).
+      pan: Math.max(-1, Math.min(1, Number(item?.pan) || 0)),
+      fadeInSec: Math.max(0, Number(item?.fadeInSec) || 0),
+      fadeOutSec: Math.max(0, Number(item?.fadeOutSec) || 0),
+      muted: item?.muted === true || track?.muted === true
+    };
+  }
+  function contentEnd(project) {
+    let end = 0;
+    for (const track of project?.tracks ?? []) {
+      for (const item of track?.items ?? []) {
+        const length = Number(item?.outSec) - Number(item?.inSec);
+        if (!(length > 0)) continue;
+        end = Math.max(end, (Number(item?.startSec) || 0) + length);
+      }
+    }
+    return end;
+  }
+  function playbackStart(project, askedSec) {
+    const asked = Math.max(0, Number(askedSec) || 0);
+    const end = contentEnd(project);
+    if (end > 0 && asked >= end) return 0;
+    return asked;
+  }
+  function masterParams(project) {
+    const normalizeGainDb = Number(project?.normalizeGainDb) || 0;
+    const masterFaderDb = Number(project?.masterFaderDb) || 0;
+    const gainDb = normalizeGainDb + masterFaderDb;
+    return { normalizeGainDb, masterFaderDb, gainDb, gain: dbToGain(gainDb) };
+  }
+  function resolveTrackGain(track, anySolo) {
+    if (track?.muted === true) return 0;
+    if (anySolo && track?.solo !== true) return 0;
+    return 1;
+  }
+  function clipMixGain(track, item, anySolo) {
+    if (!item || item.muted === true) return 0;
+    return resolveTrackGain(track, anySolo) * itemParams(item, track).gain;
+  }
+  function toStereoChannels(channels) {
+    if (!Array.isArray(channels) || channels.length === 0) return null;
+    const [first] = channels;
+    if (channels.length === 1) return [first, first];
+    if (channels.length === 2) return [channels[0], channels[1]];
+    const frames = first.length;
+    const mono = new Float32Array(frames);
+    for (const channel of channels) {
+      for (let index = 0; index < frames; index++) mono[index] += channel[index] / channels.length;
+    }
+    return [mono, mono];
+  }
+  function fadeShape(progress) {
+    const value = Math.max(0, Math.min(1, Number(progress) || 0));
+    return 0.5 - 0.5 * Math.cos(Math.PI * value);
+  }
+  function fadeCurve(frames, sampleRate, fadeInSec, fadeOutSec) {
+    const total = Math.max(0, Math.floor(Number(frames) || 0));
+    const curve = new Float32Array(total);
+    const rate = Number(sampleRate) || 0;
+    const fadeIn = Math.min(total, Math.max(0, Math.round((Number(fadeInSec) || 0) * rate)));
+    const fadeOut = Math.min(total, Math.max(0, Math.round((Number(fadeOutSec) || 0) * rate)));
+    for (let index = 0; index < total; index++) {
+      let gain = 1;
+      if (fadeIn > 0 && index < fadeIn) gain *= fadeShape(index / fadeIn);
+      const tail = total - 1 - index;
+      if (fadeOut > 0 && tail < fadeOut) gain *= fadeShape(tail / fadeOut);
+      curve[index] = gain;
+    }
+    return curve;
+  }
+
+  // src/client/clipbay/fx-nodes.js
+  var workletState = /* @__PURE__ */ new WeakMap();
+  async function ensureReverbWorklet(context, cdns = []) {
+    const cached = workletState.get(context);
+    if (cached) return cached;
+    if (!context?.audioWorklet?.addModule) {
+      workletState.set(context, null);
+      return null;
+    }
+    for (const url of cdns) {
+      if (!url) continue;
+      try {
+        await context.audioWorklet.addModule(url);
+        workletState.set(context, true);
+        return true;
+      } catch {
+      }
+    }
+    workletState.set(context, null);
+    return null;
+  }
+  function makeBiquad(context, band) {
+    const node = context.createBiquadFilter();
+    node.type = band.type === "lowshelf" ? "lowshelf" : band.type === "highshelf" ? "highshelf" : "peaking";
+    node.frequency.value = band.freqHz;
+    node.gain.value = band.gainDb;
+    if (node.type === "peaking") node.Q.value = band.q;
+    return node;
+  }
+  function buildEffect(context, fx, { hasWorklet = false } = {}) {
+    const resolved = fx;
+    switch (fx.type) {
+      case "eq": {
+        const bands = resolved.bands;
+        if (bands.length === 0) return passthrough(context);
+        const nodes = bands.map((band) => makeBiquad(context, band));
+        return { ...chainOf(nodes), effectType: "eq" };
+      }
+      case "compressor": {
+        const node = context.createDynamicsCompressor();
+        node.threshold.value = resolved.thresholdDb;
+        node.ratio.value = resolved.ratio;
+        node.attack.value = resolved.attackSec;
+        node.release.value = resolved.releaseSec;
+        node.knee.value = resolved.kneeDb;
+        if (!resolved.makeupDb) return chainOf([node]);
+        const makeup = context.createGain();
+        makeup.gain.value = 10 ** (resolved.makeupDb / 20);
+        return chainOf([node, makeup]);
+      }
+      case "limiter": {
+        const node = context.createDynamicsCompressor();
+        node.threshold.value = resolved.ceilingDb;
+        node.knee.value = 0;
+        node.ratio.value = 20;
+        node.attack.value = 1e-3;
+        node.release.value = resolved.releaseSec;
+        return chainOf([node]);
+      }
+      case "delay": {
+        const input = context.createGain();
+        const output = context.createGain();
+        const delay = context.createDelay(2);
+        delay.delayTime.value = resolved.timeSec;
+        const feedback = context.createGain();
+        feedback.gain.value = resolved.feedback;
+        const wet = context.createGain();
+        wet.gain.value = resolved.wet;
+        const dry = context.createGain();
+        dry.gain.value = resolved.dry;
+        input.connect(dry);
+        dry.connect(output);
+        input.connect(delay);
+        delay.connect(wet);
+        wet.connect(output);
+        delay.connect(feedback);
+        feedback.connect(delay);
+        return { input, output, nodes: [input, output, delay, feedback, wet, dry], effectType: "delay" };
+      }
+      case "reverb": {
+        if (!hasWorklet) return passthrough(context);
+        const node = new AudioWorkletNode(context, "anyaudio-reverb", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          processorOptions: { sampleRate: context.sampleRate, fx: resolved }
+        });
+        return { input: node, output: node, nodes: [node], effectType: "reverb", worklet: node };
+      }
+      case "duck": {
+        const node = context.createGain();
+        return { input: node, output: node, nodes: [node], effectType: "duck", duckGain: node };
+      }
+      case "pitch":
+        return { input: null, output: null, nodes: [], effectType: "pitch" };
+      default:
+        return passthrough(context);
+    }
+  }
+  function passthrough(context) {
+    const node = context.createGain();
+    node.gain.value = 1;
+    return { input: node, output: node, nodes: [node] };
+  }
+  function chainOf(nodes) {
+    for (let index = 0; index < nodes.length - 1; index++) nodes[index].connect(nodes[index + 1]);
+    return { input: nodes[0], output: nodes[nodes.length - 1], nodes };
+  }
+  function buildFxChain(context, chain, { hasWorklet = false } = {}) {
+    const resolved = resolveChain(chain);
+    if (resolved.length === 0) return null;
+    const built = [];
+    for (const fx of resolved) {
+      built.push({ fx, ...buildEffect(context, fx, { hasWorklet }) });
+    }
+    const usable = built.filter((entry) => entry.input && entry.output);
+    if (usable.length === 0) return null;
+    for (let index = 0; index < usable.length - 1; index++) {
+      usable[index].output.connect(usable[index + 1].input);
+    }
+    const nodes = usable.flatMap((entry) => entry.nodes);
+    return {
+      input: usable[0].input,
+      output: usable[usable.length - 1].output,
+      nodes,
+      effects: usable,
+      effectTypes: usable.map((entry) => entry.effectType ?? entry.fx.type),
+      pitchFx: built.filter((entry) => entry.fx.type === "pitch").map((entry) => entry.fx),
+      duckCurves: usable.filter((entry) => entry.duckGain).map((entry) => ({ fx: entry.fx, gain: entry.duckGain })),
+      dispose() {
+        for (const node of nodes) {
+          try {
+            node.disconnect();
+          } catch {
+          }
+        }
+      }
+    };
+  }
+  function updateFxChain(built, chain) {
+    if (!built) return true;
+    const resolved = resolveChain(chain);
+    const wanted = resolved.filter((fx) => fx.type !== "pitch");
+    if (wanted.length !== built.effects.length) return false;
+    for (let index = 0; index < wanted.length; index++) {
+      const fx = wanted[index];
+      const entry = built.effects[index];
+      const currentType = entry.effectType ?? entry.fx.type;
+      if (currentType !== fx.type) return false;
+      switch (fx.type) {
+        case "eq": {
+          const bands = entry.nodes;
+          if (bands.length !== fx.bands.length) return false;
+          for (let b = 0; b < bands.length; b++) {
+            const wanted2 = fx.bands[b];
+            const node = bands[b];
+            node.frequency.value = wanted2.freqHz;
+            node.gain.value = wanted2.gainDb;
+            if (node.type === "peaking") node.Q.value = wanted2.q;
+          }
+          break;
+        }
+        case "compressor": {
+          const node = entry.nodes[0];
+          node.threshold.value = fx.thresholdDb;
+          node.ratio.value = fx.ratio;
+          node.attack.value = fx.attackSec;
+          node.release.value = fx.releaseSec;
+          node.knee.value = fx.kneeDb;
+          if (entry.nodes[1]) entry.nodes[1].gain.value = 10 ** (fx.makeupDb / 20);
+          break;
+        }
+        case "limiter": {
+          const node = entry.nodes[0];
+          node.threshold.value = fx.ceilingDb;
+          node.release.value = fx.releaseSec;
+          break;
+        }
+        case "delay": {
+          const [input, output, delay, feedback, wet, dry] = entry.nodes;
+          void input;
+          void output;
+          delay.delayTime.value = fx.timeSec;
+          feedback.gain.value = fx.feedback;
+          wet.gain.value = fx.wet;
+          dry.gain.value = fx.dry;
+          break;
+        }
+        case "reverb":
+          entry.worklet?.port.postMessage({ type: "params", fx });
+          break;
+        case "duck":
+          entry.duckGain = entry.duckGain ?? null;
+          break;
+        default:
+          break;
+      }
+    }
+    const pitchWanted = resolved.filter((fx) => fx.type === "pitch");
+    if (pitchKey(pitchWanted) !== pitchKey(built.pitchFx)) return false;
+    return true;
+  }
+  function pitchKey(list) {
+    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
+  }
+  function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
+    if (!gainNode || !curve || curve.length === 0) return;
+    const start = Math.max(0, Math.floor(fromSec * pointsPerSecond));
+    const count = Math.max(2, Math.min(curve.length - start, Math.ceil(durationSec * pointsPerSecond)));
+    if (count <= 1) return;
+    const slice = curve.subarray(start, start + count);
+    const span = count / pointsPerSecond;
+    gainNode.gain.setValueCurveAtTime(slice, when, span);
+  }
+  function chainPitch(chain) {
+    const list = resolveChain(chain).filter((fx) => fx.type === "pitch");
+    if (list.length === 0) return { factor: 1, stretch: 1, playbackRate: 1, preservePitch: false };
+    let factor = 1;
+    let stretch = 1;
+    let playbackRate = 1;
+    for (const fx of list) {
+      const resolved = resolveFx(fx);
+      const part = pitchFactor(resolved);
+      factor *= part;
+      if (resolved.preservePitch) stretch *= part;
+      else playbackRate *= part;
+    }
+    return { factor, stretch, playbackRate, preservePitch: stretch !== 1 };
+  }
+  function stretchBuffer(context, buffer, factor) {
+    if (!(factor > 0) || Math.abs(factor - 1) < 1e-9 || !buffer) return buffer;
+    const channels = [];
+    for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
+    const stretched = stretchChannels(channels, factor);
+    const out = context.createBuffer(channels.length, stretched[0].length, buffer.sampleRate);
+    for (let index = 0; index < channels.length; index++) out.copyToChannel(stretched[index], index);
+    return out;
+  }
+
+  // src/client/clipbay/audio.js
+  var DUCK_POINTS_PER_SEC = 50;
+  var PREVIEW_TAIL_SEC = 2;
+  var WORKLET_URL = `${API}/clipbay/worklet`;
+  async function sidechainEnvelope(project, trackId, cache2) {
+    const track = (project?.tracks ?? []).find((entry) => entry.id === trackId);
+    if (!track) return null;
+    let end = 0;
+    const clips = [];
+    for (const item of track.items ?? []) {
+      if (item.muted) continue;
+      const lengthSec = Math.max(0, Number(item.outSec) - Number(item.inSec));
+      if (!(lengthSec > 0)) continue;
+      clips.push({ item, lengthSec });
+      end = Math.max(end, Number(item.startSec) + lengthSec);
+    }
+    if (clips.length === 0 || !(end > 0)) return null;
+    const points = Math.max(2, Math.ceil(end * DUCK_POINTS_PER_SEC));
+    const envelope = new Float32Array(points);
+    for (const { item, lengthSec } of clips) {
+      let buffer;
+      try {
+        buffer = await cache2.get(item.material);
+      } catch {
+        continue;
+      }
+      const startPoint = Math.max(0, Math.floor((Number(item.startSec) || 0) * DUCK_POINTS_PER_SEC));
+      const inFrames = Math.max(0, Math.round((Number(item.inSec) || 0) * buffer.sampleRate));
+      const limit = Math.min(buffer.length, inFrames + Math.round(lengthSec * buffer.sampleRate));
+      const step = Math.max(1, Math.round(buffer.sampleRate / DUCK_POINTS_PER_SEC));
+      const channels = [];
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) channels.push(buffer.getChannelData(channel));
+      for (let point = 0; startPoint + point < points; point++) {
+        const from = inFrames + point * step;
+        if (from >= limit) break;
+        const to = Math.min(limit, from + step);
+        let peak = 0;
+        for (const data of channels) {
+          for (let i = from; i < to; i++) {
+            const value = Math.abs(data[i]);
+            if (value > peak) peak = value;
+          }
+        }
+        if (peak > envelope[startPoint + point]) envelope[startPoint + point] = peak;
+      }
+    }
+    return envelope;
+  }
+  var TARGET_TAU_SEC = 0.01;
+  var FADE_CURVE_POINTS_PER_SEC = 200;
+  function scheduleFades(gain, when, duration, fadeInSec, fadeOutSec) {
+    gain.setValueAtTime(1, when);
+    const total = Math.max(0, Number(duration) || 0);
+    const fadeIn = Math.max(0, Math.min(Number(fadeInSec) || 0, total));
+    const fadeOut = Math.max(0, Math.min(Number(fadeOutSec) || 0, total - fadeIn));
+    if (fadeIn > 0) {
+      const points = Math.max(2, Math.round(fadeIn * FADE_CURVE_POINTS_PER_SEC));
+      gain.setValueCurveAtTime(fadeCurve(points, points / fadeIn, fadeIn, 0), when, fadeIn);
+    }
+    if (fadeOut > 0) {
+      const points = Math.max(2, Math.round(fadeOut * FADE_CURVE_POINTS_PER_SEC));
+      gain.setValueCurveAtTime(fadeCurve(points, points / fadeOut, 0, fadeOut), when + total - fadeOut, fadeOut);
+    }
+  }
+  function scheduleClips(project, fromSec = 0) {
+    const start = Math.max(0, Number(fromSec) || 0);
+    const tracks = project?.tracks ?? [];
+    const anySolo = tracks.some((track) => track.solo);
+    const out = [];
+    for (const track of tracks) {
+      const trackGain = resolveTrackGain(track, anySolo);
+      for (const item of track.items ?? []) {
+        const length = Math.max(0, Number(item.outSec) - Number(item.inSec));
+        if (!(length > 0)) continue;
+        const clipStart = Number(item.startSec) || 0;
+        if (clipStart + length <= start) continue;
+        const { factor, stretch, playbackRate } = chainPitch(item.fx);
+        const speed = factor > 0 ? factor : 1;
+        const skipped = Math.max(0, start - clipStart);
+        const sourceSkipped = Math.min(length, skipped * speed);
+        const sourceDuration = length - sourceSkipped;
+        if (!(sourceDuration > 0)) continue;
+        const params = itemParams(item, track);
+        const itemGain = item.muted ? 0 : params.gain;
+        out.push({
+          itemId: item.id,
+          trackId: track.id,
+          material: item.material,
+          when: Math.max(0, clipStart - start),
+          // The slot, in timeline seconds: the playhead and the clip's place on the
+          // timeline are described in these, and a speed change must not move it.
+          duration: length - skipped,
+          // The part of the material that is still ahead, in material seconds, and
+          // where it starts. `duration / speed` is how long it takes to play.
+          sourceDuration,
+          speed,
+          stretch,
+          playbackRate,
+          inSec: (Number(item.inSec) || 0) + sourceSkipped,
+          // The two factors are kept apart as well as multiplied: the graph applies
+          // them on separate nodes so a track fader never overwrites a clip fade.
+          trackGain,
+          itemGain,
+          gain: trackGain * itemGain,
+          pan: params.pan,
+          // Fades are shaped on the material (the renderer applies them before its
+          // speed change), so the part already played is taken off in material
+          // seconds as well.
+          fadeInSec: Math.max(0, params.fadeInSec - sourceSkipped),
+          fadeOutSec: Math.min(params.fadeOutSec, sourceDuration)
+        });
+      }
+    }
+    return out.sort((a, b) => a.when - b.when || a.itemId.localeCompare(b.itemId));
+  }
+  function scheduledLength(entries) {
+    let end = 0;
+    for (const entry of entries) end = Math.max(end, entry.when + entry.duration);
+    return end;
+  }
+  function materialUrl(root, projectId, materialId) {
+    return `${API}/clipbay/media?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
+  }
+  function createBufferCache(context, root, projectId) {
+    const buffers = /* @__PURE__ */ new Map();
+    const pending = /* @__PURE__ */ new Map();
+    const asStereo = (buffer) => {
+      if (buffer.numberOfChannels === 2) return buffer;
+      const channels = [];
+      for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
+      const [left, right] = toStereoChannels(channels);
+      const stereo = context.createBuffer(2, left.length, buffer.sampleRate);
+      stereo.copyToChannel(left, 0);
+      stereo.copyToChannel(right, 1);
+      return stereo;
+    };
+    return {
+      get(materialId) {
+        if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId));
+        if (pending.has(materialId)) return pending.get(materialId);
+        const request2 = fetch(materialUrl(root, projectId, materialId)).then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.arrayBuffer();
+        }).then((data) => context.decodeAudioData(data)).then(asStereo).then((buffer) => {
+          buffers.set(materialId, buffer);
+          pending.delete(materialId);
+          return buffer;
+        }).catch((error) => {
+          pending.delete(materialId);
+          throw error;
+        });
+        pending.set(materialId, request2);
+        return request2;
+      }
+    };
+  }
+  function usePlayback(root, projectId) {
+    const [playing, setPlaying] = (0, import_react3.useState)(false);
+    const [positionSec, setPositionSec] = (0, import_react3.useState)(0);
+    const [error, setError] = (0, import_react3.useState)("");
+    const setPositionEverywhere = (0, import_react3.useCallback)((value) => {
+      const next = Math.max(0, Number(value) || 0);
+      lastPositionRef.current = next;
+      setPositionSec(next);
+    }, []);
+    const contextRef = (0, import_react3.useRef)(null);
+    const cacheRef = (0, import_react3.useRef)(null);
+    const stretchRef = (0, import_react3.useRef)(/* @__PURE__ */ new Map());
+    const sourcesRef = (0, import_react3.useRef)([]);
+    const masterRef = (0, import_react3.useRef)(null);
+    const masterChainRef = (0, import_react3.useRef)(null);
+    const hasWorkletRef = (0, import_react3.useRef)(false);
+    const startedAtRef = (0, import_react3.useRef)(0);
+    const fromRef = (0, import_react3.useRef)(0);
+    const lastPositionRef = (0, import_react3.useRef)(0);
+    const frameRef = (0, import_react3.useRef)(0);
+    const projectRef = (0, import_react3.useRef)(null);
+    const tokenRef = (0, import_react3.useRef)(0);
+    const playingRef = (0, import_react3.useRef)(false);
+    const playRef = (0, import_react3.useRef)(null);
+    const ensureContext = (0, import_react3.useCallback)(() => {
+      if (!contextRef.current) {
+        const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Ctor) throw new Error("this browser has no WebAudio");
+        contextRef.current = new Ctor();
+        cacheRef.current = createBufferCache(contextRef.current, root, projectId);
+      }
+      return contextRef.current;
+    }, [root, projectId]);
+    const stopSources = (0, import_react3.useCallback)(() => {
+      for (const node of sourcesRef.current) {
+        try {
+          node.source.stop();
+        } catch {
+        }
+        for (const key of ["source", "fade", "itemLevel", "splitter", "panLeft", "panRight", "merger"]) {
+          try {
+            node[key]?.disconnect();
+          } catch {
+          }
+        }
+        node.clipChain?.dispose();
+      }
+      sourcesRef.current = [];
+      masterChainRef.current?.dispose();
+      masterChainRef.current = null;
+      if (frameRef.current) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+      }
+    }, []);
+    const pause = (0, import_react3.useCallback)(() => {
+      const at = lastPositionRef.current;
+      tokenRef.current++;
+      stopSources();
+      startedAtRef.current = 0;
+      playingRef.current = false;
+      fromRef.current = at;
+      setPlaying(false);
+      setPositionEverywhere(at);
+    }, [setPositionEverywhere, stopSources]);
+    const seek = (0, import_react3.useCallback)((seconds) => {
+      const next = Math.max(0, Number(seconds) || 0);
+      if (playingRef.current && contextRef.current && playRef.current) {
+        void playRef.current(next, { wrap: false });
+        return;
+      }
+      fromRef.current = next;
+      setPositionEverywhere(next);
+    }, [setPositionEverywhere]);
+    const play = (0, import_react3.useCallback)(async (fromSeconds, { wrap = true } = {}) => {
+      const project = projectRef.current;
+      if (!project) return;
+      let context;
+      try {
+        context = ensureContext();
+      } catch (caught) {
+        setError(caught.message);
+        return;
+      }
+      if (context.state === "suspended") await context.resume();
+      const token = ++tokenRef.current;
+      stopSources();
+      const asked = Math.max(0, fromSeconds === void 0 ? fromRef.current : Number(fromSeconds) || 0);
+      const start = wrap ? playbackStart(project, asked) : Math.min(asked, contentEnd(project));
+      const entries = scheduleClips(project, start);
+      fromRef.current = start;
+      setPositionEverywhere(start);
+      if (entries.length === 0) {
+        playingRef.current = false;
+        setPlaying(false);
+        return;
+      }
+      startedAtRef.current = context.currentTime;
+      playingRef.current = true;
+      const master = context.createGain();
+      master.gain.value = masterParams(project).gain;
+      masterRef.current = master;
+      const anyFx = Boolean(project.masterFx?.length) || project.tracks.some((track) => (track.items ?? []).some((item) => item.fx?.length));
+      const hasWorklet = anyFx ? Boolean(await ensureReverbWorklet(context, [WORKLET_URL])) : false;
+      if (tokenRef.current !== token) return;
+      hasWorkletRef.current = hasWorklet;
+      const masterChain = buildFxChain(context, project.masterFx, { hasWorklet });
+      masterChainRef.current = masterChain;
+      if (masterChain) {
+        master.connect(masterChain.input);
+        masterChain.output.connect(context.destination);
+      } else {
+        master.connect(context.destination);
+      }
+      const sidechainEnvelopes = /* @__PURE__ */ new Map();
+      const loadDuckEnvelope = async (trackId) => {
+        if (sidechainEnvelopes.has(trackId)) return sidechainEnvelopes.get(trackId);
+        const envelope = await sidechainEnvelope(project, trackId, cacheRef.current);
+        sidechainEnvelopes.set(trackId, envelope);
+        return envelope;
+      };
+      const duckSources = /* @__PURE__ */ new Set();
+      for (const chain of [project.masterFx, ...project.tracks.flatMap((track) => (track.items ?? []).map((item) => item.fx))]) {
+        for (const fx of chain ?? []) if (fx?.type === "duck" && fx.sourceTrackId) duckSources.add(fx.sourceTrackId);
+      }
+      for (const trackId of duckSources) await loadDuckEnvelope(trackId);
+      if (tokenRef.current !== token) return;
+      const when = startedAtRef.current;
+      const total = scheduledLength(entries);
+      const scheduleDucks = (built) => {
+        if (!built) return;
+        for (const { fx, gain } of built.duckCurves) {
+          const envelope = sidechainEnvelopes.get(fx.sourceTrackId);
+          if (!envelope) continue;
+          const curve = buildDuckCurve(envelope, DUCK_POINTS_PER_SEC, fx);
+          applyDuckCurve(gain, curve, {
+            fromSec: start,
+            when,
+            durationSec: total,
+            pointsPerSecond: DUCK_POINTS_PER_SEC
+          });
+        }
+      };
+      setError("");
+      setPlaying(true);
+      const stretchedBufferFor = (material, buffer, factor) => {
+        const key = `${material}@${factor}`;
+        const cache2 = stretchRef.current;
+        const cached = cache2.get(key);
+        if (cached) return cached;
+        const stretched = stretchBuffer(context, buffer, factor);
+        if (cache2.size >= 3) cache2.delete(cache2.keys().next().value);
+        cache2.set(key, stretched);
+        return stretched;
+      };
+      const scheduleOne = (entry, buffer) => {
+        const source = context.createBufferSource();
+        const fade = context.createGain();
+        const itemLevel = context.createGain();
+        itemLevel.gain.value = entry.gain;
+        const clipStart = startedAtRef.current + entry.when;
+        const speed = Number(entry.speed) > 0 ? Number(entry.speed) : 1;
+        const sourceIn = Math.max(0, entry.inSec);
+        const sourceSpan = Math.max(0, Math.min(entry.sourceDuration ?? entry.duration, buffer.duration - sourceIn));
+        if (!(sourceSpan > 0)) return null;
+        const audibleSec = sourceSpan / speed;
+        scheduleFades(fade.gain, clipStart, audibleSec, entry.fadeInSec / speed, entry.fadeOutSec / speed);
+        const splitter = context.createChannelSplitter(2);
+        const merger = context.createChannelMerger(2);
+        const panLeft = context.createGain();
+        const panRight = context.createGain();
+        const [gainLeft, gainRight] = panGains(entry.pan);
+        panLeft.gain.value = gainLeft;
+        panRight.gain.value = gainRight;
+        const item = project.tracks.find((track) => track.id === entry.trackId)?.items?.find((candidate) => candidate.id === entry.itemId);
+        const clipChain = buildFxChain(context, item?.fx, { hasWorklet });
+        scheduleDucks(clipChain);
+        source.connect(fade);
+        fade.connect(itemLevel);
+        const head = clipChain ? clipChain.input : null;
+        const tail = clipChain ? clipChain.output : null;
+        if (head) itemLevel.connect(head);
+        else itemLevel.connect(splitter);
+        if (tail) tail.connect(splitter);
+        splitter.connect(panLeft, 0);
+        splitter.connect(panRight, 1);
+        panLeft.connect(merger, 0, 0);
+        panRight.connect(merger, 0, 1);
+        merger.connect(master);
+        const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
+        let playBuffer = buffer;
+        let playOffset = sourceIn;
+        let playSpan = sourceSpan;
+        const playbackRate = Number(entry.playbackRate) > 0 ? Number(entry.playbackRate) : 1;
+        if (stretch !== 1) {
+          playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
+          playOffset = sourceIn / stretch;
+          playSpan = sourceSpan / stretch;
+        }
+        source.buffer = playBuffer;
+        if (playbackRate !== 1) source.playbackRate.value = playbackRate;
+        const tailSec = needsTail(item?.fx) ? Math.max(0, Math.min(PREVIEW_TAIL_SEC, buffer.duration - sourceIn - sourceSpan)) : 0;
+        const tailInBuffer = stretch !== 1 ? tailSec / stretch : tailSec;
+        source.start(clipStart, playOffset, playSpan + tailInBuffer);
+        return {
+          source,
+          fade,
+          itemLevel,
+          splitter,
+          merger,
+          panLeft,
+          panRight,
+          trackId: entry.trackId,
+          itemId: entry.itemId,
+          clipChain
+        };
+      };
+      const nodes = [];
+      let failed = 0;
+      let note = "";
+      for (const entry of entries) {
+        if (tokenRef.current !== token) return;
+        let buffer;
+        try {
+          buffer = await cacheRef.current.get(entry.material);
+        } catch {
+          failed++;
+          continue;
+        }
+        if (tokenRef.current !== token) return;
+        let node = null;
+        try {
+          node = scheduleOne(entry, buffer);
+        } catch (caught) {
+          if (!note) note = caught instanceof Error ? caught.message : String(caught);
+        }
+        if (node) nodes.push(node);
+      }
+      sourcesRef.current = nodes;
+      if (nodes.length === 0) {
+        setPlaying(false);
+        setError(failed > 0 ? "no material could be decoded" : note);
+        master.disconnect();
+        return;
+      }
+      if (note) setError(note);
+      const tick = () => {
+        if (tokenRef.current !== token) return;
+        const at = fromRef.current + (context.currentTime - startedAtRef.current);
+        if (at >= fromRef.current + total) {
+          stopSources();
+          startedAtRef.current = 0;
+          playingRef.current = false;
+          fromRef.current = 0;
+          setPlaying(false);
+          setPositionEverywhere(0);
+          master.disconnect();
+          return;
+        }
+        setPositionEverywhere(at);
+        frameRef.current = requestAnimationFrame(tick);
+      };
+      frameRef.current = requestAnimationFrame(tick);
+    }, [ensureContext, setPositionEverywhere, stopSources]);
+    (0, import_react3.useEffect)(() => {
+      playRef.current = play;
+    }, [play]);
+    const applyMix = (0, import_react3.useCallback)((project) => {
+      const context = contextRef.current;
+      if (!context) return;
+      const now = context.currentTime;
+      const tracks = project?.tracks ?? [];
+      const anySolo = tracks.some((entry) => entry.solo);
+      masterRef.current?.gain.setTargetAtTime(masterParams(project).gain, now, TARGET_TAU_SEC);
+      if (masterChainRef.current) updateFxChain(masterChainRef.current, project?.masterFx);
+      if (sourcesRef.current.length === 0) return;
+      for (const node of sourcesRef.current) {
+        const track = tracks.find((entry) => entry.id === node.trackId);
+        const item = track?.items?.find((entry) => entry.id === node.itemId);
+        const params = itemParams(item, track);
+        node.itemLevel?.gain.setTargetAtTime(clipMixGain(track, item, anySolo), now, TARGET_TAU_SEC);
+        const [gainLeft, gainRight] = panGains(params.pan);
+        node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
+        node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
+        if (node.clipChain) updateFxChain(node.clipChain, item?.fx);
+      }
+    }, []);
+    const setProject = (0, import_react3.useCallback)((project) => {
+      projectRef.current = project;
+      applyMix(project);
+    }, [applyMix]);
+    (0, import_react3.useEffect)(() => () => {
+      tokenRef.current++;
+      stopSources();
+      stretchRef.current.clear();
+      if (contextRef.current) {
+        contextRef.current.close().catch(() => {
+        });
+        contextRef.current = null;
+      }
+      cacheRef.current = null;
+    }, [stopSources]);
+    return { playing, positionSec, error, play, pause, seek, setProject, applyMix };
+  }
+
+  // src/client/clipbay/serialize.js
+  function serializeProject(project) {
+    return {
+      schemaVersion: project.schemaVersion,
+      id: project.id,
+      name: project.name,
+      sampleRate: project.sampleRate,
+      durationSec: project.durationSec,
+      normalizeGainDb: project.normalizeGainDb,
+      masterFaderDb: project.masterFaderDb,
+      // An empty chain is omitted rather than written as []: a project without
+      // effects then looks exactly like one written before the field existed, and
+      // the diff of a save that only moved a clip stays about the clip.
+      ...project.masterFx?.length ? { masterFx: serializeChain(project.masterFx) } : {},
+      createdAt: project.createdAt,
+      modifiedAt: project.modifiedAt,
+      history: (project.history ?? []).map((entry) => ({ at: entry.at, by: entry.by, note: entry.note })),
+      video: project.video ? { path: project.video.path, durationSec: project.video.durationSec, locked: project.video.locked } : null,
+      tracks: (project.tracks ?? []).map((track) => ({
+        id: track.id,
+        name: track.name,
+        category: track.category,
+        muted: track.muted,
+        solo: track.solo,
+        items: (track.items ?? []).map((item) => ({
+          id: item.id,
+          material: item.material,
+          startSec: item.startSec,
+          inSec: item.inSec,
+          outSec: item.outSec,
+          gainDb: item.gainDb,
+          pan: item.pan,
+          fadeInSec: item.fadeInSec,
+          fadeOutSec: item.fadeOutSec,
+          muted: item.muted,
+          label: item.label,
+          ...item.fx?.length ? { fx: serializeChain(item.fx) } : {}
+        }))
+      }))
+    };
+  }
+  function serializeChain(chain) {
+    return (chain ?? []).map((fx) => {
+      const out = { type: fx.type };
+      if (Array.isArray(fx.bands)) {
+        out.bands = fx.bands.map((band) => ({
+          type: band.type,
+          freqHz: band.freqHz,
+          gainDb: band.gainDb,
+          q: band.q
+        }));
+      }
+      for (const field2 of FX_SCALAR_FIELDS) {
+        if (fx[field2] !== void 0) out[field2] = fx[field2];
+      }
+      return out;
+    });
+  }
+  var FX_SCALAR_FIELDS = [
+    "sourceTrackId",
+    "ceilingDb",
+    "thresholdDb",
+    "ratio",
+    "attackSec",
+    "releaseSec",
+    "kneeDb",
+    "makeupDb",
+    "roomSize",
+    "damping",
+    "wet",
+    "dry",
+    "width",
+    "timeSec",
+    "feedback",
+    "pingPong",
+    "targetDb",
+    "rate",
+    "pitchSemitones",
+    "preservePitch"
+  ];
+  function itemLengthSec(item) {
+    return Math.max(0, Number(item?.outSec) - Number(item?.inSec));
+  }
+  function contentEndSec(project) {
+    let end = 0;
+    for (const track of project?.tracks ?? []) {
+      for (const item of track?.items ?? []) {
+        const start = Number(item?.startSec);
+        const length = itemLengthSec(item);
+        if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
+      }
+    }
+    const video = Number(project?.video?.durationSec);
+    if (Number.isFinite(video)) end = Math.max(end, video);
+    return Number(end.toFixed(6));
+  }
+
+  // src/client/clipbay/peaks.js
+  var import_react4 = __toESM(require_react(), 1);
+  var cache = /* @__PURE__ */ new Map();
+  function peaksUrl(root, projectId, materialId) {
+    return `${API}/clipbay/peaks?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
+  }
+  function loadPeaks(url) {
+    const existing = cache.get(url);
+    if (existing) return existing;
+    const pending = fetch(url).then((response) => response.ok ? response.json() : null).catch(() => null);
+    cache.set(url, pending);
+    return pending;
+  }
+  function usePeaks(root, projectId, materials) {
+    const [series, setSeries] = (0, import_react4.useState)(() => /* @__PURE__ */ new Map());
+    (0, import_react4.useEffect)(() => {
+      if (!root || !projectId || materials.length === 0) return void 0;
+      let cancelled = false;
+      const wanted = materials.filter((material) => material?.id);
+      Promise.all(wanted.map((material) => loadPeaks(peaksUrl(root, projectId, material.id)))).then((results) => {
+        if (cancelled) return;
+        const next = /* @__PURE__ */ new Map();
+        wanted.forEach((material, index) => {
+          if (results[index]) next.set(material.id, results[index]);
+        });
+        setSeries(next);
+      }).catch(() => {
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [root, projectId, materials]);
+    return series;
+  }
+
+  // src/client/clipbay/roll/api.js
+  var CLIENT_HEADER = { "x-any-audio-client": "any-audio/1" };
+  function query(params) {
+    return Object.entries(params).filter(([, value]) => value !== void 0 && value !== null && value !== "").map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
+  }
+  async function request(path, { method = "GET", body, signal } = {}) {
+    const response = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        ...CLIENT_HEADER,
+        ...body === void 0 ? {} : { "content-type": "application/json" }
+      },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal
+    });
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+    if (!response.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
+    return data;
+  }
+  function scorePath(root, projectId, materialId) {
+    return `/clipbay/score?${query({ root, project: projectId, id: materialId })}`;
+  }
+  function getScore(root, projectId, materialId, options = {}) {
+    return request(scorePath(root, projectId, materialId), options);
+  }
+  function importScore(root, projectId, materialId, { score, notes, source = "imported", estimated, replace = false } = {}) {
+    return request(`/clipbay/score/import?${query({ root, project: projectId })}`, {
+      method: "POST",
+      body: { id: materialId, score, notes, source, estimated, replace }
+    });
+  }
+  function renderPreview({ root, projectId, materialId, notes, voicebank, device, signal }) {
+    return request(`/clipbay/score/render?${query({ root, project: projectId })}`, {
+      method: "POST",
+      body: { id: materialId, notes, voicebank, device },
+      signal
+    });
+  }
+  function applyScore({ root, projectId, materialId, notes, voicebank, device, previewId }) {
+    return request(`/clipbay/score/apply?${query({ root, project: projectId })}`, {
+      method: "POST",
+      body: { id: materialId, notes, voicebank, device, previewId }
+    });
+  }
+  function recognizeScore({ root, projectId, materialId, lyrics, language: language2 }) {
+    return request(`/clipbay/score/recognize?${query({ root, project: projectId })}`, {
+      method: "POST",
+      body: { id: materialId, lyrics, language: language2 }
+    });
+  }
+  function getDrafts(root, projectId) {
+    return request(`/clipbay/score/draft?${query({ root, project: projectId })}`);
+  }
+  function saveDraft(root, projectId, { itemId, trackId, materialId, score }) {
+    return request(`/clipbay/score/draft?${query({ root, project: projectId })}`, {
+      method: "POST",
+      body: { itemId, trackId, materialId, score }
+    });
+  }
+  function deleteDraft(root, projectId, itemId) {
+    return request(`/clipbay/score/draft?${query({ root, project: projectId, item: itemId })}`, { method: "DELETE" });
+  }
+  async function loadPeaks2(url, signal) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) return null;
+    return response.json();
+  }
+  async function loadAudioBuffer(context, url, signal) {
+    if (!context) throw new Error("浏览器不支持 WebAudio，无法试听");
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`试听音频读取失败（HTTP ${response.status}）`);
+    const bytes = await response.arrayBuffer();
+    return context.decodeAudioData(bytes);
+  }
+
+  // src/client/clipbay/roll/model.js
+  var MIN_NOTE_SEC = 0.02;
+  var MAX_LYRIC_LENGTH = 64;
+  var DEFAULT_NOTE_SEC = 0.5;
+  var NOTE_ID = /^n[1-9][0-9]*$/;
+  var EPS = 1e-6;
+  function fail(message) {
+    throw new Error(message);
+  }
+  function isFiniteNumber(value) {
+    return typeof value === "number" && Number.isFinite(value);
+  }
+  function clamp2(value, low, high) {
+    return Math.min(high, Math.max(low, value));
+  }
+  function round6(value) {
+    return Math.round(value * 1e6) / 1e6;
+  }
+  function cloneNote(note) {
+    return { id: note.id, start: round6(note.start), dur: round6(note.dur), midi: note.midi, lyric: note.lyric ?? "" };
+  }
+  function sortNotes(notes) {
+    return notes.map((note, index) => ({ note, index })).sort((a, b) => a.note.start - b.note.start || a.index - b.index).map((entry) => entry.note);
+  }
+  function assertNote(note, label = "音符") {
+    if (!note || typeof note !== "object") fail(`${label}无效`);
+    if (!isFiniteNumber(note.start) || note.start < 0) fail(`${label}的起始无效`);
+    if (!isFiniteNumber(note.dur) || note.dur < MIN_NOTE_SEC - EPS) fail(`${label}不能短于 ${MIN_NOTE_SEC} 秒`);
+    if (!Number.isInteger(note.midi) || note.midi < 0 || note.midi > 127) fail(`${label}的音高无效`);
+    if (typeof note.lyric !== "string") fail(`${label}的歌词无效`);
+    if (note.lyric.length > MAX_LYRIC_LENGTH) fail(`${label}的歌词超过 ${MAX_LYRIC_LENGTH} 个字符`);
+    return note;
+  }
+  function endOf(note) {
+    return note.start + note.dur;
+  }
+  function createEditor(score, { trackId = null, itemId = null, item = null } = {}) {
+    if (!score || typeof score !== "object") fail("缺少演唱谱");
+    if (!Array.isArray(score.notes) || score.notes.length === 0) fail("这段演唱还没有可编辑的音符");
+    const durationSec = Number(score.durationSec);
+    if (!isFiniteNumber(durationSec) || durationSec <= 0) fail("谱的时长无效");
+    const notes = sortNotes(score.notes.map((note) => {
+      assertNote(note);
+      return cloneNote(note);
+    }));
+    let seq = 1;
+    for (const note of notes) {
+      if (!NOTE_ID.test(String(note.id))) fail(`音符标识「${note.id}」无效`);
+      seq = Math.max(seq, Number(note.id.slice(1)) + 1);
+    }
+    return {
+      materialId: score.materialId ?? null,
+      trackId,
+      itemId,
+      item: item ? {
+        startSec: Math.max(0, Number(item.startSec) || 0),
+        inSec: Math.max(0, Number(item.inSec) || 0),
+        outSec: Math.max(0, Number(item.outSec) || durationSec)
+      } : { startSec: 0, inSec: 0, outSec: durationSec },
+      durationSec,
+      notes,
+      baseNotes: notes.map(cloneNote),
+      basePhrases: Array.isArray(score.phrases) ? score.phrases.map((phrase) => ({ ...phrase })) : [],
+      phrases: Array.isArray(score.phrases) ? score.phrases.map((phrase) => ({ ...phrase })) : [],
+      seq,
+      voicebank: score.voicebank ?? null,
+      device: score.device ?? null,
+      estimated: score.estimated === true,
+      source: score.source ?? null
+    };
+  }
+  function restoreDraft(editor, draft) {
+    if (!draft || !Array.isArray(draft.notes)) fail("草稿里没有音符");
+    if (editor.materialId && draft.materialId && editor.materialId !== draft.materialId) {
+      fail("草稿属于另一段素材，不能套用");
+    }
+    const notes = sortNotes(draft.notes.map((note) => {
+      assertNote(note);
+      return cloneNote(note);
+    }));
+    let seq = editor.seq;
+    for (const note of notes) {
+      if (!NOTE_ID.test(String(note.id))) fail(`草稿里的音符标识「${note.id}」无效`);
+      seq = Math.max(seq, Number(note.id.slice(1)) + 1);
+    }
+    return { ...editor, notes, seq };
+  }
+  function noteById(editor, id) {
+    return editor.notes.find((note) => note.id === id) ?? null;
+  }
+  function neighbours(editor, id) {
+    const sorted = sortNotes(editor.notes);
+    const index = sorted.findIndex((note) => note.id === id);
+    if (index < 0) return { prev: null, next: null, index };
+    return { prev: sorted[index - 1] ?? null, next: sorted[index + 1] ?? null, index };
+  }
+  function findGap(editor, startSec, durSec, ignoreId = null) {
+    const others = sortNotes(editor.notes.filter((note) => note.id !== ignoreId));
+    let prev = null;
+    let next = null;
+    for (const note of others) {
+      if (endOf(note) <= startSec + EPS) prev = note;
+      else if (note.start >= startSec - EPS) {
+        next = note;
+        break;
+      } else return null;
+    }
+    const low = prev ? endOf(prev) : 0;
+    const high = next ? next.start : editor.durationSec;
+    let start = clamp2(startSec, low, Math.max(low, high - MIN_NOTE_SEC));
+    let dur = Math.max(MIN_NOTE_SEC, Math.min(durSec, high - start));
+    if (high - low < MIN_NOTE_SEC) return null;
+    return { start: round6(start), dur: round6(Math.min(dur, editor.durationSec - start)) };
+  }
+  function addNote(editor, { start, dur = DEFAULT_NOTE_SEC, midi = 60, lyric = "啦" } = {}) {
+    if (!isFiniteNumber(start)) fail("新增音符需要起始时间");
+    const gap = findGap(editor, Math.max(0, start), Math.max(MIN_NOTE_SEC, Number(dur) || DEFAULT_NOTE_SEC));
+    if (!gap) fail("这里没有放得下音符的空隙");
+    const note = {
+      id: `n${editor.seq}`,
+      start: gap.start,
+      dur: gap.dur,
+      midi: clamp2(Math.round(Number(midi) || 60), 0, 127),
+      lyric: String(lyric ?? "")
+    };
+    assertNote(note, "新增的音符");
+    const notes = sortNotes([...editor.notes, note]);
+    return { ...editor, notes, seq: editor.seq + 1 };
+  }
+  function moveNote(editor, id, { start, midi }) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    const { prev, next } = neighbours(editor, id);
+    const low = prev ? endOf(prev) : 0;
+    const high = next ? next.start : editor.durationSec;
+    if (high - low < note.dur - EPS) return editor;
+    const wanted = isFiniteNumber(start) ? start : note.start;
+    const startSec = clamp2(wanted, low, Math.max(low, high - note.dur));
+    const nextMidi = isFiniteNumber(midi) ? clamp2(Math.round(midi), 0, 127) : note.midi;
+    if (Math.abs(startSec - note.start) <= EPS && nextMidi === note.midi) return editor;
+    return {
+      ...editor,
+      notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, start: round6(startSec), midi: nextMidi } : entry))
+    };
+  }
+  function moveNotes(editor, ids, { deltaSec = 0, deltaMidi = 0 } = {}) {
+    const wanted = new Set(ids);
+    const moving = editor.notes.filter((note) => wanted.has(note.id));
+    if (!moving.length) return editor;
+    if (!isFiniteNumber(deltaSec) || !isFiniteNumber(deltaMidi)) fail("移动需要有效的偏移量");
+    const from = Math.min(...moving.map((note) => note.start));
+    const to = Math.max(...moving.map(endOf));
+    const low = Math.min(...moving.map((note) => note.midi));
+    const high = Math.max(...moving.map((note) => note.midi));
+    let minDx = -from;
+    let maxDx = Math.max(0, editor.durationSec - to);
+    for (const note of moving) {
+      for (const other of editor.notes) {
+        if (wanted.has(other.id)) continue;
+        if (endOf(note) <= other.start + EPS) maxDx = Math.min(maxDx, Math.max(0, other.start - endOf(note)));
+        else if (note.start >= endOf(other) - EPS) minDx = Math.max(minDx, Math.min(0, endOf(other) - note.start));
+      }
+    }
+    const dx = clamp2(round6(deltaSec), minDx, maxDx);
+    const semis = clamp2(Math.round(deltaMidi), -low, 127 - high);
+    if (Math.abs(dx) <= EPS && semis === 0) return editor;
+    return {
+      ...editor,
+      notes: sortNotes(editor.notes.map((entry) => wanted.has(entry.id) ? { ...entry, start: round6(entry.start + dx), midi: entry.midi + semis } : entry))
+    };
+  }
+  function deleteNotes(editor, ids) {
+    const wanted = new Set(ids);
+    if (!editor.notes.some((note) => wanted.has(note.id))) return editor;
+    return { ...editor, notes: editor.notes.filter((note) => !wanted.has(note.id)) };
+  }
+  function resizeNote(editor, id, { edge, toSec }) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    if (!isFiniteNumber(toSec)) fail("缩放需要目标时间");
+    const { prev, next } = neighbours(editor, id);
+    if (edge === "start") {
+      const low2 = prev ? endOf(prev) : 0;
+      const high2 = endOf(note) - MIN_NOTE_SEC;
+      const start = clamp2(toSec, low2, Math.max(low2, high2));
+      const dur2 = endOf(note) - start;
+      if (Math.abs(start - note.start) <= EPS) return editor;
+      return {
+        ...editor,
+        notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, start: round6(start), dur: round6(dur2) } : entry))
+      };
+    }
+    const low = note.start + MIN_NOTE_SEC;
+    const high = next ? next.start : editor.durationSec;
+    const end = clamp2(toSec, low, Math.max(low, high));
+    const dur = end - note.start;
+    if (Math.abs(dur - note.dur) <= EPS) return editor;
+    return {
+      ...editor,
+      notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, dur: round6(dur) } : entry))
+    };
+  }
+  function updateNote(editor, id, patch = {}) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    let next = editor;
+    if (patch.lyric !== void 0) {
+      const lyric = String(patch.lyric ?? "");
+      if (lyric.length > MAX_LYRIC_LENGTH) fail(`歌词超过 ${MAX_LYRIC_LENGTH} 个字符`);
+      if (lyric !== note.lyric) {
+        next = { ...next, notes: next.notes.map((entry) => entry.id === id ? { ...entry, lyric } : entry) };
+      }
+    }
+    if (patch.midi !== void 0 || patch.start !== void 0) {
+      const current2 = noteById(next, id);
+      next = moveNote(next, id, {
+        start: patch.start ?? current2.start,
+        midi: patch.midi ?? current2.midi
+      });
+    }
+    if (patch.dur !== void 0) next = resizeNote(next, id, { edge: "end", toSec: noteById(next, id).start + patch.dur });
+    return next;
+  }
+  function splitNote(editor, id, time) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    if (!isFiniteNumber(time)) fail("拆分需要位置");
+    const end = endOf(note);
+    if (time - note.start < MIN_NOTE_SEC - EPS || end - time < MIN_NOTE_SEC - EPS) {
+      fail(`拆分位置两侧都要至少保留 ${MIN_NOTE_SEC} 秒`);
+    }
+    const left = { ...note, dur: round6(time - note.start) };
+    const right = { id: `n${editor.seq}`, start: round6(time), dur: round6(end - time), midi: note.midi, lyric: "" };
+    const notes = sortNotes(editor.notes.map((entry) => entry.id === id ? left : entry).concat(right));
+    return { ...editor, notes, seq: editor.seq + 1 };
+  }
+  function canMerge(editor, id) {
+    const { next } = neighbours(editor, id);
+    return Boolean(next);
+  }
+  function mergeWithNext(editor, id) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    const { next } = neighbours(editor, id);
+    if (!next) fail("后面没有可以合并的音");
+    const merged = {
+      id: note.id,
+      start: note.start,
+      dur: round6(endOf(next) - note.start),
+      midi: note.midi,
+      lyric: note.lyric || next.lyric
+    };
+    assertNote(merged, "合并后的音符");
+    const notes = sortNotes(editor.notes.filter((entry) => entry.id !== next.id).map((entry) => entry.id === id ? merged : entry));
+    return { ...editor, notes };
+  }
+  function legatoNote(editor, id) {
+    const note = noteById(editor, id);
+    if (!note) fail(`找不到音符「${id}」`);
+    const { next } = neighbours(editor, id);
+    const end = next ? next.start : Math.min(editor.durationSec, endOf(note) + 0.5);
+    const dur = Math.max(MIN_NOTE_SEC, end - note.start);
+    if (Math.abs(dur - note.dur) <= EPS) return editor;
+    return {
+      ...editor,
+      notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, dur: round6(dur) } : entry))
+    };
+  }
+  function sameNotes(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((note, index) => note.id === b[index].id && Math.abs(note.start - b[index].start) <= EPS && Math.abs(note.dur - b[index].dur) <= EPS && note.midi === b[index].midi && note.lyric === b[index].lyric);
+  }
+  function isDirty(editor) {
+    return !sameNotes(editor.notes, editor.baseNotes);
+  }
+  function changedDiff(editor) {
+    const baseById = new Map(editor.baseNotes.map((note) => [note.id, note]));
+    const nextById = new Map(editor.notes.map((note) => [note.id, note]));
+    const added = [];
+    const changed = [];
+    for (const note of editor.notes) {
+      const before = baseById.get(note.id);
+      if (!before) {
+        added.push(note);
+        continue;
+      }
+      const fields = [];
+      if (Math.abs(before.start - note.start) > EPS) fields.push("start");
+      if (Math.abs(before.dur - note.dur) > EPS) fields.push("dur");
+      if (before.midi !== note.midi) fields.push("midi");
+      if (before.lyric !== note.lyric) fields.push("lyric");
+      if (fields.length) changed.push({ note, before, fields });
+      baseById.delete(note.id);
+    }
+    const deleted = [...baseById.values()];
+    return { added, changed, deleted, count: added.length + changed.length + deleted.length };
+  }
+  function changedSpan(editor) {
+    const { added, changed, deleted } = changedDiff(editor);
+    let from = Infinity;
+    let to = -Infinity;
+    for (const note of added) {
+      from = Math.min(from, note.start);
+      to = Math.max(to, endOf(note));
+    }
+    for (const item of changed) {
+      from = Math.min(from, item.before.start, item.note.start);
+      to = Math.max(to, endOf(item.before), endOf(item.note));
+    }
+    for (const note of deleted) {
+      from = Math.min(from, note.start);
+      to = Math.max(to, endOf(note));
+    }
+    if (!(to > from)) return null;
+    return { start: round6(from), end: round6(to) };
+  }
+  function scoreForDraft(editor) {
+    return {
+      materialId: editor.materialId,
+      durationSec: editor.durationSec,
+      voicebank: editor.voicebank,
+      device: editor.device,
+      notes: editor.notes.map(cloneNote),
+      phrases: editor.phrases
+    };
+  }
+  function scoreToProject(editor, sec) {
+    return editor.item.startSec + Number(sec) - editor.item.inSec;
+  }
+  function projectToScore(editor, sec) {
+    return Number(sec) - editor.item.startSec + editor.item.inSec;
+  }
+  function clipWindow(editor) {
+    return { from: editor.item.inSec, to: Math.min(editor.item.outSec, editor.durationSec) };
+  }
+  function pitchRange(editor, { minRows = 15, padding = 2 } = {}) {
+    let low = 127;
+    let high = 0;
+    for (const note of editor.notes) {
+      low = Math.min(low, note.midi);
+      high = Math.max(high, note.midi);
+    }
+    if (!editor.notes.length) {
+      low = 57;
+      high = 72;
+    }
+    low -= padding;
+    high += padding;
+    const rows = Math.max(minRows, 1);
+    if (high - low + 1 < rows) {
+      const extra = rows - (high - low + 1);
+      low -= Math.floor(extra / 2);
+      high += Math.ceil(extra / 2);
+    }
+    low = Math.max(0, low);
+    high = Math.min(127, high);
+    if (high - low + 1 < rows) {
+      if (low === 0) high = Math.min(127, rows - 1);
+      if (high === 127) low = Math.max(0, 128 - rows);
+    }
+    return { low, high };
+  }
+  function displayPhrases(editor, { gapSec = 0.35 } = {}) {
+    const phrases = [];
+    let current2 = null;
+    for (const note of sortNotes(editor.notes)) {
+      if (current2 && note.start <= current2.end + gapSec + EPS) {
+        current2.end = Math.max(current2.end, endOf(note));
+        continue;
+      }
+      current2 = { start: note.start, end: endOf(note) };
+      phrases.push(current2);
+    }
+    return phrases;
+  }
+  function draftKey(editor) {
+    return JSON.stringify({
+      materialId: editor.materialId,
+      notes: sortNotes(editor.notes).map(cloneNote),
+      voicebank: editor.voicebank,
+      device: editor.device
+    });
+  }
+  function rollMentionPayload(editor, noteId = null, { trackName = "" } = {}) {
+    if (!editor) return null;
+    const note = noteId ? editor.notes.find((entry) => entry.id === noteId) ?? null : null;
+    const fromSec = note ? note.start : 0;
+    const toSec = note ? note.start + note.dur : editor.durationSec;
+    return {
+      trackId: editor.trackId,
+      trackName,
+      itemId: editor.itemId,
+      materialId: editor.materialId,
+      fromSec: scoreToProject(editor, fromSec),
+      toSec: scoreToProject(editor, toSec),
+      lyrics: editor.notes.map((entry) => entry.lyric).join(""),
+      notes: editor.notes.map((entry) => ({
+        id: entry.id,
+        start: entry.start,
+        dur: entry.dur,
+        midi: entry.midi,
+        lyric: entry.lyric
+      })),
+      selected: note ? { ...note } : null
+    };
+  }
+
+  // src/client/clipbay/roll/geometry.js
+  var KEY_WIDTH = 58;
+  var NOTE_EDGE_PX = 6;
+  var MIN_NOTE_PX = 3;
+  var MIN_ROW_HEIGHT = 22;
+  var DEFAULT_VIEW_SEC = 15;
+  var MIN_VIEW_SEC = 2;
+  function pitchName(midi) {
+    const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+    const value = Math.round(Number(midi));
+    return `${names[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
+  }
+  function gridStep(durationSec, width, keyWidth = KEY_WIDTH) {
+    const usable = Math.max(1, Number(width) - keyWidth);
+    const candidates = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
+    const wanted = durationSec / Math.max(4, usable / 70);
+    return candidates.find((step) => step >= wanted) ?? candidates[candidates.length - 1];
+  }
+  function formatSeconds(sec) {
+    const value = Math.max(0, Number(sec) || 0);
+    const minutes = Math.floor(value / 60);
+    const seconds = value - minutes * 60;
+    return `${minutes}:${seconds.toFixed(1).padStart(4, "0")}`;
+  }
+  function normalizeView(view, durationSec, { minSpanSec = MIN_VIEW_SEC } = {}) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const minSpan = Math.min(duration, Math.max(0.05, Number(minSpanSec) || 0.05));
+    let from = Number(view?.fromSec ?? view?.from);
+    if (!Number.isFinite(from)) from = 0;
+    let span = Number(view?.spanSec ?? (Number.isFinite(view?.toSec) ? view.toSec - from : NaN));
+    if (!Number.isFinite(span)) span = duration;
+    span = Math.max(minSpan, Math.min(duration, span));
+    from = Math.max(0, Math.min(duration - span, from));
+    return { fromSec: from, spanSec: span, toSec: from + span };
+  }
+  function fullView(durationSec) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    return { fromSec: 0, spanSec: duration, toSec: duration };
+  }
+  function defaultView(durationSec, { firstNoteSec = 0, spanSec = DEFAULT_VIEW_SEC, leadSec = 0.4 } = {}) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const span = Math.min(duration, Math.max(MIN_VIEW_SEC, Number(spanSec) || DEFAULT_VIEW_SEC));
+    const first = Math.max(0, Math.min(duration, Number(firstNoteSec) || 0));
+    const framed = Math.max(0, Math.min(duration - span, first - Math.max(0, leadSec)));
+    const from = first <= span / 2 ? 0 : framed;
+    return normalizeView({ fromSec: from, spanSec: span }, duration);
+  }
+  function zoomView(view, { factor = 1, anchorSec, durationSec, minSpanSec = MIN_VIEW_SEC } = {}) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const current2 = normalizeView(view, duration, { minSpanSec });
+    const anchor = Number.isFinite(Number(anchorSec)) ? Math.max(current2.fromSec, Math.min(current2.toSec, Number(anchorSec))) : current2.fromSec + current2.spanSec / 2;
+    const ratio = current2.spanSec > 0 ? (anchor - current2.fromSec) / current2.spanSec : 0;
+    const wanted = current2.spanSec * Math.max(0.05, Number(factor) || 1);
+    const minSpan = Math.min(duration, Math.max(0.05, Number(minSpanSec) || 0.05));
+    const span = Math.max(minSpan, Math.min(duration, wanted));
+    return normalizeView({ fromSec: anchor - ratio * span, spanSec: span }, duration, { minSpanSec });
+  }
+  function panView(view, { deltaSec = 0, durationSec } = {}) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const current2 = normalizeView(view, duration, { minSpanSec: 0.05 });
+    return normalizeView({ fromSec: current2.fromSec + (Number(deltaSec) || 0), spanSec: current2.spanSec }, duration, { minSpanSec: 0.05 });
+  }
+  function followView(view, sec, { durationSec, rightEdge = 0.94, leftEdge = 0.12 } = {}) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const current2 = normalizeView(view, duration, { minSpanSec: 0.05 });
+    const at = Number(sec);
+    if (!Number.isFinite(at)) return current2;
+    if (current2.spanSec >= duration - 1e-6) return current2;
+    const edge = current2.fromSec + current2.spanSec * rightEdge;
+    if (at < current2.fromSec || at > edge) {
+      const from = at - current2.spanSec * leftEdge;
+      const next = normalizeView({ fromSec: from, spanSec: current2.spanSec }, duration, { minSpanSec: 0.05 });
+      if (Math.abs(next.fromSec - current2.fromSec) < 1e-6) return current2;
+      return next;
+    }
+    return current2;
+  }
+  function viewThumb(view, durationSec) {
+    const duration = Math.max(0.1, Number(durationSec) || 0.1);
+    const current2 = normalizeView(view, duration, { minSpanSec: 0.05 });
+    const width = Math.max(0.02, current2.spanSec / duration);
+    const left = Math.max(0, Math.min(1 - width, current2.fromSec / duration));
+    return { left, width };
+  }
+  function layoutRoll({ width, height, durationSec, low, high, keyWidth = KEY_WIDTH, padTop = 6, padBottom = 6, view = null, minRowHeight = 0 }) {
+    const safeDuration = Math.max(0.1, Number(durationSec) || 0.1);
+    const window2 = normalizeView(view, safeDuration, { minSpanSec: 0.05 });
+    const fromSec = window2.fromSec;
+    const toSec = window2.toSec;
+    const rows = Math.max(1, Number(high) - Number(low) + 1);
+    const usableWidth = Math.max(1, Number(width) - keyWidth);
+    const natural = (Number(height) - padTop - padBottom) / rows;
+    const rowHeight = Math.max(2, minRowHeight > 0 ? Math.max(minRowHeight, natural) : natural);
+    const contentHeight = padTop + rows * rowHeight + padBottom;
+    const pxPerSec = usableWidth / window2.spanSec;
+    const clampSec = (sec) => Math.max(fromSec, Math.min(toSec, Number(sec) || 0));
+    const layout = {
+      width: Number(width),
+      height: contentHeight,
+      viewportHeight: Number(height),
+      durationSec: safeDuration,
+      low: Number(low),
+      high: Number(high),
+      rows,
+      keyWidth,
+      padTop,
+      padBottom,
+      rowHeight,
+      pxPerSec,
+      usableWidth,
+      view: { fromSec, spanSec: window2.spanSec, toSec },
+      viewFromSec: fromSec,
+      viewToSec: toSec,
+      viewSpanSec: window2.spanSec,
+      xOf(sec) {
+        return keyWidth + (clampSec(sec) - fromSec) * pxPerSec;
+      },
+      secOf(x) {
+        return Math.max(fromSec, Math.min(toSec, fromSec + (Number(x) - keyWidth) / pxPerSec));
+      },
+      yOf(midi) {
+        return padTop + (Number(high) - Number(midi)) * rowHeight;
+      },
+      midiOf(y) {
+        const row = Math.floor((Number(y) - padTop) / rowHeight);
+        return Math.max(Number(low), Math.min(Number(high), Number(high) - row));
+      },
+      // 音符可以伸出窗口（画布本身裁掉），所以这里不夹时间：只被缩放夹住。
+      noteRect(note) {
+        return {
+          x: keyWidth + (Number(note.start) - fromSec) * pxPerSec,
+          y: layout.yOf(note.midi),
+          width: Math.max(MIN_NOTE_PX, Number(note.dur) * pxPerSec),
+          height: Math.max(2, rowHeight - 1)
+        };
+      }
+    };
+    return layout;
+  }
+  function hitTest(editor, layout, x, y, { edgePx = NOTE_EDGE_PX } = {}) {
+    const notes = [...editor?.notes ?? []].sort((a, b) => a.start - b.start);
+    for (let index = notes.length - 1; index >= 0; index--) {
+      const note = notes[index];
+      const rect = layout.noteRect(note);
+      if (rect.x > layout.width + 1 || rect.x + rect.width < -1) continue;
+      if (x < rect.x - 1 || x > rect.x + rect.width + 1) continue;
+      if (y < rect.y || y > rect.y + rect.height) continue;
+      const edgeWidth = Math.min(edgePx, Math.max(3, rect.width / 3));
+      if (x <= rect.x + edgeWidth) return { kind: "note", id: note.id, note, edge: "start" };
+      if (x >= rect.x + rect.width - edgeWidth) return { kind: "note", id: note.id, note, edge: "end" };
+      return { kind: "note", id: note.id, note, edge: null };
+    }
+    return { kind: "empty", sec: layout.secOf(x), midi: layout.midiOf(y) };
+  }
+  function notesInRect(editor, layout, a, b) {
+    const viewLeft = Math.max(0, Number(layout?.keyWidth) || 0);
+    const viewRight = Number(layout?.width) || 0;
+    const viewBottom = Number(layout?.height) || 0;
+    const left = Math.max(viewLeft, Math.min(Number(a?.x) || 0, Number(b?.x) || 0));
+    const right = Math.min(viewRight, Math.max(Number(a?.x) || 0, Number(b?.x) || 0));
+    const top = Math.max(0, Math.min(Number(a?.y) || 0, Number(b?.y) || 0));
+    const bottom = Math.min(viewBottom, Math.max(Number(a?.y) || 0, Number(b?.y) || 0));
+    if (!(right > left && bottom > top)) return [];
+    return (editor?.notes ?? []).filter((note) => {
+      const rect = layout.noteRect(note);
+      return rect.x < right && rect.x + rect.width > left && rect.y < bottom && rect.y + rect.height > top;
+    }).map((note) => note.id);
+  }
+  function selectionRect(a, b) {
+    return {
+      x: Math.min(Number(a?.x) || 0, Number(b?.x) || 0),
+      y: Math.min(Number(a?.y) || 0, Number(b?.y) || 0),
+      width: Math.abs((Number(b?.x) || 0) - (Number(a?.x) || 0)),
+      height: Math.abs((Number(b?.y) || 0) - (Number(a?.y) || 0))
+    };
+  }
+  function loopFromDrag(fromSec, toSec, durationSec) {
+    const from = Math.max(0, Math.min(Number(fromSec), Number(toSec)));
+    const to = Math.min(Number(durationSec), Math.max(Number(fromSec), Number(toSec)));
+    if (!(to - from > 0.02)) return null;
+    return { from, to };
+  }
+  function dragDeltaToNote(layout, note, { dxPx = 0, dyPx = 0 } = {}) {
+    const dSec = dxPx / layout.pxPerSec;
+    const dRow = Math.round(dyPx / layout.rowHeight);
+    return {
+      start: Math.max(0, note.start + dSec),
+      midi: Math.max(0, Math.min(127, note.midi - dRow))
+    };
+  }
+  function waveformColumns(peaks, layout, { fromSec = 0, toSec = layout.durationSec } = {}) {
+    const rate = Number(peaks?.bucketsPerSecond) || 0;
+    if (!(rate > 0) || !Array.isArray(peaks?.min) || !Array.isArray(peaks?.max)) return [];
+    const total = Math.min(peaks.min.length, peaks.max.length);
+    const startSec = Math.max(0, Math.min(fromSec, toSec));
+    const endSec = Math.min(layout.durationSec, Math.max(fromSec, toSec));
+    const columns = Math.max(1, Math.round(layout.xOf(endSec) - layout.xOf(startSec)));
+    const out = [];
+    for (let column = 0; column < columns; column++) {
+      const at = startSec + (endSec - startSec) * column / columns;
+      const next = startSec + (endSec - startSec) * (column + 1) / columns;
+      const fromBucket = Math.max(0, Math.min(total - 1, Math.floor(at * rate)));
+      const toBucket = Math.max(fromBucket + 1, Math.min(total, Math.ceil(next * rate)));
+      let low = 0;
+      let high = 0;
+      for (let bucket = fromBucket; bucket < toBucket; bucket++) {
+        if (peaks.min[bucket] < low) low = peaks.min[bucket];
+        if (peaks.max[bucket] > high) high = peaks.max[bucket];
+      }
+      out.push({ min: low, max: high });
+    }
+    return out;
+  }
+
+  // src/client/clipbay/roll/draw.js
+  var DARK = {
+    gridBg: "#171b21",
+    rowWhite: "#20252d",
+    rowBlack: "#171b21",
+    gridLine: "rgba(255,255,255,0.055)",
+    majorLine: "rgba(255,255,255,0.14)",
+    rest: "rgba(0,0,0,0.16)",
+    outside: "rgba(0,0,0,0.32)",
+    text: "#aab4c4",
+    note: "#59d4bd",
+    noteText: "#08292d",
+    noteSelected: "#ffcf83",
+    noteSelectedText: "#352208",
+    noteHover: "#8fe8dc",
+    marquee: "rgba(255,207,131,0.16)",
+    marqueeEdge: "#ffcf83",
+    noteEdge: "rgba(255,255,255,0.28)",
+    playhead: "#ff7a7a",
+    loop: "rgba(113,159,255,0.16)",
+    loopEdge: "rgba(113,159,255,0.7)",
+    wave: "rgba(178,205,255,0.66)",
+    rulerBg: "#1c2029",
+    rulerText: "#a9b2c0"
+  };
+  var LIGHT = {
+    gridBg: "#ffffff",
+    rowWhite: "#fbfcfe",
+    rowBlack: "#eef1f6",
+    gridLine: "rgba(20,30,50,0.07)",
+    majorLine: "rgba(20,30,50,0.16)",
+    rest: "rgba(20,30,50,0.045)",
+    outside: "rgba(20,30,50,0.08)",
+    text: "#5b6575",
+    note: "#2f9e8f",
+    noteText: "#eafffb",
+    noteSelected: "#d98a1f",
+    noteSelectedText: "#ffffff",
+    noteHover: "#3fb8a6",
+    marquee: "rgba(217,138,31,0.14)",
+    marqueeEdge: "#d98a1f",
+    noteEdge: "rgba(255,255,255,0.7)",
+    playhead: "#d64545",
+    loop: "rgba(60,110,230,0.12)",
+    loopEdge: "rgba(60,110,230,0.6)",
+    wave: "rgba(70,110,190,0.55)",
+    rulerBg: "#f3f5f9",
+    rulerText: "#5b6575"
+  };
+  function viewOf(layout) {
+    return {
+      from: Number(layout?.view?.fromSec ?? 0),
+      to: Number(layout?.view?.toSec ?? layout?.durationSec ?? 0)
+    };
+  }
+  function firstTick(from, step) {
+    return Math.ceil((from - 1e-6) / step) * step;
+  }
+  function roundedRect(ctx, x, y, width, height, radius) {
+    const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, r);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + width - r, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+    ctx.lineTo(x + width, y + height - r);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    ctx.lineTo(x + r, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+  function shadeRange(ctx, layout, colors, fromSec, toSec, color) {
+    const view = viewOf(layout);
+    const from = Math.max(view.from, Number(fromSec) || 0);
+    const to = Math.min(view.to, Number(toSec) || 0);
+    if (!(to > from)) return;
+    const x = layout.xOf(from);
+    const width = layout.xOf(to) - x;
+    if (!(width > 0)) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, 0, width, layout.height);
+  }
+  function drawPlayhead(ctx, layout, color, { withHandle = false } = {}) {
+    const view = viewOf(layout);
+    const sec = Number(layout.playheadSec);
+    if (!Number.isFinite(sec) || sec < view.from || sec > view.to) return;
+    const x = layout.xOf(sec);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, layout.height);
+    ctx.stroke();
+    if (withHandle) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, 0);
+      ctx.lineTo(x + 4, 0);
+      ctx.lineTo(x, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  function drawRoll(ctx, { layout, editor, selection, selectionIds, marquee, hover, playheadSec, loop, colors = DARK, gridStepSec = 1, window: clipWindow2, phrases = [] }) {
+    const selectedIds = selectionIds instanceof Set ? selectionIds : selection ? /* @__PURE__ */ new Set([selection]) : /* @__PURE__ */ new Set();
+    const c = colors;
+    const view = viewOf(layout);
+    ctx.clearRect(0, 0, layout.width, layout.height);
+    ctx.fillStyle = c.gridBg;
+    ctx.fillRect(0, 0, layout.width, layout.height);
+    for (let midi = layout.low; midi <= layout.high; midi++) {
+      const y = layout.yOf(midi);
+      const black = [1, 3, 6, 8, 10].includes((midi % 12 + 12) % 12);
+      ctx.fillStyle = black ? c.rowBlack : c.rowWhite;
+      ctx.fillRect(layout.keyWidth, y, layout.usableWidth, layout.rowHeight);
+      ctx.strokeStyle = c.gridLine;
+      ctx.beginPath();
+      ctx.moveTo(layout.keyWidth, y + layout.rowHeight);
+      ctx.lineTo(layout.width, y + layout.rowHeight);
+      ctx.stroke();
+    }
+    if (clipWindow2) {
+      shadeRange(ctx, layout, c, 0, clipWindow2.from, c.outside);
+      shadeRange(ctx, layout, c, clipWindow2.to, layout.durationSec, c.outside);
+    }
+    for (let index = 0; index < phrases.length - 1; index++) {
+      shadeRange(ctx, layout, c, phrases[index].end, phrases[index + 1].start, c.rest);
+    }
+    const step = Math.max(0.1, Number(gridStepSec) || 1);
+    for (let sec = firstTick(view.from, step); sec <= view.to + 1e-6; sec += step) {
+      const x = layout.xOf(sec);
+      const beats = sec / (step * 5);
+      const beam = Math.abs(beats - Math.round(beats)) < 1e-6;
+      ctx.strokeStyle = beam ? c.majorLine : c.gridLine;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, layout.height);
+      ctx.stroke();
+    }
+    if (loop) {
+      shadeRange(ctx, layout, c, loop.from, loop.to, c.loop);
+      for (const edge of [loop.from, loop.to]) {
+        if (edge >= view.from && edge <= view.to) {
+          const x = layout.xOf(edge);
+          ctx.strokeStyle = c.loopEdge;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, layout.height);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.textBaseline = "middle";
+    for (const note of editor?.notes ?? []) {
+      const rect = layout.noteRect(note);
+      if (rect.x > layout.width + 1 || rect.x + rect.width < -1) continue;
+      const selected = selectedIds.has(note.id);
+      const hovered = note.id === hover;
+      roundedRect(ctx, rect.x + 0.5, rect.y + 0.5, Math.max(2, rect.width - 1), Math.max(2, rect.height - 1), 4);
+      ctx.fillStyle = selected ? c.noteSelected : hovered ? c.noteHover : c.note;
+      ctx.fill();
+      ctx.strokeStyle = c.noteEdge;
+      ctx.lineWidth = selected ? 1.5 : 0.75;
+      ctx.stroke();
+      if (rect.width >= 13 && layout.rowHeight >= 10 && note.lyric) {
+        const room = Math.max(1, Math.floor((rect.width - 6) / 7));
+        const text = note.lyric.length > room ? `${note.lyric.slice(0, Math.max(1, room - 1))}…` : note.lyric;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.x + 1, rect.y, Math.max(1, rect.width - 2), rect.height);
+        ctx.clip();
+        ctx.fillStyle = selected ? c.noteSelectedText : c.noteText;
+        ctx.font = `${Math.min(13, Math.max(10, layout.rowHeight - 4))}px "Segoe UI","Microsoft YaHei",sans-serif`;
+        ctx.fillText(text, rect.x + 4, rect.y + rect.height / 2);
+        ctx.restore();
+      }
+    }
+    if (marquee && marquee.width > 0 && marquee.height > 0) {
+      ctx.save();
+      ctx.fillStyle = c.marquee;
+      ctx.fillRect(marquee.x, marquee.y, marquee.width, marquee.height);
+      ctx.strokeStyle = c.marqueeEdge;
+      ctx.lineWidth = 1;
+      ctx.setLineDash?.([4, 3]);
+      ctx.strokeRect(marquee.x + 0.5, marquee.y + 0.5, Math.max(0, marquee.width - 1), Math.max(0, marquee.height - 1));
+      ctx.restore();
+    }
+    drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead);
+  }
+  function drawRuler(ctx, { layout, colors = DARK, gridStepSec = 1, loop, playheadSec }) {
+    const c = colors;
+    const view = viewOf(layout);
+    ctx.clearRect(0, 0, layout.width, layout.height);
+    ctx.fillStyle = c.rulerBg;
+    ctx.fillRect(0, 0, layout.width, layout.height);
+    if (loop) {
+      shadeRange(ctx, layout, c, loop.from, loop.to, c.loop);
+      for (const edge of [loop.from, loop.to]) {
+        if (edge < view.from || edge > view.to) continue;
+        const x = layout.xOf(edge);
+        ctx.strokeStyle = c.loopEdge;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, layout.height);
+        ctx.stroke();
+      }
+    }
+    const step = Math.max(0.1, Number(gridStepSec) || 1);
+    ctx.fillStyle = c.rulerText;
+    ctx.font = '10px "Segoe UI","Microsoft YaHei",sans-serif';
+    ctx.textBaseline = "middle";
+    for (let sec = firstTick(view.from, step); sec <= view.to + 1e-6; sec += step) {
+      const x = layout.xOf(sec);
+      ctx.strokeStyle = c.majorLine;
+      ctx.beginPath();
+      ctx.moveTo(x, layout.height - 5);
+      ctx.lineTo(x, layout.height);
+      ctx.stroke();
+      if (layout.width - x > 30) ctx.fillText(formatSeconds(sec), x + 4, layout.height / 2 - 1);
+    }
+    drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead, { withHandle: true });
+  }
+  function drawWaveform(ctx, { layout, peaks, colors = DARK, window: clipWindow2, loop, playheadSec }) {
+    const c = colors;
+    const view = viewOf(layout);
+    ctx.clearRect(0, 0, layout.width, layout.height);
+    ctx.fillStyle = c.gridBg;
+    ctx.fillRect(0, 0, layout.width, layout.height);
+    const middle = layout.height / 2;
+    ctx.strokeStyle = c.gridLine;
+    ctx.beginPath();
+    ctx.moveTo(layout.keyWidth, middle);
+    ctx.lineTo(layout.width, middle);
+    ctx.stroke();
+    if (clipWindow2) {
+      shadeRange(ctx, layout, c, 0, clipWindow2.from, c.outside);
+      shadeRange(ctx, layout, c, clipWindow2.to, layout.durationSec, c.outside);
+    }
+    const columns = waveformColumns(peaks, layout, { fromSec: view.from, toSec: view.to });
+    if (columns.length > 0) {
+      ctx.fillStyle = c.wave;
+      const half = Math.max(1, middle - 2);
+      const originX = layout.xOf(view.from);
+      columns.forEach((column, index) => {
+        const top = middle - Math.min(1, Math.abs(column.max)) * half;
+        const bottom = middle + Math.min(1, Math.abs(column.min)) * half;
+        ctx.fillRect(originX + index, top, 1, Math.max(1, bottom - top));
+      });
+    }
+    if (loop) shadeRange(ctx, layout, c, loop.from, loop.to, c.loop);
+    drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead);
+  }
+
+  // src/client/clipbay/roll/piano.js
+  var HARMONICS = [
+    { ratio: 1, gain: 1 },
+    { ratio: 2, gain: 0.32 },
+    { ratio: 3, gain: 0.12 }
+  ];
+  function noteFrequency(midi) {
+    return 440 * 2 ** ((Number(midi) - 69) / 12);
+  }
+  function pianoPlan(midi) {
+    return HARMONICS.map((harmonic) => ({
+      frequency: noteFrequency(midi) * harmonic.ratio,
+      gain: harmonic.gain
+    }));
+  }
+  function createPiano(context, destination) {
+    if (!context) throw new Error("浏览器不支持 WebAudio，内置钢琴无法发声");
+    const target = destination ?? context.destination;
+    let active = [];
+    function play(midi, { durationSec = 0.55, velocity = 0.16, when = 0 } = {}) {
+      const start = context.currentTime + Math.max(0, when);
+      const end = start + Math.max(0.08, durationSec) + 0.18;
+      const nodes = [];
+      for (const harmonic of pianoPlan(midi)) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = harmonic.frequency;
+        const peak = Math.max(2e-4, velocity * harmonic.gain);
+        gain.gain.setValueAtTime(1e-4, start);
+        gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(1e-4, end);
+        oscillator.connect(gain);
+        gain.connect(target);
+        oscillator.start(start);
+        oscillator.stop(end + 0.02);
+        nodes.push({ oscillator, gain });
+        oscillator.onended = () => {
+          try {
+            gain.disconnect();
+          } catch {
+          }
+          active = active.filter((entry) => entry.oscillator !== oscillator);
+        };
+      }
+      active.push(...nodes);
+      return nodes;
+    }
+    function stopAll() {
+      for (const node of active) {
+        try {
+          node.oscillator.stop();
+        } catch {
+        }
+        try {
+          node.gain.disconnect();
+        } catch {
+        }
+      }
+      active = [];
+    }
+    return { play, stopAll };
+  }
+
+  // src/client/clipbay/roll/audition.js
+  function auditionProject(project, trackId, { mode = 0, accompaniment = true, previewReady = false } = {}) {
+    if (!project) return { tracks: [] };
+    const tracks = Array.isArray(project.tracks) ? project.tracks : [];
+    const own = tracks.find((track) => track?.id === trackId) ?? null;
+    const others = tracks.filter((track) => track?.id !== trackId);
+    if (mode === 0) {
+      if (accompaniment) return project;
+      if (!own) return { ...project, tracks: [] };
+      return { ...project, tracks: [{ ...own, solo: false }] };
+    }
+    if (mode === 2 && !previewReady) {
+      if (!accompaniment) return { ...project, tracks: [] };
+      return { ...project, tracks: others };
+    }
+    if (!accompaniment) return { ...project, tracks: [] };
+    return { ...project, tracks: others };
+  }
+
+  // src/client/clipbay/roll/preview-state.js
+  function previewMatches(editor, preview) {
+    return Boolean(
+      editor && preview?.status === "ready" && preview.key === draftKey(editor) && preview.buffer
+    );
+  }
+  function previewUnchanged(editor, preview) {
+    return Boolean(editor && preview?.status === "current" && preview.key === draftKey(editor));
+  }
+  function takeSource(editor, preview) {
+    if (!editor) return "none";
+    if (!isDirty(editor)) return "current";
+    if (previewMatches(editor, preview)) return "preview";
+    if (previewUnchanged(editor, preview)) return "current";
+    return "wait";
   }
 
   // src/client/i18n.js
@@ -15373,108 +17633,2062 @@
     return template.replace(/\{(\d+)\}/g, (_, index) => String(args[Number(index)] ?? ""));
   }
 
-  // src/client/clipbay/state.js
-  var import_react4 = __toESM(require_react(), 1);
-
-  // src/client/clipbay/serialize.js
-  function serializeProject(project) {
-    return {
-      schemaVersion: project.schemaVersion,
-      id: project.id,
-      name: project.name,
-      sampleRate: project.sampleRate,
-      durationSec: project.durationSec,
-      normalizeGainDb: project.normalizeGainDb,
-      masterFaderDb: project.masterFaderDb,
-      // An empty chain is omitted rather than written as []: a project without
-      // effects then looks exactly like one written before the field existed, and
-      // the diff of a save that only moved a clip stays about the clip.
-      ...project.masterFx?.length ? { masterFx: serializeChain(project.masterFx) } : {},
-      createdAt: project.createdAt,
-      modifiedAt: project.modifiedAt,
-      history: (project.history ?? []).map((entry) => ({ at: entry.at, by: entry.by, note: entry.note })),
-      video: project.video ? { path: project.video.path, durationSec: project.video.durationSec, locked: project.video.locked } : null,
-      tracks: (project.tracks ?? []).map((track) => ({
-        id: track.id,
-        name: track.name,
-        category: track.category,
-        muted: track.muted,
-        solo: track.solo,
-        items: (track.items ?? []).map((item) => ({
-          id: item.id,
-          material: item.material,
-          startSec: item.startSec,
-          inSec: item.inSec,
-          outSec: item.outSec,
-          gainDb: item.gainDb,
-          pan: item.pan,
-          fadeInSec: item.fadeInSec,
-          fadeOutSec: item.fadeOutSec,
-          muted: item.muted,
-          label: item.label,
-          ...item.fx?.length ? { fx: serializeChain(item.fx) } : {}
-        }))
-      }))
-    };
+  // src/client/clipbay/copy.js
+  function tr(zh, en) {
+    return language() === "en" ? en : zh;
   }
-  function serializeChain(chain) {
-    return (chain ?? []).map((fx) => {
-      const out = { type: fx.type };
-      if (Array.isArray(fx.bands)) {
-        out.bands = fx.bands.map((band) => ({
-          type: band.type,
-          freqHz: band.freqHz,
-          gainDb: band.gainDb,
-          q: band.q
-        }));
+
+  // src/client/clipbay/roll/roll.js
+  var RULER_HEIGHT = 24;
+  var WAVE_HEIGHT = 56;
+  var SCROLLBAR_HEIGHT = 12;
+  var measuredScrollbarWidth = null;
+  function scrollbarWidth() {
+    if (measuredScrollbarWidth !== null) return measuredScrollbarWidth;
+    if (typeof document === "undefined") return 0;
+    const probe = document.createElement("div");
+    probe.style.cssText = "width:100px;height:100px;overflow-y:scroll;position:absolute;top:-9999px";
+    document.body.appendChild(probe);
+    measuredScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    return measuredScrollbarWidth;
+  }
+  var DEFAULT_GRID_HEIGHT = 300;
+  function isDarkSurface(color) {
+    const match = String(color ?? "").match(/rgba?\(([^)]+)\)/);
+    if (match) {
+      const [r, g, b] = match[1].split(",").map(Number);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 140;
+    }
+    return true;
+  }
+  function clock(sec) {
+    const value = Math.max(0, Number(sec) || 0);
+    return `${Math.floor(value / 60)}:${(value % 60).toFixed(1).padStart(4, "0")}`;
+  }
+  function useElementSize(ref) {
+    const [size, setSize] = (0, import_react2.useState)({ width: 0, height: 0 });
+    (0, import_react2.useEffect)(() => {
+      const node = ref.current;
+      if (!node) return void 0;
+      const measure = () => {
+        const rect = node.getBoundingClientRect();
+        setSize((current2) => Math.abs(current2.width - rect.width) < 0.5 && Math.abs(current2.height - rect.height) < 0.5 ? current2 : { width: Math.max(1, rect.width), height: Math.max(1, rect.height) });
+      };
+      measure();
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => observer.disconnect();
       }
-      for (const field2 of FX_SCALAR_FIELDS) {
-        if (fx[field2] !== void 0) out[field2] = fx[field2];
-      }
-      return out;
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }, [ref]);
+    return size;
+  }
+  function prepareCanvas(canvas, width, height) {
+    if (!canvas) return null;
+    const dpr = typeof window !== "undefined" && window.devicePixelRatio || 1;
+    const cssWidth = Math.max(1, width);
+    const cssHeight = Math.max(1, height);
+    const pixelWidth = Math.round(cssWidth * dpr);
+    const pixelHeight = Math.round(cssHeight * dpr);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { context, width: cssWidth, height: cssHeight };
+  }
+  function Segment({ options, value, onChange }) {
+    return h(
+      "div",
+      { style: { display: "inline-flex", border: `1px solid ${C.border}`, borderRadius: 7, overflow: "hidden" } },
+      options.map((option) => h("button", {
+        key: option.value,
+        type: "button",
+        onClick: () => onChange(option.value),
+        title: option.title || option.label,
+        style: {
+          border: "none",
+          borderRight: `1px solid ${C.border}`,
+          background: value === option.value ? C.accent : "transparent",
+          color: value === option.value ? "#fff" : "inherit",
+          padding: "4px 10px",
+          fontSize: 12,
+          cursor: "pointer"
+        }
+      }, option.label))
+    );
+  }
+  function LyricField({ note, nonce, onCommit }) {
+    const [text, setText] = (0, import_react2.useState)(note.lyric);
+    const ref = (0, import_react2.useRef)(null);
+    (0, import_react2.useEffect)(() => {
+      setText(note.lyric);
+    }, [note.id, note.lyric]);
+    (0, import_react2.useEffect)(() => {
+      if (!nonce) return;
+      const node = ref.current;
+      if (!node) return;
+      node.focus();
+      node.select();
+    }, [nonce, note.id]);
+    const commit = () => {
+      if (text !== note.lyric) onCommit(text);
+    };
+    return h("input", {
+      ref,
+      "data-roll-lyric": true,
+      value: text,
+      placeholder: tr("歌词（空 = 延续上一个字）", "Lyric (empty = hold the previous syllable)"),
+      spellCheck: false,
+      onChange: (event) => setText(event.target.value),
+      onBlur: commit,
+      onKeyDown: (event) => {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+          event.currentTarget.blur();
+          return;
+        }
+      },
+      style: { ...S.input, fontSize: 12 }
     });
   }
-  var FX_SCALAR_FIELDS = [
-    "sourceTrackId",
-    "ceilingDb",
-    "thresholdDb",
-    "ratio",
-    "attackSec",
-    "releaseSec",
-    "kneeDb",
-    "makeupDb",
-    "roomSize",
-    "damping",
-    "wet",
-    "dry",
-    "width",
-    "timeSec",
-    "feedback",
-    "pingPong",
-    "targetDb",
-    "rate",
-    "pitchSemitones",
-    "preservePitch"
-  ];
-  function itemLengthSec(item) {
-    return Math.max(0, Number(item?.outSec) - Number(item?.inSec));
+  function earsHintOf(info) {
+    const fallback = tr("需要安装耳朵，并接好识谱能力", "Install Ears and connect score recognition first");
+    return info?.capabilities?.recognizeHint ? tr(info.capabilities.recognizeHint, fallback) : fallback;
   }
-  function contentEndSec(project) {
-    let end = 0;
-    for (const track of project?.tracks ?? []) {
-      for (const item of track?.items ?? []) {
-        const start = Number(item?.startSec);
-        const length = itemLengthSec(item);
-        if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
+  function LegacyPanel({ info, busy, onImport, onRecover, recovering, canRecover, mutedText = "rgba(128,128,128,0.95)" }) {
+    const reason = (() => {
+      switch (info?.reasonCode) {
+        case "legacy-no-score":
+          return tr(
+            "旧演唱素材只保存了歌词和渲染设备，没有音高与时值；可以导入已有谱，或恢复成估算谱后再改。",
+            "This old take kept only its lyrics and render device, so it has no pitches or timing. Import an existing score, or recover an estimate before editing."
+          );
+        case "score-unreadable":
+          return tr("谱文件读不出来，原音频不受影响；可以重新导入一份谱。", "The score file cannot be read; the audio is fine. Import a score to continue.");
+        case "snapshot-incomplete":
+          return tr("旧记录里的谱不完整；可以导入一份完整谱。", "The score in the old record is incomplete; import a complete one.");
+        case "no-score":
+          return tr(
+            "这段声音没有谱。可以导入已有谱，或等耳朵安装后从人声恢复。",
+            "This sound has no score. Import one, or let Ears recover it from the vocal once installed."
+          );
+        default:
+          return info?.reason || tr("没有可编辑的演唱谱。", "No editable singing score.");
       }
+    })();
+    return h(
+      "div",
+      { style: { padding: 18, display: "flex", flexDirection: "column", gap: 12, maxWidth: 620 } },
+      h("h3", { style: { margin: 0, fontSize: 15 } }, tr("这段演唱没有可编辑的谱", "This take has no editable score")),
+      h("p", { style: { ...S.desc, color: mutedText, margin: 0, lineHeight: 1.7 } }, reason),
+      info?.legacy?.text ? h(
+        "div",
+        { style: { ...S.notice(), display: "flex", flexDirection: "column", gap: 4 } },
+        h("span", null, tr(`旧记录里的歌词：${info.legacy.text}`, `Lyrics from the old record: ${info.legacy.text}`)),
+        info.legacy.device ? h(
+          "span",
+          { style: { ...S.desc, color: mutedText, fontSize: 11 } },
+          tr(`渲染设备：${info.legacy.device}`, `Rendered on: ${info.legacy.device}`)
+        ) : null
+      ) : null,
+      h(
+        "div",
+        { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+        h(Btn, {
+          kind: canRecover ? "primary" : void 0,
+          onClick: onRecover,
+          disabled: !canRecover || busy || recovering,
+          title: earsHintOf(info)
+        }, recovering ? tr("正在恢复…", "Recovering…") : canRecover ? tr("恢复可编辑谱（估算）", "Recover editable score (estimate)") : tr("从人声恢复（需耳朵）", "Recover from vocal (Ears)")),
+        h(
+          Btn,
+          { onClick: onImport, disabled: busy },
+          busy ? tr("导入中…", "Importing…") : tr("导入已有谱 JSON", "Import score JSON")
+        )
+      ),
+      !canRecover ? h(
+        "p",
+        { style: { ...S.desc, color: mutedText, fontSize: 11, margin: 0 } },
+        tr(
+          "未安装耳朵的识谱与听写组件：打开 AnyAudio 设置 → 耳朵，按需安装；不会自动安装。",
+          "Ears score and transcription components are not installed: open AnyAudio Settings → Ears to install them; nothing is installed automatically."
+        )
+      ) : null,
+      h(
+        "p",
+        { style: { ...S.desc, color: mutedText, fontSize: 11, margin: 0 } },
+        tr(
+          "导入的谱会标明来源；耳朵恢复的谱会标为估算。两者都不改动原音频。",
+          "Imported scores keep their source; an Ears recovery is marked as an estimate. Neither changes the audio."
+        )
+      )
+    );
+  }
+  function SingRoll({
+    root,
+    projectId,
+    project,
+    materials = [],
+    trackId,
+    trackName = "",
+    item,
+    update,
+    applyMaterial,
+    onMentionPayload,
+    refreshMaterials,
+    onClose,
+    embedded = false,
+    // 测试或独立页面可以直接注入初始谱，省掉一次请求。
+    initialScore = null
+  }) {
+    const surface = useSurface();
+    const dark = isDarkSurface(surface);
+    const colors = dark ? DARK : LIGHT;
+    const mutedText = dark ? "#b7c0cd" : "#5b6575";
+    const descStyle = { ...S.desc, color: mutedText };
+    const materialId = item?.material ?? null;
+    const [load, setLoad] = (0, import_react2.useState)({ status: "loading", error: "" });
+    const [info, setInfo] = (0, import_react2.useState)(null);
+    const [editor, setEditorState] = (0, import_react2.useState)(null);
+    const [historyTick, setHistoryTick] = (0, import_react2.useState)(0);
+    const [selectedIds, setSelectedIds] = (0, import_react2.useState)([]);
+    const [marquee, setMarquee] = (0, import_react2.useState)(null);
+    const [hover, setHover] = (0, import_react2.useState)(null);
+    const [mode, setMode] = (0, import_react2.useState)(0);
+    const [accompaniment, setAccompaniment] = (0, import_react2.useState)(true);
+    const [preview, setPreview] = (0, import_react2.useState)({ status: "idle" });
+    const [applyState, setApplyState] = (0, import_react2.useState)({ status: "idle", error: "" });
+    const [notice, setNotice] = (0, import_react2.useState)("");
+    const [lyricNonce, setLyricNonce] = (0, import_react2.useState)(0);
+    const [playing, setPlaying] = (0, import_react2.useState)(false);
+    const [pendingPlay, setPendingPlay] = (0, import_react2.useState)(null);
+    const [positionSec, setPositionSec] = (0, import_react2.useState)(0);
+    const [loop, setLoop] = (0, import_react2.useState)(null);
+    const [view, setViewState] = (0, import_react2.useState)({ fromSec: 0, spanSec: DEFAULT_VIEW_SEC });
+    const [size, setSize] = (0, import_react2.useState)({ width: 900, height: DEFAULT_GRID_HEIGHT });
+    const [importBusy, setImportBusy] = (0, import_react2.useState)(false);
+    const [recovering, setRecovering] = (0, import_react2.useState)(false);
+    const editorRef = (0, import_react2.useRef)(null);
+    const pastRef = (0, import_react2.useRef)([]);
+    const futureRef = (0, import_react2.useRef)([]);
+    const previewRef = (0, import_react2.useRef)(preview);
+    const modeRef = (0, import_react2.useRef)(mode);
+    const accompanimentRef = (0, import_react2.useRef)(accompaniment);
+    const loopRef = (0, import_react2.useRef)(loop);
+    const selectedIdsRef = (0, import_react2.useRef)([]);
+    const marqueeDragRef = (0, import_react2.useRef)(null);
+    const viewRef = (0, import_react2.useRef)(view);
+    const layoutRef = (0, import_react2.useRef)(null);
+    const followRef = (0, import_react2.useRef)(null);
+    const waveDragRef = (0, import_react2.useRef)(null);
+    const scrollDragRef = (0, import_react2.useRef)(null);
+    const lastNoteDragEndRef = (0, import_react2.useRef)(0);
+    const playingRef = (0, import_react2.useRef)(false);
+    const positionRef = (0, import_react2.useRef)(0);
+    const genRef = (0, import_react2.useRef)(0);
+    const abortRef = (0, import_react2.useRef)(null);
+    const pendingPlayRef = (0, import_react2.useRef)(null);
+    const draftTimerRef = (0, import_react2.useRef)(null);
+    const noticeTimerRef = (0, import_react2.useRef)(null);
+    const ownCtxRef = (0, import_react2.useRef)(null);
+    const pianoRef = (0, import_react2.useRef)(null);
+    const previewNodeRef = (0, import_react2.useRef)(null);
+    const rafRef = (0, import_react2.useRef)(0);
+    const anchorRef = (0, import_react2.useRef)(null);
+    const lastScoreRef = (0, import_react2.useRef)(0);
+    const lastUiRef = (0, import_react2.useRef)(0);
+    const dragRef = (0, import_react2.useRef)(null);
+    const loopDragRef = (0, import_react2.useRef)(null);
+    const mainColumnRef = (0, import_react2.useRef)(null);
+    const gridCanvasRef = (0, import_react2.useRef)(null);
+    const waveCanvasRef = (0, import_react2.useRef)(null);
+    const rulerCanvasRef = (0, import_react2.useRef)(null);
+    const bodyScrollRef = (0, import_react2.useRef)(null);
+    const keysColumnRef = (0, import_react2.useRef)(null);
+    const centeredRef = (0, import_react2.useRef)("");
+    const centeredNodeRef = (0, import_react2.useRef)(null);
+    const centerFrameRef = (0, import_react2.useRef)(0);
+    const centerTokenRef = (0, import_react2.useRef)(0);
+    const fileInputRef = (0, import_react2.useRef)(null);
+    const playTokenRef = (0, import_react2.useRef)(0);
+    const draftLoadedRef = (0, import_react2.useRef)(false);
+    const sourceKeyRef = (0, import_react2.useRef)("");
+    const playback = usePlayback(root, projectId);
+    const scoreDuration = editor && Number(editor.durationSec) || Number(info?.durationSec) || 1;
+    const showNotice = (0, import_react2.useCallback)((text) => {
+      setNotice(text);
+      clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = setTimeout(() => setNotice(""), 3200);
+    }, []);
+    const applyView = (0, import_react2.useCallback)((next) => {
+      const normalized = normalizeView(next, scoreDuration, { minSpanSec: MIN_VIEW_SEC });
+      viewRef.current = normalized;
+      setViewState(normalized);
+    }, [scoreDuration]);
+    const zoomAround = (0, import_react2.useCallback)((anchorSec, factor) => {
+      applyView(zoomView(viewRef.current, { anchorSec, factor, durationSec: scoreDuration }));
+    }, [applyView, scoreDuration]);
+    const panBy = (0, import_react2.useCallback)((deltaSec) => {
+      applyView(panView(viewRef.current, { deltaSec, durationSec: scoreDuration }));
+    }, [applyView, scoreDuration]);
+    const fitAll = (0, import_react2.useCallback)(() => {
+      applyView(fullView(scoreDuration));
+    }, [applyView, scoreDuration]);
+    const zoomFromPlayhead = (0, import_react2.useCallback)((factor) => {
+      const current2 = editorRef.current;
+      const v = viewRef.current;
+      const at = current2 ? projectToScore(current2, positionRef.current) : 0;
+      const anchor = at >= v.fromSec && at <= v.toSec ? at : v.fromSec + v.spanSec / 2;
+      zoomAround(anchor, factor);
+    }, [zoomAround]);
+    const setEditor = (0, import_react2.useCallback)((next) => {
+      editorRef.current = next;
+      setEditorState(next);
+    }, []);
+    const selectIds = (0, import_react2.useCallback)((next) => {
+      const ids = [...new Set(next ?? [])];
+      const current2 = selectedIdsRef.current;
+      if (ids.length === current2.length && ids.every((id, index) => id === current2[index])) return;
+      selectedIdsRef.current = ids;
+      setSelectedIds(ids);
+    }, []);
+    const cancelPendingPlay = (0, import_react2.useCallback)(() => {
+      if (!pendingPlayRef.current) return;
+      pendingPlayRef.current = null;
+      setPendingPlay(null);
+    }, []);
+    const ensureContext = (0, import_react2.useCallback)(() => {
+      if (ownCtxRef.current) return ownCtxRef.current;
+      const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Ctor) throw new Error(tr("浏览器不支持 WebAudio，无法试听", "This browser has no WebAudio, so the take cannot be previewed"));
+      ownCtxRef.current = new Ctor();
+      pianoRef.current = createPiano(ownCtxRef.current);
+      return ownCtxRef.current;
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      previewRef.current = preview;
+    }, [preview]);
+    (0, import_react2.useEffect)(() => {
+      modeRef.current = mode;
+    }, [mode]);
+    (0, import_react2.useEffect)(() => {
+      accompanimentRef.current = accompaniment;
+    }, [accompaniment]);
+    (0, import_react2.useEffect)(() => {
+      loopRef.current = loop;
+    }, [loop]);
+    const commit = (0, import_react2.useCallback)((updater) => {
+      const current2 = editorRef.current;
+      if (!current2) return null;
+      let next;
+      try {
+        next = updater(current2);
+      } catch (error) {
+        showNotice(error.message);
+        return null;
+      }
+      if (!next || next === current2) return current2;
+      cancelPendingPlay();
+      pastRef.current.push(current2);
+      if (pastRef.current.length > 100) pastRef.current.shift();
+      futureRef.current = [];
+      setEditor(next);
+      setHistoryTick((value) => value + 1);
+      return next;
+    }, [cancelPendingPlay, setEditor, showNotice]);
+    const undo2 = (0, import_react2.useCallback)(() => {
+      const past = pastRef.current;
+      if (!past.length) return;
+      cancelPendingPlay();
+      futureRef.current.push(editorRef.current);
+      setEditor(past.pop());
+      setHistoryTick((value) => value + 1);
+    }, [cancelPendingPlay, setEditor]);
+    const redo2 = (0, import_react2.useCallback)(() => {
+      const future = futureRef.current;
+      if (!future.length) return;
+      cancelPendingPlay();
+      pastRef.current.push(editorRef.current);
+      setEditor(future.pop());
+      setHistoryTick((value) => value + 1);
+    }, [cancelPendingPlay, setEditor]);
+    const loadScore = (0, import_react2.useCallback)(async () => {
+      if (!root || !projectId || !materialId) return;
+      setLoad({ status: "loading", error: "" });
+      try {
+        const data = initialScore ?? await getScore(root, projectId, materialId);
+        setInfo((previous) => previous?.materialId === data.materialId && previous?.peaks ? { ...data, peaks: previous.peaks } : data);
+        if (!data.editable) {
+          setEditor(null);
+          selectIds([]);
+          setLoad({ status: "ready", error: "" });
+          return;
+        }
+        let baseEditor = createEditor(data, {
+          trackId,
+          itemId: item?.id ?? null,
+          item: item ? { startSec: item.startSec, inSec: item.inSec, outSec: item.outSec } : null
+        });
+        let restored = false;
+        try {
+          const drafts = await getDrafts(root, projectId);
+          const draft = drafts?.drafts?.[item?.id];
+          if (draft?.score && draft.materialId === materialId && Array.isArray(draft.score.notes) && draft.score.notes.length > 0) {
+            baseEditor = restoreDraft(baseEditor, draft.score);
+            restored = true;
+          }
+        } catch {
+        }
+        draftLoadedRef.current = restored;
+        setEditor(baseEditor);
+        selectIds(baseEditor.notes[0] ? [baseEditor.notes[0].id] : []);
+        marqueeDragRef.current = null;
+        setMarquee(null);
+        pastRef.current = [];
+        futureRef.current = [];
+        setHistoryTick((value) => value + 1);
+        pendingPlayRef.current = null;
+        setPendingPlay(null);
+        setPreview({ status: "idle" });
+        setPositionSec(Math.max(0, scoreToProject(baseEditor, 0)));
+        setLoop(null);
+        const opened = defaultView(baseEditor.durationSec, { firstNoteSec: baseEditor.notes[0]?.start ?? 0 });
+        viewRef.current = opened;
+        setViewState(opened);
+        setLoad({ status: "ready", error: "" });
+        if (restored) showNotice(tr("已恢复上次未应用的修改", "Restored the unapplied edits from last time"));
+      } catch (error) {
+        setLoad({ status: "error", error: error.message });
+      }
+    }, [root, projectId, materialId, trackId, item?.id, item?.startSec, item?.inSec, item?.outSec, initialScore, setEditor, showNotice]);
+    (0, import_react2.useEffect)(() => {
+      void loadScore();
+    }, [loadScore]);
+    (0, import_react2.useEffect)(() => {
+      const current2 = editor;
+      if (load.status !== "ready" || !current2 || !root || !projectId) return void 0;
+      if (!isDirty(current2)) {
+        if (draftLoadedRef.current) {
+          draftLoadedRef.current = false;
+          void deleteDraft(root, projectId, item?.id).catch(() => {
+          });
+        }
+        return void 0;
+      }
+      if (current2.notes.length === 0) {
+        draftLoadedRef.current = false;
+        void deleteDraft(root, projectId, item?.id).catch(() => {
+        });
+        return void 0;
+      }
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = setTimeout(() => {
+        void saveDraft(root, projectId, {
+          itemId: item?.id,
+          trackId,
+          materialId: current2.materialId,
+          score: scoreForDraft(current2)
+        }).catch(() => {
+        });
+      }, 700);
+      return () => clearTimeout(draftTimerRef.current);
+    }, [editor, load.status, root, projectId, trackId, item?.id]);
+    const generatePreview = (0, import_react2.useCallback)(async (current2) => {
+      const wanted = draftKey(current2);
+      if (previewRef.current.status === "rendering" && previewRef.current.key === wanted) return;
+      const sequence = ++genRef.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const key = wanted;
+      setPreview((previous) => ({
+        status: "rendering",
+        key,
+        previousId: previous.status === "ready" ? previous.id : null,
+        error: ""
+      }));
+      try {
+        const data = await renderPreview({
+          root,
+          projectId,
+          materialId: current2.materialId,
+          notes: current2.notes,
+          voicebank: current2.voicebank,
+          device: current2.device,
+          signal: controller.signal
+        });
+        if (sequence !== genRef.current) return;
+        if (data.unchanged) {
+          setPreview({ status: "current", key });
+          return;
+        }
+        const context = ensureContext();
+        const buffer = await loadAudioBuffer(context, data.url, controller.signal);
+        if (sequence !== genRef.current) return;
+        setPreview({
+          status: "ready",
+          id: data.previewId,
+          url: data.url,
+          buffer,
+          durationSec: data.durationSec,
+          notes: data.notes,
+          changedPhrases: data.changedPhrases ?? [],
+          key,
+          error: ""
+        });
+      } catch (error) {
+        if (controller.signal.aborted || sequence !== genRef.current) return;
+        setPreview((previous) => ({
+          status: "error",
+          key,
+          error: error.message,
+          notes: previous.notes ?? null,
+          id: previous.id ?? null
+        }));
+      }
+    }, [root, projectId, ensureContext]);
+    const previewCurrent = Boolean(editor && previewMatches(editor, preview));
+    (0, import_react2.useEffect)(() => {
+      if (load.status !== "ready" || !editor || !info?.editable) return void 0;
+      if (!isDirty(editor) || editor.notes.length === 0) {
+        if (previewRef.current.status !== "idle") setPreview({ status: "idle" });
+        return void 0;
+      }
+      const state = previewRef.current;
+      if (state.key === draftKey(editor) && (state.status === "ready" || state.status === "current")) {
+        return void 0;
+      }
+      if (state.key === draftKey(editor) && state.status === "error") return void 0;
+      const waiting = state.status === "rendering";
+      if (mode !== 2 || waiting) return void 0;
+      const timer = setTimeout(() => {
+        const current2 = editorRef.current;
+        if (!current2 || !isDirty(current2)) return;
+        const state2 = previewRef.current;
+        if (state2.status === "rendering" && state2.key === draftKey(current2)) return;
+        void generatePreview(current2);
+      }, 650);
+      return () => clearTimeout(timer);
+    }, [editor, mode, load.status, info?.editable, preview.status, preview.key, generatePreview]);
+    const maxProjectSec = (0, import_react2.useMemo)(() => {
+      const end = Math.max(contentEndSec(project), project?.durationSec ?? 0);
+      const clipEnd = editor ? editor.item.startSec + itemLengthSec({ outSec: editor.item.outSec, inSec: editor.item.inSec }) : 0;
+      return Math.max(end, clipEnd, 0.1);
+    }, [project, editor]);
+    const clipStartProject = (0, import_react2.useMemo)(() => editor ? scoreToProject(editor, 0) : 0, [editor]);
+    const clipEndProject = (0, import_react2.useMemo)(() => editor ? scoreToProject(editor, editor.durationSec) : 0, [editor]);
+    const stopOwnAudio = (0, import_react2.useCallback)(() => {
+      pianoRef.current?.stopAll();
+      if (previewNodeRef.current) {
+        try {
+          previewNodeRef.current.stop();
+        } catch {
+        }
+        try {
+          previewNodeRef.current.disconnect();
+        } catch {
+        }
+        previewNodeRef.current = null;
+      }
+    }, []);
+    const currentPosition = (0, import_react2.useCallback)(() => {
+      const anchor = anchorRef.current;
+      const context = ownCtxRef.current;
+      if (!playingRef.current || !anchor || !context) return positionRef.current;
+      return Math.max(anchor.base, anchor.base + (context.currentTime - anchor.at));
+    }, []);
+    const desiredProject = (0, import_react2.useCallback)((current2) => {
+      const source = takeSource(current2, previewRef.current);
+      const effectiveMode = modeRef.current === 2 && source === "current" ? 0 : modeRef.current;
+      return auditionProject(project, trackId, {
+        mode: effectiveMode,
+        accompaniment: accompanimentRef.current,
+        previewReady: source === "preview"
+      });
+    }, [project, trackId]);
+    const scheduleOwn = (0, import_react2.useCallback)((current2, fromProject, when) => {
+      stopOwnAudio();
+      const scoreAt = projectToScore(current2, fromProject);
+      lastScoreRef.current = scoreAt;
+      if (modeRef.current === 1) {
+        for (const note of current2.notes) {
+          if (note.start <= scoreAt + 1e-6 && scoreAt < note.start + note.dur - 1e-3) {
+            pianoRef.current?.play(note.midi, { durationSec: Math.max(0.08, note.start + note.dur - scoreAt), when: 0 });
+          }
+        }
+        return;
+      }
+      if (modeRef.current !== 2 || takeSource(current2, previewRef.current) !== "preview") return;
+      const cached = previewRef.current;
+      const context = ownCtxRef.current;
+      const offset = Math.max(0, Math.min(cached.buffer.duration, scoreAt));
+      if (offset >= cached.buffer.duration - 1e-3) return;
+      const delay = Math.max(0, -scoreAt);
+      const source = context.createBufferSource();
+      source.buffer = cached.buffer;
+      source.connect(context.destination);
+      source.start(when + delay, offset, cached.buffer.duration - offset);
+      previewNodeRef.current = source;
+    }, [stopOwnAudio]);
+    const startAt = (0, import_react2.useCallback)(async (projectSec) => {
+      const current2 = editorRef.current;
+      if (!current2) return;
+      if (modeRef.current === 2 && takeSource(current2, previewRef.current) === "wait") return;
+      const token = ++playTokenRef.current;
+      const context = ensureContext();
+      const from = Math.max(0, Math.min(maxProjectSec, Number(projectSec) || 0));
+      stopOwnAudio();
+      positionRef.current = from;
+      setPositionSec(from);
+      playingRef.current = true;
+      setPlaying(true);
+      const target = desiredProject(current2);
+      try {
+        playback.setProject(target);
+        if ((target.tracks ?? []).length > 0) await playback.play(from, { wrap: false });
+        else playback.pause();
+      } catch {
+      }
+      if (token !== playTokenRef.current) return;
+      const at = context.currentTime + 0.03;
+      anchorRef.current = { base: from, at };
+      scheduleOwn(current2, from, at);
+      cancelAnimationFrame(rafRef.current);
+      const tick = () => {
+        if (!playingRef.current) return;
+        const anchor = anchorRef.current;
+        const ctx = ownCtxRef.current;
+        if (!anchor || !ctx) return;
+        const position = anchor.base + Math.max(0, ctx.currentTime - anchor.at);
+        positionRef.current = position;
+        const now = performance.now();
+        if (now - lastUiRef.current > 33) {
+          lastUiRef.current = now;
+          setPositionSec(position);
+        }
+        const ed = editorRef.current;
+        if (ed) followRef.current?.(projectToScore(ed, position));
+        if (ed && modeRef.current === 1) {
+          const score = projectToScore(ed, position);
+          for (const note of ed.notes) {
+            if (note.start > lastScoreRef.current + 1e-6 && note.start <= score + 1e-3) {
+              pianoRef.current?.play(note.midi, { durationSec: note.dur });
+            }
+          }
+          lastScoreRef.current = Math.max(lastScoreRef.current, score);
+        }
+        const currentLoop = loopRef.current;
+        if (currentLoop && position >= currentLoop.to - 0.02) {
+          void startAt(currentLoop.from);
+          return;
+        }
+        if (position >= maxProjectSec - 0.01) {
+          playingRef.current = false;
+          setPlaying(false);
+          stopOwnAudio();
+          playback.pause();
+          cancelAnimationFrame(rafRef.current);
+          const reset = loopRef.current?.from ?? 0;
+          positionRef.current = reset;
+          setPositionSec(reset);
+          return;
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    }, [ensureContext, maxProjectSec, playback, desiredProject, scheduleOwn, stopOwnAudio]);
+    const stopPlaying = (0, import_react2.useCallback)(() => {
+      cancelPendingPlay();
+      const at = currentPosition();
+      playTokenRef.current++;
+      playingRef.current = false;
+      setPlaying(false);
+      cancelAnimationFrame(rafRef.current);
+      stopOwnAudio();
+      playback.pause();
+      positionRef.current = at;
+      setPositionSec(at);
+    }, [cancelPendingPlay, currentPosition, playback, stopOwnAudio]);
+    const requestPlay = (0, import_react2.useCallback)((projectSec) => {
+      const current2 = editorRef.current;
+      if (!current2) return;
+      const from = Math.max(0, Math.min(maxProjectSec, Number(projectSec) || 0));
+      if (modeRef.current !== 2) {
+        cancelPendingPlay();
+        void startAt(from);
+        return;
+      }
+      const source = takeSource(current2, previewRef.current);
+      if (source === "current" || source === "preview") {
+        cancelPendingPlay();
+        void startAt(from);
+        return;
+      }
+      const key = draftKey(current2);
+      const state = previewRef.current;
+      const pending = { positionSec: from, key, requestedAt: performance.now() };
+      pendingPlayRef.current = pending;
+      setPendingPlay(pending);
+      if (!(state.status === "rendering" && state.key === key)) void generatePreview(current2);
+    }, [cancelPendingPlay, generatePreview, maxProjectSec, startAt]);
+    const togglePlay = (0, import_react2.useCallback)(() => {
+      if (playingRef.current) {
+        stopPlaying();
+        return;
+      }
+      if (pendingPlayRef.current) {
+        cancelPendingPlay();
+        return;
+      }
+      requestPlay(positionRef.current);
+    }, [cancelPendingPlay, requestPlay, stopPlaying]);
+    const seek = (0, import_react2.useCallback)((projectSec) => {
+      cancelPendingPlay();
+      const wanted = Math.max(0, Math.min(maxProjectSec, Number(projectSec) || 0));
+      const current2 = editorRef.current;
+      if (current2) {
+        const score = projectToScore(current2, wanted);
+        const v = viewRef.current;
+        if (score < v.fromSec + v.spanSec * 0.02 || score > v.fromSec + v.spanSec * 0.98) {
+          applyView({ fromSec: score - v.spanSec / 2, spanSec: v.spanSec });
+        }
+      }
+      positionRef.current = wanted;
+      setPositionSec(wanted);
+      if (playingRef.current) void startAt(wanted);
+      else {
+        positionRef.current = wanted;
+        setPositionSec(wanted);
+      }
+    }, [cancelPendingPlay, maxProjectSec, startAt, applyView]);
+    (0, import_react2.useEffect)(() => {
+      const current2 = editor;
+      if (!current2) return;
+      const source = takeSource(current2, preview);
+      const effectiveMode = mode === 2 && source === "current" ? 0 : mode;
+      const sourceKey = `${effectiveMode}|${accompaniment ? 1 : 0}|${effectiveMode === 2 ? source : "current"}`;
+      const changed = sourceKeyRef.current !== sourceKey;
+      sourceKeyRef.current = sourceKey;
+      const pending = pendingPlayRef.current;
+      if (pending) {
+        if (mode !== 2 || pending.key !== draftKey(current2)) {
+          cancelPendingPlay();
+          return;
+        }
+        if (source === "wait") {
+          if (preview.status === "error" && preview.key === pending.key) {
+            cancelPendingPlay();
+            showNotice(tr("最新演唱生成失败，已取消自动播放", "The latest take failed, so auto-play was cancelled"));
+          }
+          return;
+        }
+        const from = pending.positionSec;
+        cancelPendingPlay();
+        void startAt(from);
+        return;
+      }
+      if (!changed || !playingRef.current) return;
+      if (effectiveMode === 2 && source === "wait") {
+        stopPlaying();
+        return;
+      }
+      void startAt(currentPosition());
+    }, [
+      mode,
+      accompaniment,
+      preview,
+      editor,
+      pendingPlay,
+      currentPosition,
+      startAt,
+      stopPlaying,
+      cancelPendingPlay,
+      showNotice
+    ]);
+    (0, import_react2.useEffect)(() => () => {
+      playTokenRef.current++;
+      playingRef.current = false;
+      cancelAnimationFrame(rafRef.current);
+      stopOwnAudio();
+      clearTimeout(draftTimerRef.current);
+      clearTimeout(noticeTimerRef.current);
+      abortRef.current?.abort();
+    }, [stopOwnAudio]);
+    const gridSize = useElementSize(mainColumnRef);
+    const pitch = (0, import_react2.useMemo)(() => editor ? pitchRange(editor) : { low: 57, high: 72 }, [editor]);
+    const gridHeight = gridSize.height > 40 ? Math.max(120, gridSize.height - RULER_HEIGHT - WAVE_HEIGHT - SCROLLBAR_HEIGHT - 4) : DEFAULT_GRID_HEIGHT;
+    const rowHeightFloor = MIN_ROW_HEIGHT;
+    const pitchRows = Math.max(1, pitch.high - pitch.low + 1);
+    const fitsOneScreen = (gridHeight - 12) / pitchRows >= rowHeightFloor;
+    const scrollbarW = fitsOneScreen ? 0 : scrollbarWidth();
+    const gridWidth = (gridSize.width > 80 ? Math.max(200, gridSize.width - KEY_WIDTH - 1) : 900) - scrollbarW;
+    const layout = (0, import_react2.useMemo)(() => layoutRoll({
+      width: gridWidth,
+      height: gridHeight,
+      minRowHeight: rowHeightFloor,
+      durationSec: scoreDuration,
+      low: pitch.low,
+      high: pitch.high,
+      // The piano keys are their own DOM column, so the canvas starts at zero.
+      keyWidth: 0,
+      view
+    }), [gridWidth, gridHeight, scoreDuration, pitch.low, pitch.high, view]);
+    const waveLayout = (0, import_react2.useMemo)(() => layoutRoll({
+      width: gridWidth,
+      height: WAVE_HEIGHT,
+      durationSec: scoreDuration,
+      low: pitch.low,
+      high: pitch.high,
+      keyWidth: 0,
+      view
+    }), [gridWidth, scoreDuration, pitch.low, pitch.high, view]);
+    const rulerLayout = (0, import_react2.useMemo)(() => layoutRoll({
+      width: gridWidth,
+      height: RULER_HEIGHT,
+      durationSec: scoreDuration,
+      low: pitch.low,
+      high: pitch.high,
+      keyWidth: 0,
+      view
+    }), [gridWidth, scoreDuration, pitch.low, pitch.high, view]);
+    const step = (0, import_react2.useMemo)(() => gridStep(view.spanSec, gridWidth, 0), [view.spanSec, gridWidth]);
+    layoutRef.current = layout;
+    const thumb = viewThumb(view, scoreDuration);
+    const playheadScore = editor ? projectToScore(editor, positionSec) : 0;
+    const loopScore = (0, import_react2.useMemo)(() => loop && editor ? { from: projectToScore(editor, loop.from), to: projectToScore(editor, loop.to) } : null, [loop, editor]);
+    const windowScore = (0, import_react2.useMemo)(() => editor ? clipWindow(editor) : null, [editor]);
+    const phrases = (0, import_react2.useMemo)(() => editor ? displayPhrases(editor) : [], [editor]);
+    (0, import_react2.useEffect)(() => {
+      const next = normalizeView(viewRef.current, scoreDuration, { minSpanSec: MIN_VIEW_SEC });
+      if (next.fromSec !== viewRef.current.fromSec || next.spanSec !== viewRef.current.spanSec) {
+        viewRef.current = next;
+        setViewState(next);
+      }
+    }, [scoreDuration]);
+    const centerBody = (0, import_react2.useCallback)((node) => {
+      bodyScrollRef.current = node;
+      centerTokenRef.current += 1;
+      if (centerFrameRef.current) {
+        cancelAnimationFrame(centerFrameRef.current);
+        centerFrameRef.current = 0;
+      }
+      if (!node || !editor) return;
+      if (centeredNodeRef.current !== node) {
+        centeredNodeRef.current = node;
+        centeredRef.current = "";
+      }
+      const key = `${pitch.low}-${pitch.high}-${Math.round(layout.viewportHeight || 0)}`;
+      if (centeredRef.current === key) return;
+      if (node.scrollHeight - node.clientHeight <= 1) {
+        centeredRef.current = key;
+        return;
+      }
+      const midis = editor.notes.map((note) => note.midi).sort((a, b) => a - b);
+      const midi = midis.length ? midis[Math.floor(midis.length / 2)] : (pitch.low + pitch.high) / 2;
+      let tries = 0;
+      const place = () => {
+        const maxTop = node.scrollHeight - node.clientHeight;
+        if (maxTop <= 1) return false;
+        const y = layout.yOf(midi);
+        const target = Math.max(0, Math.min(maxTop, y - node.clientHeight / 2));
+        node.scrollTop = target;
+        if (Math.abs(node.scrollTop - target) > 1) return false;
+        centeredRef.current = key;
+        return true;
+      };
+      if (place()) return;
+      const token = centerTokenRef.current;
+      const tick = () => {
+        if (centerTokenRef.current !== token) return;
+        tries += 1;
+        if (place() || tries > 30) {
+          centerFrameRef.current = 0;
+          return;
+        }
+        centerFrameRef.current = requestAnimationFrame(tick);
+      };
+      centerFrameRef.current = requestAnimationFrame(tick);
+    }, [editor, pitch.low, pitch.high, layout]);
+    followRef.current = (scoreSec) => {
+      const next = followView(viewRef.current, scoreSec, { durationSec: scoreDuration });
+      if (next !== viewRef.current) {
+        viewRef.current = next;
+        setViewState(next);
+      }
+    };
+    (0, import_react2.useEffect)(() => {
+      const node = mainColumnRef.current;
+      if (!node) return void 0;
+      const onWheel = (event) => {
+        const nodeRect = node.getBoundingClientRect();
+        if (event.clientX < nodeRect.left || event.clientX > nodeRect.right) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const gridRect = gridCanvasRef.current?.getBoundingClientRect();
+        const keysRect = keysColumnRef.current?.getBoundingClientRect();
+        const overKeys = Boolean(keysRect) && event.clientX >= keysRect.left && event.clientX <= keysRect.right && event.clientY >= keysRect.top && event.clientY <= keysRect.bottom;
+        event.preventDefault();
+        if (event.shiftKey) {
+          const anchor = gridRect ? layoutRef.current?.secOf(event.clientX - gridRect.left) : void 0;
+          zoomAround(anchor, Math.exp(event.deltaY * 15e-4));
+          return;
+        }
+        if (overKeys) {
+          const body = bodyScrollRef.current;
+          if (body) body.scrollTop += event.deltaY;
+          return;
+        }
+        const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) / 100;
+        panBy(delta * viewRef.current.spanSec * 0.3);
+      };
+      node.addEventListener("wheel", onWheel, { passive: false });
+      return () => node.removeEventListener("wheel", onWheel);
+    }, [panBy, zoomAround]);
+    (0, import_react2.useEffect)(() => {
+      const painted = prepareCanvas(gridCanvasRef.current, layout.width, layout.height);
+      if (!painted || !editor) return;
+      drawRoll(painted.context, {
+        layout,
+        editor,
+        selectionIds: new Set(selectedIds),
+        marquee,
+        hover,
+        colors,
+        gridStepSec: step,
+        playheadSec: playheadScore,
+        loop: loopScore,
+        window: windowScore,
+        phrases
+      });
+    }, [layout, editor, selectedIds, marquee, hover, colors, step, playheadScore, loopScore, windowScore, phrases]);
+    (0, import_react2.useEffect)(() => {
+      const painted = prepareCanvas(waveCanvasRef.current, waveLayout.width, waveLayout.height);
+      if (!painted) return;
+      drawWaveform(painted.context, {
+        layout: waveLayout,
+        peaks: info?.peaks ?? null,
+        colors,
+        window: windowScore,
+        loop: loopScore,
+        playheadSec: playheadScore
+      });
+    }, [waveLayout, colors, windowScore, info?.peaks, loopScore, playheadScore]);
+    (0, import_react2.useEffect)(() => {
+      const painted = prepareCanvas(rulerCanvasRef.current, rulerLayout.width, rulerLayout.height);
+      if (!painted) return;
+      drawRuler(painted.context, { layout: rulerLayout, colors, gridStepSec: step, loop: loopScore, playheadSec: playheadScore });
+    }, [rulerLayout, colors, step, loopScore, playheadScore]);
+    (0, import_react2.useEffect)(() => {
+      if (!materialId || !root || !projectId) return void 0;
+      let cancelled = false;
+      const controller = new AbortController();
+      loadPeaks2(peaksUrl(root, projectId, materialId), controller.signal).then((peaks) => {
+        if (cancelled || !peaks) return;
+        setInfo((current2) => current2 ? { ...current2, peaks } : current2);
+      }).catch(() => {
+      });
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }, [root, projectId, materialId]);
+    (0, import_react2.useEffect)(() => {
+      if (!editor) return;
+      const alive = selectedIds.filter((id) => noteById(editor, id));
+      if (alive.length === selectedIds.length) return;
+      if (selectedIds.length === 1 && editor.notes.length > 0) selectIds([editor.notes[0].id]);
+      else selectIds(alive);
+    }, [editor, selectedIds, selectIds]);
+    const gridPoint = (0, import_react2.useCallback)((event) => {
+      const rect = gridCanvasRef.current.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }, []);
+    const onGridPointerDown = (0, import_react2.useCallback)((event) => {
+      if (!editor) return;
+      if (event.button !== void 0 && event.button !== 0) return;
+      const { x, y } = gridPoint(event);
+      const hit = hitTest(editor, layout, x, y);
+      if (hit.kind === "note") {
+        const currentSelection = selectedIdsRef.current;
+        const inSelection = currentSelection.includes(hit.id);
+        const group = inSelection && currentSelection.length > 1;
+        if (!inSelection) selectIds([hit.id]);
+        if (modeRef.current === 1) {
+          try {
+            ensureContext();
+            pianoRef.current?.play(hit.note.midi, { durationSec: 0.35 });
+          } catch {
+          }
+        }
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        dragRef.current = {
+          id: hit.id,
+          ids: group ? [...currentSelection] : [hit.id],
+          group,
+          edge: group ? null : hit.edge,
+          base: editor,
+          x,
+          y,
+          note: noteById(editor, hit.id),
+          lastMidi: hit.note.midi
+        };
+      } else {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        marqueeDragRef.current = {
+          x,
+          y,
+          start: { x, y },
+          sec: hit.sec,
+          moved: false,
+          base: [...selectedIdsRef.current]
+        };
+      }
+    }, [editor, layout, gridPoint, ensureContext, selectIds]);
+    const onGridPointerMove = (0, import_react2.useCallback)((event) => {
+      if (!editor) return;
+      const { x, y } = gridPoint(event);
+      const marqueeDrag = marqueeDragRef.current;
+      if (marqueeDrag) {
+        const dx2 = x - marqueeDrag.x;
+        const dy2 = y - marqueeDrag.y;
+        if (!marqueeDrag.moved && Math.hypot(x - marqueeDrag.start.x, y - marqueeDrag.start.y) < 3) return;
+        marqueeDrag.moved = true;
+        marqueeDrag.x = x;
+        marqueeDrag.y = y;
+        setMarquee(selectionRect(marqueeDrag.start, { x, y }));
+        setHover(null);
+        selectIds(notesInRect(editor, layout, marqueeDrag.start, { x, y }));
+        return;
+      }
+      if (!dragRef.current) {
+        const hit = hitTest(editor, layout, x, y);
+        setHover(hit.kind === "note" ? hit.id : null);
+        return;
+      }
+      const drag = dragRef.current;
+      const dx = x - drag.x;
+      const dy = y - drag.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      if (drag.group) {
+        drag.moved = true;
+        const next = moveNotes(drag.base, drag.ids, {
+          deltaSec: dx / layout.pxPerSec,
+          deltaMidi: -Math.round(dy / layout.rowHeight)
+        });
+        const anchor = noteById(next, drag.id);
+        if (modeRef.current === 1 && anchor && anchor.midi !== drag.lastMidi) {
+          drag.lastMidi = anchor.midi;
+          try {
+            pianoRef.current?.play(anchor.midi, { durationSec: 0.22, velocity: 0.12 });
+          } catch {
+          }
+        }
+        setEditor(next);
+        return;
+      }
+      if (drag.edge === "start" || drag.edge === "end") {
+        const target = drag.edge === "start" ? drag.note.start + dx / layout.pxPerSec : drag.note.start + drag.note.dur + dx / layout.pxPerSec;
+        setEditor(resizeNote(drag.base, drag.id, { edge: drag.edge, toSec: target }));
+      } else {
+        const moved = dragDeltaToNote(layout, drag.note, { dxPx: dx, dyPx: dy });
+        const next = moveNote(drag.base, drag.id, moved);
+        const note = noteById(next, drag.id);
+        if (modeRef.current === 1 && note && note.midi !== drag.lastMidi) {
+          drag.lastMidi = note.midi;
+          try {
+            pianoRef.current?.play(note.midi, { durationSec: 0.22, velocity: 0.12 });
+          } catch {
+          }
+        }
+        setEditor(next);
+      }
+    }, [editor, layout, gridPoint, setEditor, ensureContext, selectIds]);
+    const endDrag = (0, import_react2.useCallback)((collapseGroup = false) => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      const current2 = editorRef.current;
+      if (current2 && current2 !== drag.base) {
+        lastNoteDragEndRef.current = performance.now();
+        pastRef.current.push(drag.base);
+        if (pastRef.current.length > 100) pastRef.current.shift();
+        futureRef.current = [];
+        setHistoryTick((value) => value + 1);
+        setEditor(current2);
+      }
+      if (collapseGroup && drag.group && !drag.moved) selectIds([drag.id]);
+    }, [setEditor, selectIds]);
+    const finishGridPointer = (0, import_react2.useCallback)(() => {
+      const marqueeDrag = marqueeDragRef.current;
+      if (!marqueeDrag) {
+        endDrag(true);
+        return;
+      }
+      marqueeDragRef.current = null;
+      setMarquee(null);
+      if (marqueeDrag.moved) {
+        lastNoteDragEndRef.current = performance.now();
+        return;
+      }
+      selectIds([]);
+      const current2 = editorRef.current;
+      if (current2) seek(scoreToProject(current2, marqueeDrag.sec));
+    }, [endDrag, selectIds, seek]);
+    const cancelGridPointer = (0, import_react2.useCallback)(() => {
+      const marqueeDrag = marqueeDragRef.current;
+      if (marqueeDrag) {
+        marqueeDragRef.current = null;
+        setMarquee(null);
+        selectIds(marqueeDrag.base);
+        return;
+      }
+      endDrag();
+    }, [endDrag, selectIds]);
+    const onGridDoubleClick = (0, import_react2.useCallback)((event) => {
+      if (!editor) return;
+      if (performance.now() - lastNoteDragEndRef.current < 250) return;
+      const { x, y } = gridPoint(event);
+      const hit = hitTest(editor, layout, x, y);
+      if (hit.kind === "note") {
+        selectIds([hit.id]);
+        setLyricNonce((value) => value + 1);
+        return;
+      }
+      const current2 = editorRef.current;
+      if (current2) seek(scoreToProject(current2, hit.sec));
+      const beforeIds = new Set(editor.notes.map((note) => note.id));
+      const next = commit((current3) => addNote(current3, {
+        start: hit.sec,
+        midi: hit.midi,
+        dur: Math.min(0.5, Math.max(MIN_NOTE_SEC, current3.durationSec - hit.sec)),
+        lyric: tr("啦", "la")
+      }));
+      if (next && next !== editor) {
+        const created = next.notes.find((note) => !beforeIds.has(note.id));
+        selectIds(created ? [created.id] : []);
+        setLyricNonce((value) => value + 1);
+      }
+    }, [editor, layout, gridPoint, commit, seek, selectIds]);
+    const wavePoint = (0, import_react2.useCallback)((event) => {
+      const rect = waveCanvasRef.current.getBoundingClientRect();
+      return event.clientX - rect.left;
+    }, []);
+    const onWavePointerDown = (0, import_react2.useCallback)((event) => {
+      waveDragRef.current = true;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }, []);
+    const onWavePointerUp = (0, import_react2.useCallback)((event) => {
+      const drag = waveDragRef.current;
+      waveDragRef.current = null;
+      if (!drag) return;
+      const current2 = editorRef.current;
+      if (!current2) return;
+      seek(scoreToProject(current2, waveLayout.secOf(wavePoint(event))));
+    }, [waveLayout, wavePoint, seek]);
+    const onScrollPointerDown = (0, import_react2.useCallback)((event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const current2 = viewRef.current;
+      const t2 = viewThumb(current2, scoreDuration);
+      const left = t2.left * rect.width;
+      const width = Math.max(8, t2.width * rect.width);
+      if (x >= left && x <= left + width) {
+        scrollDragRef.current = { startX: event.clientX, startFrom: current2.fromSec, width: rect.width };
+      } else {
+        const fraction = Math.max(0, Math.min(1, x / rect.width));
+        applyView({ fromSec: fraction * scoreDuration - current2.spanSec / 2, spanSec: current2.spanSec });
+      }
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }, [applyView, scoreDuration]);
+    const onScrollPointerMove = (0, import_react2.useCallback)((event) => {
+      const drag = scrollDragRef.current;
+      if (!drag) return;
+      const delta = (event.clientX - drag.startX) / drag.width * scoreDuration;
+      applyView({ fromSec: drag.startFrom + delta, spanSec: viewRef.current.spanSec });
+    }, [applyView, scoreDuration]);
+    const endScrollDrag = (0, import_react2.useCallback)(() => {
+      scrollDragRef.current = null;
+    }, []);
+    const onRulerPointerDown = (0, import_react2.useCallback)((event) => {
+      const rect = rulerCanvasRef.current.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      loopDragRef.current = { x, moved: false, from: rulerLayout.secOf(x) };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }, [rulerLayout]);
+    const onRulerPointerMove = (0, import_react2.useCallback)((event) => {
+      const drag = loopDragRef.current;
+      if (!drag) return;
+      const rect = rulerCanvasRef.current.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      if (Math.abs(x - drag.x) > 3) drag.moved = true;
+      if (!drag.moved) return;
+      const to = rulerLayout.secOf(x);
+      const current2 = editorRef.current;
+      if (!current2) return;
+      const range = loopFromDrag(drag.from, to, current2.durationSec);
+      if (!range) return;
+      setLoop({ from: scoreToProject(current2, range.from), to: scoreToProject(current2, range.to) });
+    }, [rulerLayout]);
+    const onRulerPointerUp = (0, import_react2.useCallback)((event) => {
+      const drag = loopDragRef.current;
+      loopDragRef.current = null;
+      if (!drag) return;
+      const rect = rulerCanvasRef.current.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      if (!drag.moved) {
+        const current2 = editorRef.current;
+        if (current2) seek(scoreToProject(current2, rulerLayout.secOf(x)));
+      }
+    }, [rulerLayout, seek]);
+    const close = (0, import_react2.useCallback)(async () => {
+      const current2 = editorRef.current;
+      try {
+        if (current2 && isDirty(current2) && current2.notes.length > 0) {
+          await saveDraft(root, projectId, {
+            itemId: item?.id,
+            trackId,
+            materialId: current2.materialId,
+            score: scoreForDraft(current2)
+          });
+        } else if (current2 && (!isDirty(current2) || current2.notes.length === 0)) {
+          await deleteDraft(root, projectId, item?.id).catch(() => {
+          });
+        }
+      } catch {
+      }
+      stopPlaying();
+      onClose?.();
+    }, [editorRef, root, projectId, item?.id, trackId, stopPlaying, onClose]);
+    (0, import_react2.useEffect)(() => {
+      const onKeyDown = (event) => {
+        const target = event.target;
+        const typing = target && (target.tagName === "INPUT" && !["checkbox", "radio", "button", "range"].includes(target.type) || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+        if (event.isComposing || event.keyCode === 229) return;
+        if ((event.code === "Space" || event.key === " ") && !typing) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!event.repeat) togglePlay();
+          return;
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          void close();
+          return;
+        }
+        if (typing) return;
+        if ((event.ctrlKey || event.metaKey) && ["z", "y"].includes(event.key.toLowerCase())) {
+          event.preventDefault();
+          if (event.key.toLowerCase() === "y" || event.shiftKey) redo2();
+          else undo2();
+          return;
+        }
+        const currentIds = selectedIdsRef.current;
+        if ((event.key === "Delete" || event.key === "Backspace") && currentIds.length > 0) {
+          event.preventDefault();
+          const ids = [...currentIds];
+          commit((current2) => deleteNotes(current2, ids));
+        }
+      };
+      window.addEventListener("keydown", onKeyDown, true);
+      return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [togglePlay, close, undo2, redo2, commit]);
+    const selection = selectedIds.length === 1 ? selectedIds[0] : null;
+    const selectedNote = editor && selection ? noteById(editor, selection) : null;
+    const selectedCount = selectedIds.length;
+    const dirty = Boolean(editor && isDirty(editor));
+    const diff = (0, import_react2.useMemo)(() => editor ? changedDiff(editor) : { count: 0 }, [editor, historyTick]);
+    const span = (0, import_react2.useMemo)(() => editor ? changedSpan(editor) : null, [editor, historyTick]);
+    const applyChanges = (0, import_react2.useCallback)(async () => {
+      const current2 = editorRef.current;
+      if (!current2 || !dirty || applyState.status === "applying") return;
+      setApplyState({ status: "applying", error: "" });
+      stopPlaying();
+      const previewReady = previewRef.current.status === "ready" && previewRef.current.key === draftKey(current2);
+      try {
+        const result = await applyScore({
+          root,
+          projectId,
+          materialId: current2.materialId,
+          notes: current2.notes,
+          voicebank: current2.voicebank,
+          device: current2.device,
+          previewId: previewReady ? previewRef.current.id : void 0
+        });
+        if (result.unchanged) {
+          setApplyState({ status: "idle", error: "" });
+          showNotice(tr("没有需要应用的修改", "Nothing to apply"));
+          return;
+        }
+        const material = result.material;
+        const label = (current2.notes.map((note) => note.lyric).join("") || item?.label || material.id).slice(0, 24);
+        if (typeof applyMaterial === "function" && item?.id) {
+          applyMaterial(material.id, { label });
+        } else if (typeof update === "function" && item?.id) {
+          update((draft) => {
+            const track = (draft.tracks ?? []).find((entry) => entry.id === trackId);
+            const clip = track?.items?.find((entry) => entry.id === item.id);
+            if (clip) {
+              clip.material = material.id;
+              clip.label = label;
+            }
+            return draft;
+          }, tr("改谱后只替换所选演唱片段", "Replaced only the selected singing clip after editing its score"));
+        }
+        await deleteDraft(root, projectId, item?.id).catch(() => {
+        });
+        try {
+          await refreshMaterials?.();
+        } catch {
+        }
+        const appliedPhrases = result.score?.phrases ?? current2.phrases;
+        const appliedEditor = {
+          ...current2,
+          materialId: material.id,
+          notes: current2.notes.map((note) => ({ ...note })),
+          baseNotes: current2.notes.map((note) => ({ ...note })),
+          phrases: appliedPhrases.map((phrase) => ({ ...phrase })),
+          basePhrases: appliedPhrases.map((phrase) => ({ ...phrase }))
+        };
+        setEditor(appliedEditor);
+        selectIds(selectedIdsRef.current.filter((id) => noteById(appliedEditor, id)));
+        pastRef.current = [];
+        futureRef.current = [];
+        setHistoryTick((value) => value + 1);
+        setPreview({ status: "idle" });
+        setApplyState({ status: "applied", error: "" });
+        showNotice(tr("已应用：原演唱和原谱都保留，可撤销", "Applied. The original take and score are kept; undo is available"));
+        onClose?.({ applied: true, materialId: material.id, itemId: item?.id, trackId });
+      } catch (error) {
+        setApplyState({ status: "error", error: error.message });
+      }
+    }, [dirty, applyState.status, stopPlaying, root, projectId, update, applyMaterial, item?.id, item?.label, trackId, refreshMaterials, onClose, showNotice, setEditor]);
+    const discardChanges = (0, import_react2.useCallback)(async () => {
+      const current2 = editorRef.current;
+      if (!current2) return;
+      stopPlaying();
+      await deleteDraft(root, projectId, item?.id).catch(() => {
+      });
+      pastRef.current = [];
+      futureRef.current = [];
+      setHistoryTick((value) => value + 1);
+      await loadScore();
+      showNotice(tr("已放弃未应用的修改", "Discarded the unapplied edits"));
+    }, [stopPlaying, root, projectId, item?.id, loadScore, showNotice]);
+    const addToChat = (0, import_react2.useCallback)(() => {
+      const current2 = editorRef.current;
+      if (!current2) return;
+      const ids = selectedIdsRef.current;
+      const payload = rollMentionPayload(current2, ids.length === 1 ? ids[0] : null, { trackName });
+      if (!payload) return;
+      if (typeof onMentionPayload !== "function") {
+        showNotice(tr("当前宿主没有提供添加到对话的入口", "This host does not provide add-to-chat"));
+        return;
+      }
+      onMentionPayload(payload);
+      showNotice(tr("已加入对话草稿，不会自动发送", "Added to the chat draft; nothing was sent"));
+    }, [onMentionPayload, trackName, showNotice]);
+    const importScoreFile = (0, import_react2.useCallback)(async (file) => {
+      if (!file) return;
+      setImportBusy(true);
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const score = Array.isArray(parsed) ? { notes: parsed } : parsed;
+        await importScore(root, projectId, materialId, {
+          score,
+          source: score.source === "ears" ? "ears" : "imported",
+          estimated: score.estimated === true,
+          replace: info?.editable === true || info?.origin === "score" || info?.origin === "broken-score"
+        });
+        await loadScore();
+        showNotice(tr("谱已导入；原音频没有改动", "Score imported; the original audio is unchanged"));
+      } catch (error) {
+        showNotice(tr(`导入失败：${error.message}`, `Import failed: ${error.message}`));
+      } finally {
+        setImportBusy(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+    }, [root, projectId, materialId, info?.origin, loadScore, showNotice]);
+    const recoverScore = (0, import_react2.useCallback)(async () => {
+      if (!materialId || recovering) return;
+      setRecovering(true);
+      try {
+        const data = await recognizeScore({
+          root,
+          projectId,
+          materialId,
+          lyrics: info?.legacy?.text ?? "",
+          language: "auto"
+        });
+        await loadScore();
+        const count = data?.recovery?.notes ?? 0;
+        showNotice(tr(
+          `已恢复 ${count} 个音的估算谱；原音频没有改动`,
+          `Recovered an estimated score with ${count} notes; the original audio is unchanged`
+        ));
+      } catch (error) {
+        showNotice(error.message);
+      } finally {
+        setRecovering(false);
+      }
+    }, [materialId, recovering, root, projectId, info?.legacy?.text, loadScore, showNotice]);
+    const statusText = (() => {
+      if (applyState.status === "applying") return tr("正在应用…", "Applying…");
+      if (pendingPlay) return tr("等待最新声音 · 就绪后自动播放", "Waiting for the latest take · plays when ready");
+      if (preview.status === "rendering") return tr("正在更新这句…", "Updating this phrase…");
+      if (preview.status === "error") return tr(`生成失败：${preview.error}`, `Generation failed: ${preview.error}`);
+      if (dirty && previewCurrent) return tr("试听已就绪 · 未应用", "Preview ready · not applied");
+      if (dirty) return tr("未应用修改", "Unapplied edits");
+      if (load.status === "loading") return tr("读取谱…", "Reading score…");
+      return tr("与当前演唱一致", "Matches the current take");
+    })();
+    const changeSummary = (() => {
+      if (!dirty) return "";
+      const count = tr(
+        `共 ${diff.count} 处改动`,
+        `${diff.count} edit${diff.count === 1 ? "" : "s"}`
+      );
+      const range = span ? tr(
+        `，涉及 ${span.start.toFixed(2)}–${span.end.toFixed(2)} 秒`,
+        ` from ${span.start.toFixed(2)}–${span.end.toFixed(2)}s`
+      ) : "";
+      return [
+        count,
+        range,
+        tr("。应用后只替换所选片段，原演唱保留。", ". Applying replaces only the selected clip; the original take is kept.")
+      ].join("");
+    })();
+    const editable = info?.editable === true;
+    const overlayStyle = {
+      position: embedded ? "absolute" : "fixed",
+      inset: 0,
+      zIndex: 60,
+      display: "flex",
+      flexDirection: "column",
+      background: isDarkSurface(surface) ? "#15181e" : "#ffffff",
+      // Never inherit the page's text colour: the overlay paints its own
+      // background, and in a light page that meant black buttons and labels on a
+      // dark editor (reported from the mounted screenshot).
+      color: colors.text,
+      minWidth: 0,
+      minHeight: 0
+    };
+    if (load.status === "error") {
+      return h(
+        "div",
+        { style: overlayStyle },
+        h(
+          "div",
+          { style: { padding: 18, display: "flex", flexDirection: "column", gap: 10 } },
+          h(Notice, { tone: "error" }, tr(`打不开这段演唱的谱：${load.error}`, `Could not open this take's score: ${load.error}`)),
+          h(Btn, { onClick: loadScore }, tr("重试", "Retry")),
+          h(Btn, { onClick: close }, tr("返回", "Back"))
+        )
+      );
     }
-    const video = Number(project?.video?.durationSec);
-    if (Number.isFinite(video)) end = Math.max(end, video);
-    return Number(end.toFixed(6));
+    return h(
+      "div",
+      {
+        "data-roll-overlay": true,
+        "data-roll-mode": String(mode),
+        "data-roll-accompaniment": accompaniment ? "on" : "off",
+        // 等待播放与重唱状态是对外可观察的事实，不是只看按钮文案。
+        "data-roll-pending-play": pendingPlay ? "1" : "0",
+        "data-roll-preview": preview.status,
+        style: overlayStyle
+      },
+      // 顶部：返回、工程名、撤销重做、应用
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderBottom: `1px solid ${C.border}`, flexWrap: "wrap" } },
+        h(
+          Btn,
+          { onClick: close, title: tr("退出改谱，未应用的修改会保留", "Leave the note editor; unapplied edits are kept") },
+          tr("← 返回", "← Back")
+        ),
+        h("span", { style: { fontWeight: 600, fontSize: 13 } }, trackName || tr("演唱", "Vocals")),
+        item?.label ? h("span", { style: { ...descStyle, fontSize: 11 } }, item.label) : null,
+        h(
+          "span",
+          { style: { ...S.chip, color: mutedText } },
+          editable ? tr(`${editor?.notes.length ?? 0} 个音`, `${editor?.notes.length ?? 0} notes`) : tr("旧素材 · 只读", "Legacy · read-only")
+        ),
+        info?.estimated ? h(
+          "span",
+          { style: { ...S.chip, color: dark ? "#e6b566" : "#8a5a12" } },
+          tr("估算谱", "Estimated score")
+        ) : null,
+        h("span", { style: { flex: 1 } }),
+        editable ? h(Btn, {
+          onClick: undo2,
+          disabled: pastRef.current.length === 0,
+          title: tr("撤销 (Ctrl+Z)", "Undo (Ctrl+Z)")
+        }, tr("撤销", "Undo")) : null,
+        editable ? h(Btn, {
+          onClick: redo2,
+          disabled: futureRef.current.length === 0,
+          title: tr("重做 (Ctrl+Y)", "Redo (Ctrl+Y)")
+        }, tr("重做", "Redo")) : null,
+        editable ? h(Btn, {
+          onClick: addToChat,
+          title: tr("把所选音和歌词时间加入对话草稿（不发送）", "Add the selected note, lyrics and times to the chat draft (not sent)")
+        }, tr("添加到对话", "Add to chat")) : null,
+        editable ? h(Btn, {
+          onClick: discardChanges,
+          disabled: !dirty,
+          title: tr("回到已应用的声音和谱", "Return to the applied take and score")
+        }, tr("放弃修改", "Discard edits")) : null,
+        editable ? h(Btn, {
+          kind: "primary",
+          onClick: applyChanges,
+          disabled: !dirty || applyState.status === "applying" || (editor?.notes.length ?? 0) === 0,
+          title: tr("生成新素材并只替换这个片段，原演唱保留", "Render a new take and replace only this clip; the original is kept")
+        }, applyState.status === "applying" ? tr("应用修改…", "Applying…") : tr("应用修改", "Apply changes")) : null
+      ),
+      // 试听与编辑工具
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderBottom: `1px solid ${C.border}`, flexWrap: "wrap" } },
+        h(Btn, {
+          onClick: togglePlay,
+          title: pendingPlay ? tr("取消等待；最新声音就绪后会自动播放", "Cancel waiting; the latest take plays once ready") : tr("播放 / 暂停（空格）", "Play / pause (Space)")
+        }, playing ? tr("暂停", "Pause") : tr("播放", "Play")),
+        h(Btn, {
+          onClick: () => {
+            stopPlaying();
+            seek(loop?.from ?? 0);
+          },
+          title: tr("停止并回到循环起点", "Stop and return to the loop start")
+        }, tr("停止", "Stop")),
+        h("span", {
+          "data-roll-clock": true,
+          style: { fontFamily: "Consolas, monospace", fontSize: 13, minWidth: 56, textAlign: "center" }
+        }, clock(positionSec)),
+        pendingPlay ? h("span", {
+          "data-roll-waiting": true,
+          style: {
+            fontSize: 11,
+            whiteSpace: "nowrap",
+            color: dark ? "#e6b566" : "#8a5a12"
+          }
+        }, tr(
+          `最新声音生成中 · 就绪后从 ${clock(pendingPlay.positionSec)} 自动播放`,
+          `Rendering the latest take · plays from ${clock(pendingPlay.positionSec)} when ready`
+        )) : preview.status === "rendering" ? h("span", {
+          "data-roll-rendering": true,
+          style: { fontSize: 11, whiteSpace: "nowrap", color: mutedText }
+        }, tr("正在重唱改动句…", "Re-singing the changed phrase…")) : null,
+        h("span", { style: { width: 1, height: 18, background: C.border } }),
+        h("span", { style: { fontSize: 11, color: mutedText, whiteSpace: "nowrap" } }, tr("显示", "Show")),
+        h(Btn, {
+          onClick: () => zoomFromPlayhead(1.5),
+          title: tr("缩小：一屏看更多时间", "Zoom out: show more time")
+        }, tr("缩小", "Out")),
+        h(Btn, {
+          onClick: () => zoomFromPlayhead(1 / 1.5),
+          title: tr("放大：看清单个字的歌词", "Zoom in: read each lyric")
+        }, tr("放大", "In")),
+        h(Btn, {
+          onClick: fitAll,
+          disabled: view.spanSec >= scoreDuration - 1e-3,
+          title: tr("把整曲放进一屏（歌词会变小，可再放大）", "Fit the whole song (lyrics get small; zoom back in)")
+        }, tr("适应", "Fit")),
+        h("span", { style: { width: 1, height: 18, background: C.border } }),
+        editable ? h(Segment, {
+          value: mode,
+          onChange: (value) => setMode(value),
+          options: [
+            { value: 0, label: tr("当前演唱", "Current take"), title: tr("剪辑台里已经应用的声音", "The sound already applied in the clip bay") },
+            { value: 1, label: tr("钢琴", "Piano"), title: tr("内置钢琴，点音即响", "Built-in piano; every note sounds at once") },
+            { value: 2, label: tr("修改后演唱", "Modified take"), title: tr("停止拖动后自动重唱改动句", "Re-sings the changed phrases after you stop dragging") }
+          ]
+        }) : null,
+        editable ? h(
+          "label",
+          { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, whiteSpace: "nowrap" } },
+          h("input", {
+            type: "checkbox",
+            checked: accompaniment,
+            onChange: (event) => setAccompaniment(event.target.checked)
+          }),
+          tr("含伴奏", "With accompaniment")
+        ) : null,
+        h("span", { style: { flex: 1 } }),
+        editable ? h(Btn, {
+          onClick: () => {
+            const current2 = editorRef.current;
+            if (!current2) return;
+            const beforeIds = new Set(current2.notes.map((note) => note.id));
+            const next = commit((value) => addNote(value, {
+              start: projectToScore(value, positionRef.current),
+              midi: selectedNote?.midi ?? 60,
+              dur: 0.4,
+              lyric: tr("啦", "la")
+            }));
+            if (next && next !== current2) {
+              const created = next.notes.find((note) => !beforeIds.has(note.id));
+              selectIds(created ? [created.id] : []);
+              setLyricNonce((value) => value + 1);
+            }
+          },
+          disabled: !editor,
+          title: tr("在播放线新增一个音符", "Add a note at the playhead")
+        }, tr("＋ 音符", "+ Note")) : null,
+        editable ? h(Btn, {
+          onClick: () => {
+            const current2 = editorRef.current;
+            if (!current2 || !selection) return;
+            commit((value) => splitNote(value, selection, projectToScore(value, positionSec)));
+          },
+          disabled: !selectedNote || selectedNote.dur < MIN_NOTE_SEC * 2
+        }, tr("拆分", "Split")) : null,
+        editable ? h(Btn, {
+          onClick: () => {
+            if (!selection) return;
+            commit((current2) => mergeWithNext(current2, selection));
+          },
+          disabled: !editor || !selection || !canMerge(editor, selection)
+        }, tr("合并", "Merge")) : null,
+        editable ? h(Btn, {
+          onClick: () => {
+            if (!selection) return;
+            commit((current2) => legatoNote(current2, selection));
+          },
+          disabled: !selection
+        }, tr("延音", "Hold")) : null,
+        editable ? h(Btn, {
+          onClick: () => {
+            const ids = [...selectedIdsRef.current];
+            if (!ids.length) return;
+            commit((current2) => deleteNotes(current2, ids));
+          },
+          disabled: selectedCount === 0,
+          title: selectedCount > 1 ? tr(`删除选中的 ${selectedCount} 个音符（Delete）`, `Delete the ${selectedCount} selected notes (Delete)`) : tr("删除选中的音符（Delete）", "Delete the selected note (Delete)")
+        }, tr("删除", "Delete")) : null
+      ),
+      h(
+        "div",
+        { style: { display: "flex", flex: 1, minHeight: 0, alignItems: "stretch" } },
+        h(
+          "div",
+          {
+            ref: mainColumnRef,
+            "data-roll-view": JSON.stringify({
+              fromSec: view.fromSec,
+              spanSec: view.spanSec,
+              toSec: view.toSec,
+              pxPerSec: layout.pxPerSec,
+              width: layout.width,
+              durationSec: scoreDuration
+            }),
+            style: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }
+          },
+          h(
+            "div",
+            { style: { height: RULER_HEIGHT, flex: "none", display: "flex", borderBottom: `1px solid ${C.border}` } },
+            h(
+              "div",
+              { style: { width: KEY_WIDTH, flex: "none", fontSize: 10, color: mutedText, display: "flex", alignItems: "center", justifyContent: "center", borderRight: `1px solid ${C.border}` } },
+              tr("秒", "s")
+            ),
+            h(
+              "div",
+              { style: { flex: 1, minWidth: 0, height: RULER_HEIGHT, position: "relative", cursor: "crosshair", overflow: "hidden" } },
+              h("canvas", {
+                ref: rulerCanvasRef,
+                "data-roll-ruler": true,
+                onPointerDown: onRulerPointerDown,
+                onPointerMove: onRulerPointerMove,
+                onPointerUp: onRulerPointerUp,
+                onDoubleClick: () => setLoop(null),
+                style: { display: "block", width: `${rulerLayout.width}px`, height: `${RULER_HEIGHT}px`, touchAction: "none" }
+              })
+            )
+          ),
+          h(
+            "div",
+            { style: { height: WAVE_HEIGHT, flex: "none", display: "flex", borderBottom: `1px solid ${C.border}` } },
+            h(
+              "div",
+              { style: { width: KEY_WIDTH, flex: "none", fontSize: 10, color: mutedText, display: "flex", alignItems: "center", justifyContent: "center", borderRight: `1px solid ${C.border}` } },
+              tr("波形", "Wave")
+            ),
+            h(
+              "div",
+              { style: { flex: 1, minWidth: 0, height: WAVE_HEIGHT, position: "relative", overflow: "hidden" } },
+              h("canvas", {
+                ref: waveCanvasRef,
+                "data-roll-wave": true,
+                onPointerDown: onWavePointerDown,
+                onPointerUp: onWavePointerUp,
+                onPointerCancel: () => {
+                  waveDragRef.current = null;
+                },
+                onDoubleClick: (event) => event.preventDefault(),
+                style: {
+                  display: "block",
+                  width: `${waveLayout.width}px`,
+                  height: `${WAVE_HEIGHT}px`,
+                  touchAction: "none",
+                  cursor: "crosshair"
+                }
+              })
+            )
+          ),
+          editable ? h(
+            "div",
+            {
+              ref: centerBody,
+              "data-roll-body": true,
+              style: { flex: 1, minHeight: 120, overflowY: "auto", overflowX: "hidden" }
+            },
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "flex-start", minHeight: layout.height } },
+              h(
+                "div",
+                {
+                  ref: keysColumnRef,
+                  "data-roll-keys": true,
+                  style: {
+                    width: KEY_WIDTH,
+                    height: layout.height,
+                    flex: "none",
+                    overflow: "hidden",
+                    borderRight: `1px solid ${C.border}`,
+                    paddingTop: layout.padTop,
+                    boxSizing: "border-box"
+                  }
+                },
+                Array.from({ length: pitch.high - pitch.low + 1 }, (_, index) => {
+                  const midi = pitch.high - index;
+                  const black = [1, 3, 6, 8, 10].includes((midi % 12 + 12) % 12);
+                  return h("div", {
+                    key: midi,
+                    "data-roll-key": midi,
+                    onClick: () => {
+                      try {
+                        ensureContext();
+                        pianoRef.current?.play(midi, { durationSec: 0.5 });
+                      } catch {
+                      }
+                    },
+                    title: tr(`试听 ${pitchName(midi)}`, `Audition ${pitchName(midi)}`),
+                    style: {
+                      height: layout.rowHeight,
+                      fontSize: Math.min(10, Math.max(8, layout.rowHeight - 2)),
+                      color: black ? "#aeb7c8" : "#313849",
+                      background: black ? "#272d39" : "#cfd5df",
+                      borderBottom: "1px solid rgba(0,0,0,0.25)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "flex-end",
+                      paddingRight: 6,
+                      cursor: "pointer",
+                      overflow: "hidden",
+                      boxSizing: "border-box"
+                    }
+                  }, midi % 12 === 0 || layout.rowHeight > 16 ? pitchName(midi) : "");
+                })
+              ),
+              h(
+                "div",
+                { style: { flex: 1, minWidth: 0, height: layout.height, position: "relative", overflow: "hidden" } },
+                h("canvas", {
+                  ref: gridCanvasRef,
+                  "data-roll-canvas": true,
+                  onPointerDown: onGridPointerDown,
+                  onPointerMove: onGridPointerMove,
+                  onPointerUp: finishGridPointer,
+                  onPointerCancel: cancelGridPointer,
+                  onPointerLeave: () => setHover(null),
+                  onDoubleClick: onGridDoubleClick,
+                  style: {
+                    display: "block",
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: `${layout.width}px`,
+                    height: `${layout.height}px`,
+                    touchAction: "none",
+                    cursor: "default"
+                  }
+                }),
+                !editor ? h(
+                  "div",
+                  { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: mutedText, fontSize: 12, padding: 16, textAlign: "center" } },
+                  load.status === "loading" ? tr("读取谱…", "Reading score…") : info?.reason || tr("这段演唱没有可编辑的谱", "This take has no editable score")
+                ) : null
+              )
+            )
+          ) : h(
+            "div",
+            { style: { flex: 1, minHeight: 160, overflow: "auto", display: "flex", justifyContent: "center" } },
+            h(LegacyPanel, {
+              info,
+              busy: importBusy,
+              mutedText,
+              canRecover: info?.capabilities?.recognize === true,
+              recovering,
+              onRecover: recoverScore,
+              onImport: () => fileInputRef.current?.click()
+            })
+          ),
+          editable ? h("div", {
+            "data-roll-scrollbar": true,
+            onPointerDown: onScrollPointerDown,
+            onPointerMove: onScrollPointerMove,
+            onPointerUp: endScrollDrag,
+            onPointerCancel: endScrollDrag,
+            title: tr("拖动横向滚动；音符区滚轮前后滚动，琴键区滚轮上下滚动，Shift+滚轮缩放", "Drag to scroll; wheel scrolls the grid sideways, the keys vertically; Shift+wheel zooms"),
+            style: {
+              height: SCROLLBAR_HEIGHT,
+              flex: "none",
+              position: "relative",
+              marginTop: 4,
+              marginLeft: KEY_WIDTH,
+              borderRadius: 6,
+              background: C.border,
+              cursor: "pointer",
+              touchAction: "none",
+              opacity: view.spanSec >= scoreDuration - 1e-3 ? 0.4 : 1
+            }
+          }, h("div", {
+            "data-roll-thumb": true,
+            style: {
+              position: "absolute",
+              top: 2,
+              bottom: 2,
+              left: `${thumb.left * 100}%`,
+              width: `${thumb.width * 100}%`,
+              minWidth: 16,
+              borderRadius: 5,
+              background: C.accent
+            }
+          })) : null
+        ),
+        // 右侧：所选音符属性与状态
+        editable ? h(
+          "div",
+          {
+            style: {
+              width: 236,
+              flex: "none",
+              borderLeft: `1px solid ${C.border}`,
+              padding: 10,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+              overflow: "auto",
+              boxSizing: "border-box"
+            }
+          },
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: 6 } },
+            h(
+              "b",
+              { style: { fontSize: 12, flex: 1 } },
+              selectedCount > 1 ? tr(`已选 ${selectedCount} 个音符`, `${selectedCount} notes selected`) : selectedNote ? tr("音符属性", "Note") : tr("这段演唱", "This take")
+            ),
+            h("span", { style: { fontSize: 11, color: mutedText } }, statusText)
+          ),
+          selectedCount > 1 ? h(
+            "div",
+            { style: { display: "flex", flexDirection: "column", gap: 8 } },
+            h(
+              "p",
+              { style: { ...descStyle, fontSize: 12, margin: 0, lineHeight: 1.7 } },
+              tr(
+                "拖动任一选中的音可整组移动时间和音高；点空白取消选择。删除会一次移除全部选中的音。",
+                "Drag any selected note to move the group in time and pitch; click empty space to clear. Delete removes all selected notes at once."
+              )
+            ),
+            h(Btn, {
+              onClick: () => {
+                const ids = [...selectedIdsRef.current];
+                if (!ids.length) return;
+                const next = commit((current2) => deleteNotes(current2, ids));
+                if (next && next !== editorRef.current) selectIds([]);
+              }
+            }, tr(`删除选中的 ${selectedCount} 个音符`, `Delete ${selectedCount} selected notes`)),
+            dirty ? h(Notice, null, changeSummary) : null
+          ) : selectedNote ? h(
+            "div",
+            { style: { display: "flex", flexDirection: "column", gap: 8 } },
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", gap: 6 } },
+              h(Btn, { onClick: () => commit((current2) => updateNote(current2, selectedNote.id, { midi: Math.max(0, selectedNote.midi - 1) })) }, "−"),
+              h("b", { "data-roll-pitch": true, style: { flex: 1, textAlign: "center", fontSize: 16 } }, pitchName(selectedNote.midi)),
+              h(Btn, { onClick: () => commit((current2) => updateNote(current2, selectedNote.id, { midi: Math.min(127, selectedNote.midi + 1) })) }, "＋")
+            ),
+            h("span", { style: { fontSize: 11, color: mutedText } }, tr("移调", "Transpose")),
+            h(LyricField, {
+              note: selectedNote,
+              nonce: lyricNonce,
+              onCommit: (value) => commit((current2) => updateNote(current2, selectedNote.id, { lyric: value }))
+            }),
+            h(
+              "div",
+              { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 } },
+              h(
+                "label",
+                { style: { fontSize: 11, color: mutedText, display: "flex", flexDirection: "column", gap: 3 } },
+                tr("起点 / 秒", "Start / s"),
+                h("input", {
+                  type: "number",
+                  step: "0.01",
+                  value: selectedNote.start.toFixed(2),
+                  onChange: (event) => commit((current2) => updateNote(current2, selectedNote.id, { start: Number(event.target.value) })),
+                  style: { ...S.input, fontSize: 12 }
+                })
+              ),
+              h(
+                "label",
+                { style: { fontSize: 11, color: mutedText, display: "flex", flexDirection: "column", gap: 3 } },
+                tr("时长 / 秒", "Length / s"),
+                h("input", {
+                  type: "number",
+                  step: "0.01",
+                  value: selectedNote.dur.toFixed(2),
+                  onChange: (event) => commit((current2) => resizeNote(current2, selectedNote.id, { edge: "end", toSec: selectedNote.start + Number(event.target.value) })),
+                  style: { ...S.input, fontSize: 12 }
+                })
+              )
+            ),
+            h(
+              "div",
+              { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
+              h(Btn, {
+                onClick: () => commit((current2) => splitNote(current2, selectedNote.id, selectedNote.start + selectedNote.dur / 2)),
+                disabled: selectedNote.dur < MIN_NOTE_SEC * 2
+              }, tr("拆分", "Split")),
+              h(Btn, { onClick: () => commit((current2) => legatoNote(current2, selectedNote.id)) }, tr("延音", "Hold")),
+              h(Btn, { onClick: () => commit((current2) => mergeWithNext(current2, selectedNote.id)) }, tr("并入下一个", "Merge next"))
+            ),
+            h(
+              "p",
+              { style: { ...descStyle, fontSize: 11, margin: 0 } },
+              tr(
+                "双击音符填词；空歌词表示延续上一个字。拖动两端改长短。",
+                "Double-click a note to write its lyric; an empty lyric holds the previous syllable. Drag either end to resize."
+              )
+            )
+          ) : h(
+            "div",
+            { style: { display: "flex", flexDirection: "column", gap: 8 } },
+            h(
+              "p",
+              { style: { ...descStyle, fontSize: 12, margin: 0, lineHeight: 1.7 } },
+              tr(
+                "在钢琴网格的空白处拖动框选多个音，拖选中的任一音可整组移动时间和音高；Delete 删除所选。双击空白新增音符，双击音符填词。单击任意时间轴空白（含波形）定位；拖动单个音改时间和音高，拖两端改长短。",
+                "Drag across empty piano-grid space to select notes; drag any selected note to move the group in time and pitch, or press Delete to remove them. Double-click empty space in the piano grid to add a note, double-click a note to write its lyric. Click any blank timeline area (waveform included) to seek; drag a single note to change time and pitch, drag either end to resize."
+              )
+            ),
+            dirty ? h(Notice, null, changeSummary) : null,
+            pendingPlay ? h(
+              "p",
+              { "data-roll-waiting-note": true, style: { ...descStyle, fontSize: 11, margin: 0 } },
+              tr(
+                `最新声音还在生成；就绪后从 ${clock(pendingPlay.positionSec)} 自动播放。播放/空格可取消等待。`,
+                `The latest take is still rendering; it will play from ${clock(pendingPlay.positionSec)} when ready. Play/Space cancels the wait.`
+              )
+            ) : null,
+            preview.status === "error" ? h(Notice, { tone: "error" }, preview.error) : null,
+            preview.status === "rendering" ? h(
+              "p",
+              { style: { ...descStyle, fontSize: 11, margin: 0 } },
+              tr("声库正在重唱改动句，只采用最后一次修改。", "The voicebank is re-singing the changed phrases; only the latest edit is used.")
+            ) : null,
+            h(
+              "div",
+              { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
+              h(
+                Btn,
+                { onClick: () => fileInputRef.current?.click(), disabled: importBusy },
+                importBusy ? tr("导入中…", "Importing…") : tr("导入已有谱", "Import score")
+              ),
+              h(Btn, {
+                onClick: () => {
+                  if (!editor || !isDirty(editor)) return;
+                  void generatePreview(editorRef.current);
+                },
+                disabled: !dirty || preview.status === "rendering"
+              }, tr("生成修改后演唱", "Render modified take"))
+            )
+          ),
+          h("span", { style: { flex: 1 } }),
+          applyState.status === "error" ? h(
+            Notice,
+            { tone: "error" },
+            tr(`应用失败：${applyState.error}`, `Apply failed: ${applyState.error}`)
+          ) : null,
+          h(
+            "p",
+            { style: { ...descStyle, fontSize: 11, margin: 0, lineHeight: 1.6 } },
+            tr(
+              `声库：${editor?.voicebank || "跟随设置"}　设备：${editor?.device || "自动"}`,
+              `Voicebank: ${editor?.voicebank || "from settings"} · Device: ${editor?.device || "auto"}`
+            ),
+            info?.estimated ? tr("　（估算谱）", "  (estimated score)") : ""
+          ),
+          h(
+            "p",
+            { style: { ...descStyle, fontSize: 11, margin: 0, lineHeight: 1.6 } },
+            tr(
+              "空格播放 / 暂停；歌词框里直接输入空格；空白处拖动框选多个音，Delete 删除；音符区滚轮横向、琴键区滚轮纵向，Shift+滚轮缩放；Esc 退出。",
+              "Space plays/pauses; type spaces directly in a lyric; drag across empty grid space to select notes, Delete removes them; wheel scrolls the grid sideways and the keys vertically; Shift+wheel zooms; Esc leaves."
+            )
+          )
+        ) : null
+      ),
+      notice ? h("div", {
+        style: {
+          position: "absolute",
+          bottom: 14,
+          left: "50%",
+          transform: "translateX(-50%)",
+          ...S.notice(),
+          background: isDarkSurface(surface) ? "#232b3a" : "#f4f7fc",
+          color: colors.text,
+          padding: "8px 14px",
+          zIndex: 5
+        }
+      }, notice) : null,
+      h("input", {
+        ref: fileInputRef,
+        type: "file",
+        accept: "application/json,.json",
+        style: { display: "none" },
+        onChange: (event) => {
+          const file = event.target.files?.[0];
+          if (file) void importScoreFile(file);
+        }
+      })
+    );
   }
 
+  // src/client/clipbay/roll/register.js
+  function Render({ context, onClose }) {
+    const props = rollPropsFromOpen(context, { onClose });
+    if (!props) return null;
+    return h(SingRoll, { ...props, embedded: true });
+  }
+  var pianoRollImplementation = { Render, open() {
+  } };
+  registerPianoRoll(pianoRollImplementation);
+
+  // src/client/clipbay/state.js
+  var import_react6 = __toESM(require_react(), 1);
+
   // src/client/clipbay/saving.js
-  var import_react3 = __toESM(require_react(), 1);
+  var import_react5 = __toESM(require_react(), 1);
   var SAVE_DEBOUNCE_MS = 250;
   function saveUrl(root, projectId) {
     return `/clipbay/project?root=${encodeURIComponent(root)}&id=${encodeURIComponent(projectId)}`;
@@ -15488,17 +19702,17 @@
       body: { project: serializeProject(project) }
     });
   }
-  async function saveDraft(root, project) {
+  async function saveDraft2(root, project) {
     await api(draftUrl(root, project.id), {
       method: "POST",
       body: { project: serializeProject(project) }
     });
   }
   function useDraftAutosave(root, project, { enabled = true, onError } = {}) {
-    const timerRef = (0, import_react3.useRef)(0);
-    const pendingRef = (0, import_react3.useRef)(null);
-    const mountedRef = (0, import_react3.useRef)(true);
-    const flush = (0, import_react3.useCallback)(() => {
+    const timerRef = (0, import_react5.useRef)(0);
+    const pendingRef = (0, import_react5.useRef)(null);
+    const mountedRef = (0, import_react5.useRef)(true);
+    const flush = (0, import_react5.useCallback)(() => {
       const queued = pendingRef.current;
       if (!queued) return Promise.resolve();
       pendingRef.current = null;
@@ -15506,18 +19720,18 @@
         clearTimeout(timerRef.current);
         timerRef.current = 0;
       }
-      return saveDraft(root, queued).catch((caught) => {
+      return saveDraft2(root, queued).catch((caught) => {
         if (mountedRef.current) onError?.(caught.message);
       });
     }, [root, onError]);
-    const cancel = (0, import_react3.useCallback)(() => {
+    const cancel = (0, import_react5.useCallback)(() => {
       pendingRef.current = null;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = 0;
       }
     }, []);
-    (0, import_react3.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       if (!enabled || !project) {
         cancel();
         return void 0;
@@ -15530,7 +19744,7 @@
       }, SAVE_DEBOUNCE_MS);
       return void 0;
     }, [enabled, project, flush, cancel]);
-    (0, import_react3.useEffect)(() => () => {
+    (0, import_react5.useEffect)(() => () => {
       const queued = pendingRef.current;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
@@ -15538,7 +19752,7 @@
       }
       if (queued) {
         pendingRef.current = null;
-        void saveDraft(root, queued).catch(() => {
+        void saveDraft2(root, queued).catch(() => {
         });
       }
       mountedRef.current = false;
@@ -15591,20 +19805,20 @@
     return `/clipbay/draft?root=${encodeURIComponent(root)}&id=${encodeURIComponent(projectId)}`;
   }
   function useProject(root, projectId) {
-    const [status, setStatus] = (0, import_react4.useState)("loading");
-    const [error, setError] = (0, import_react4.useState)("");
-    const [project, setProject] = (0, import_react4.useState)(null);
-    const [materials, setMaterials] = (0, import_react4.useState)([]);
-    const [dirty, setDirty] = (0, import_react4.useState)(false);
-    const [hasDraft, setHasDraft] = (0, import_react4.useState)(false);
-    const [trailVersion, setTrailVersion] = (0, import_react4.useState)(0);
-    const projectRef = (0, import_react4.useRef)(null);
-    const trailRef = (0, import_react4.useRef)(createHistory());
-    const adopt = (0, import_react4.useCallback)((next) => {
+    const [status, setStatus] = (0, import_react6.useState)("loading");
+    const [error, setError] = (0, import_react6.useState)("");
+    const [project, setProject] = (0, import_react6.useState)(null);
+    const [materials, setMaterials] = (0, import_react6.useState)([]);
+    const [dirty, setDirty] = (0, import_react6.useState)(false);
+    const [hasDraft, setHasDraft] = (0, import_react6.useState)(false);
+    const [trailVersion, setTrailVersion] = (0, import_react6.useState)(0);
+    const projectRef = (0, import_react6.useRef)(null);
+    const trailRef = (0, import_react6.useRef)(createHistory());
+    const adopt = (0, import_react6.useCallback)((next) => {
       projectRef.current = next;
       setProject(next);
     }, []);
-    const reload = (0, import_react4.useCallback)(async () => {
+    const reload = (0, import_react6.useCallback)(async () => {
       setStatus("loading");
       setError("");
       try {
@@ -15625,10 +19839,10 @@
         setStatus("error");
       }
     }, [root, projectId, adopt]);
-    (0, import_react4.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       void reload();
     }, [reload]);
-    const update = (0, import_react4.useCallback)((mutator, note) => {
+    const update = (0, import_react6.useCallback)((mutator, note) => {
       const current2 = projectRef.current;
       if (!current2) return;
       const draft = structuredClone(current2);
@@ -15642,7 +19856,7 @@
       adopt(next);
       setDirty(true);
     }, [adopt]);
-    const undo2 = (0, import_react4.useCallback)(() => {
+    const undo2 = (0, import_react6.useCallback)(() => {
       const current2 = projectRef.current;
       if (!current2) return;
       const step = undo(trailRef.current, current2);
@@ -15652,7 +19866,7 @@
       adopt(step.project);
       setDirty(true);
     }, [adopt]);
-    const redo2 = (0, import_react4.useCallback)(() => {
+    const redo2 = (0, import_react6.useCallback)(() => {
       const current2 = projectRef.current;
       if (!current2) return;
       const step = redo(trailRef.current, current2);
@@ -15662,7 +19876,7 @@
       adopt(step.project);
       setDirty(true);
     }, [adopt]);
-    const save = (0, import_react4.useCallback)(async () => {
+    const save = (0, import_react6.useCallback)(async () => {
       const current2 = projectRef.current;
       if (!current2) return;
       await saveProject(root, current2);
@@ -15670,12 +19884,12 @@
       setDirty(false);
       setHasDraft(false);
     }, [root, projectId]);
-    const discard = (0, import_react4.useCallback)(async () => {
+    const discard = (0, import_react6.useCallback)(async () => {
       setDirty(false);
       await api(draftUrl2(root, projectId), { method: "DELETE" });
       await reload();
     }, [root, projectId, reload]);
-    const refreshMaterials = (0, import_react4.useCallback)(async () => {
+    const refreshMaterials = (0, import_react6.useCallback)(async () => {
       try {
         const data = await api(`/clipbay/project?root=${encodeURIComponent(root)}&id=${encodeURIComponent(projectId)}`);
         setMaterials(data.materials ?? []);
@@ -15702,961 +19916,8 @@
     };
   }
 
-  // src/client/clipbay/audio.js
-  var import_react5 = __toESM(require_react(), 1);
-
-  // src/audio/fx.js
-  var FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
-  var TAILED_FX = /* @__PURE__ */ new Set(["reverb", "delay"]);
-  function needsTail(chain) {
-    return (chain ?? []).some((fx) => TAILED_FX.has(fx?.type));
-  }
-  var MAX_FX_PER_CHAIN = 8;
-  var MAX_EQ_BANDS = 6;
-  function defaultFx(type) {
-    switch (type) {
-      case "eq":
-        return { type: "eq", bands: [{ type: "peaking", freqHz: 1e3, gainDb: 0, q: 1 }] };
-      case "compressor":
-        return { type: "compressor", thresholdDb: -18, ratio: 3, attackSec: 0.01, releaseSec: 0.12, kneeDb: 6, makeupDb: 0 };
-      case "limiter":
-        return { type: "limiter", ceilingDb: -1, releaseSec: 0.08 };
-      case "reverb":
-        return { type: "reverb", roomSize: 0.6, damping: 0.4, wet: 0.28, dry: 0.85, width: 0.8 };
-      case "delay":
-        return { type: "delay", timeSec: 0.28, feedback: 0.3, wet: 0.22, dry: 0.85, pingPong: false };
-      case "duck":
-        return { type: "duck", sourceTrackId: "", targetDb: -9, thresholdDb: -42, attackSec: 0.12, releaseSec: 0.4 };
-      case "pitch":
-        return { type: "pitch", rate: 1, pitchSemitones: 0, preservePitch: false };
-      default:
-        throw new Error(`unknown effect type "${type}"; use ${FX_TYPES.join(", ")}`);
-    }
-  }
-  function num(value, fallback) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
-  function resolveFx(fx) {
-    const base = defaultFx(fx?.type);
-    switch (base.type) {
-      case "eq": {
-        const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS) : base.bands;
-        return {
-          type: "eq",
-          bands: bands.map((band) => {
-            const type = ["peaking", "lowshelf", "highshelf"].includes(band?.type) ? band.type : "peaking";
-            return {
-              type,
-              freqHz: clamp(num(band?.freqHz, 1e3), 20, 2e4),
-              gainDb: clamp(num(band?.gainDb, 0), -24, 24),
-              q: clamp(num(band?.q, 1), 0.1, 18)
-            };
-          })
-        };
-      }
-      case "compressor":
-        return {
-          type: "compressor",
-          thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-          ratio: clamp(num(fx?.ratio, base.ratio), 1, 20),
-          attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2),
-          kneeDb: clamp(num(fx?.kneeDb, base.kneeDb), 0, 40),
-          makeupDb: clamp(num(fx?.makeupDb, base.makeupDb), -24, 24)
-        };
-      case "limiter":
-        return {
-          type: "limiter",
-          ceilingDb: clamp(num(fx?.ceilingDb, base.ceilingDb), -12, 0),
-          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
-        };
-      case "reverb":
-        return {
-          type: "reverb",
-          roomSize: clamp(num(fx?.roomSize, base.roomSize), 0, 1),
-          damping: clamp(num(fx?.damping, base.damping), 0, 1),
-          wet: clamp(num(fx?.wet, base.wet), 0, 1),
-          dry: clamp(num(fx?.dry, base.dry), 0, 1),
-          width: clamp(num(fx?.width, base.width), 0, 1)
-        };
-      case "delay":
-        return {
-          type: "delay",
-          timeSec: clamp(num(fx?.timeSec, base.timeSec), 0.01, 2),
-          feedback: clamp(num(fx?.feedback, base.feedback), 0, 0.95),
-          wet: clamp(num(fx?.wet, base.wet), 0, 1),
-          dry: clamp(num(fx?.dry, base.dry), 0, 1),
-          pingPong: fx?.pingPong === true
-        };
-      case "duck":
-        return {
-          type: "duck",
-          sourceTrackId: typeof fx?.sourceTrackId === "string" ? fx.sourceTrackId.trim() : "",
-          targetDb: clamp(num(fx?.targetDb, base.targetDb), -40, 0),
-          thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-          attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-          releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
-        };
-      case "pitch":
-        return {
-          type: "pitch",
-          rate: clamp(num(fx?.rate, 1), 0.25, 4),
-          pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
-          preservePitch: fx?.preservePitch === true
-        };
-      default:
-        throw new Error(`unknown effect type "${fx?.type}"`);
-    }
-  }
-  function resolveChain(chain) {
-    if (!Array.isArray(chain)) return [];
-    return chain.slice(0, MAX_FX_PER_CHAIN).map((fx) => resolveFx(fx));
-  }
-  function buildDuckCurve(envelope, sampleRate, { targetDb = -9, thresholdDb = -42, attackSec = 0.12, releaseSec = 0.4 } = {}) {
-    const frames = envelope.length;
-    const curve = new Float32Array(frames);
-    const targetGain = 10 ** (targetDb / 20);
-    const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
-    const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
-    let current2 = 1;
-    for (let i = 0; i < frames; i++) {
-      const db = 20 * Math.log10(envelope[i] + 1e-9);
-      let wanted = 1;
-      if (db > thresholdDb) {
-        const amount = Math.min(1, (db - thresholdDb) / 20);
-        wanted = targetGain ** amount;
-      }
-      const coefficient = wanted < current2 ? attack : release;
-      current2 = coefficient * current2 + (1 - coefficient) * wanted;
-      curve[i] = current2;
-    }
-    return curve;
-  }
-  function pitchFactor(fx) {
-    const resolved = resolveFx(fx);
-    return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
-  }
-  function stretchChannels(channels, factor) {
-    const frames = channels[0].length;
-    const outFrames = Math.max(1, Math.round(frames / factor));
-    const grain = Math.max(64, Math.round(0.06 * 44100));
-    const hopOut = Math.floor(grain / 2);
-    const window2 = new Float32Array(grain);
-    for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
-    return channels.map((source) => {
-      const out = new Float32Array(outFrames);
-      const weight = new Float32Array(outFrames);
-      for (let start = 0; start < outFrames; start += hopOut) {
-        const sourceStart = Math.round(start * factor);
-        for (let i = 0; i < grain; i++) {
-          const target = start + i;
-          if (target >= outFrames) break;
-          const from = sourceStart + i;
-          if (from >= source.length) break;
-          out[target] += source[from] * window2[i];
-          weight[target] += window2[i];
-        }
-      }
-      for (let i = 0; i < outFrames; i++) if (weight[i] > 1e-6) out[i] /= weight[i];
-      return out;
-    });
-  }
-
-  // src/client/clipbay/mix-params.js
-  function dbToGain(db) {
-    const value = Number(db) || 0;
-    return value === 0 ? 1 : 10 ** (value / 20);
-  }
-  function panGains(pan) {
-    const amount = Math.max(-1, Math.min(1, Number(pan) || 0));
-    if (amount === 0) return [1, 1];
-    const angle = (amount + 1) * Math.PI / 4;
-    return [Math.cos(angle), Math.sin(angle)];
-  }
-  function itemParams(item, track) {
-    const gainDb = Number(item?.gainDb) || 0;
-    return {
-      gainDb,
-      gain: dbToGain(gainDb),
-      // The clip's pan, and nothing else. A track used to add its own pan on top,
-      // which made the same field mean two things and put a second copy of every
-      // balance decision one level up (improvement plan 03, I-41).
-      pan: Math.max(-1, Math.min(1, Number(item?.pan) || 0)),
-      fadeInSec: Math.max(0, Number(item?.fadeInSec) || 0),
-      fadeOutSec: Math.max(0, Number(item?.fadeOutSec) || 0),
-      muted: item?.muted === true || track?.muted === true
-    };
-  }
-  function contentEnd(project) {
-    let end = 0;
-    for (const track of project?.tracks ?? []) {
-      for (const item of track?.items ?? []) {
-        const length = Number(item?.outSec) - Number(item?.inSec);
-        if (!(length > 0)) continue;
-        end = Math.max(end, (Number(item?.startSec) || 0) + length);
-      }
-    }
-    return end;
-  }
-  function playbackStart(project, askedSec) {
-    const asked = Math.max(0, Number(askedSec) || 0);
-    const end = contentEnd(project);
-    if (end > 0 && asked >= end) return 0;
-    return asked;
-  }
-  function masterParams(project) {
-    const normalizeGainDb = Number(project?.normalizeGainDb) || 0;
-    const masterFaderDb = Number(project?.masterFaderDb) || 0;
-    const gainDb = normalizeGainDb + masterFaderDb;
-    return { normalizeGainDb, masterFaderDb, gainDb, gain: dbToGain(gainDb) };
-  }
-  function resolveTrackGain(track, anySolo) {
-    if (track?.muted === true) return 0;
-    if (anySolo && track?.solo !== true) return 0;
-    return 1;
-  }
-  function clipMixGain(track, item, anySolo) {
-    if (!item || item.muted === true) return 0;
-    return resolveTrackGain(track, anySolo) * itemParams(item, track).gain;
-  }
-  function toStereoChannels(channels) {
-    if (!Array.isArray(channels) || channels.length === 0) return null;
-    const [first] = channels;
-    if (channels.length === 1) return [first, first];
-    if (channels.length === 2) return [channels[0], channels[1]];
-    const frames = first.length;
-    const mono = new Float32Array(frames);
-    for (const channel of channels) {
-      for (let index = 0; index < frames; index++) mono[index] += channel[index] / channels.length;
-    }
-    return [mono, mono];
-  }
-  function fadeShape(progress) {
-    const value = Math.max(0, Math.min(1, Number(progress) || 0));
-    return 0.5 - 0.5 * Math.cos(Math.PI * value);
-  }
-  function fadeCurve(frames, sampleRate, fadeInSec, fadeOutSec) {
-    const total = Math.max(0, Math.floor(Number(frames) || 0));
-    const curve = new Float32Array(total);
-    const rate = Number(sampleRate) || 0;
-    const fadeIn = Math.min(total, Math.max(0, Math.round((Number(fadeInSec) || 0) * rate)));
-    const fadeOut = Math.min(total, Math.max(0, Math.round((Number(fadeOutSec) || 0) * rate)));
-    for (let index = 0; index < total; index++) {
-      let gain = 1;
-      if (fadeIn > 0 && index < fadeIn) gain *= fadeShape(index / fadeIn);
-      const tail = total - 1 - index;
-      if (fadeOut > 0 && tail < fadeOut) gain *= fadeShape(tail / fadeOut);
-      curve[index] = gain;
-    }
-    return curve;
-  }
-
-  // src/client/clipbay/fx-nodes.js
-  var workletState = /* @__PURE__ */ new WeakMap();
-  async function ensureReverbWorklet(context, cdns = []) {
-    const cached = workletState.get(context);
-    if (cached) return cached;
-    if (!context?.audioWorklet?.addModule) {
-      workletState.set(context, null);
-      return null;
-    }
-    for (const url of cdns) {
-      if (!url) continue;
-      try {
-        await context.audioWorklet.addModule(url);
-        workletState.set(context, true);
-        return true;
-      } catch {
-      }
-    }
-    workletState.set(context, null);
-    return null;
-  }
-  function makeBiquad(context, band) {
-    const node = context.createBiquadFilter();
-    node.type = band.type === "lowshelf" ? "lowshelf" : band.type === "highshelf" ? "highshelf" : "peaking";
-    node.frequency.value = band.freqHz;
-    node.gain.value = band.gainDb;
-    if (node.type === "peaking") node.Q.value = band.q;
-    return node;
-  }
-  function buildEffect(context, fx, { hasWorklet = false } = {}) {
-    const resolved = fx;
-    switch (fx.type) {
-      case "eq": {
-        const bands = resolved.bands;
-        if (bands.length === 0) return passthrough(context);
-        const nodes = bands.map((band) => makeBiquad(context, band));
-        return { ...chainOf(nodes), effectType: "eq" };
-      }
-      case "compressor": {
-        const node = context.createDynamicsCompressor();
-        node.threshold.value = resolved.thresholdDb;
-        node.ratio.value = resolved.ratio;
-        node.attack.value = resolved.attackSec;
-        node.release.value = resolved.releaseSec;
-        node.knee.value = resolved.kneeDb;
-        if (!resolved.makeupDb) return chainOf([node]);
-        const makeup = context.createGain();
-        makeup.gain.value = 10 ** (resolved.makeupDb / 20);
-        return chainOf([node, makeup]);
-      }
-      case "limiter": {
-        const node = context.createDynamicsCompressor();
-        node.threshold.value = resolved.ceilingDb;
-        node.knee.value = 0;
-        node.ratio.value = 20;
-        node.attack.value = 1e-3;
-        node.release.value = resolved.releaseSec;
-        return chainOf([node]);
-      }
-      case "delay": {
-        const input = context.createGain();
-        const output = context.createGain();
-        const delay = context.createDelay(2);
-        delay.delayTime.value = resolved.timeSec;
-        const feedback = context.createGain();
-        feedback.gain.value = resolved.feedback;
-        const wet = context.createGain();
-        wet.gain.value = resolved.wet;
-        const dry = context.createGain();
-        dry.gain.value = resolved.dry;
-        input.connect(dry);
-        dry.connect(output);
-        input.connect(delay);
-        delay.connect(wet);
-        wet.connect(output);
-        delay.connect(feedback);
-        feedback.connect(delay);
-        return { input, output, nodes: [input, output, delay, feedback, wet, dry], effectType: "delay" };
-      }
-      case "reverb": {
-        if (!hasWorklet) return passthrough(context);
-        const node = new AudioWorkletNode(context, "anyaudio-reverb", {
-          numberOfInputs: 1,
-          numberOfOutputs: 1,
-          outputChannelCount: [2],
-          processorOptions: { sampleRate: context.sampleRate, fx: resolved }
-        });
-        return { input: node, output: node, nodes: [node], effectType: "reverb", worklet: node };
-      }
-      case "duck": {
-        const node = context.createGain();
-        return { input: node, output: node, nodes: [node], effectType: "duck", duckGain: node };
-      }
-      case "pitch":
-        return { input: null, output: null, nodes: [], effectType: "pitch" };
-      default:
-        return passthrough(context);
-    }
-  }
-  function passthrough(context) {
-    const node = context.createGain();
-    node.gain.value = 1;
-    return { input: node, output: node, nodes: [node] };
-  }
-  function chainOf(nodes) {
-    for (let index = 0; index < nodes.length - 1; index++) nodes[index].connect(nodes[index + 1]);
-    return { input: nodes[0], output: nodes[nodes.length - 1], nodes };
-  }
-  function buildFxChain(context, chain, { hasWorklet = false } = {}) {
-    const resolved = resolveChain(chain);
-    if (resolved.length === 0) return null;
-    const built = [];
-    for (const fx of resolved) {
-      built.push({ fx, ...buildEffect(context, fx, { hasWorklet }) });
-    }
-    const usable = built.filter((entry) => entry.input && entry.output);
-    if (usable.length === 0) return null;
-    for (let index = 0; index < usable.length - 1; index++) {
-      usable[index].output.connect(usable[index + 1].input);
-    }
-    const nodes = usable.flatMap((entry) => entry.nodes);
-    return {
-      input: usable[0].input,
-      output: usable[usable.length - 1].output,
-      nodes,
-      effects: usable,
-      effectTypes: usable.map((entry) => entry.effectType ?? entry.fx.type),
-      pitchFx: built.filter((entry) => entry.fx.type === "pitch").map((entry) => entry.fx),
-      duckCurves: usable.filter((entry) => entry.duckGain).map((entry) => ({ fx: entry.fx, gain: entry.duckGain })),
-      dispose() {
-        for (const node of nodes) {
-          try {
-            node.disconnect();
-          } catch {
-          }
-        }
-      }
-    };
-  }
-  function updateFxChain(built, chain) {
-    if (!built) return true;
-    const resolved = resolveChain(chain);
-    const wanted = resolved.filter((fx) => fx.type !== "pitch");
-    if (wanted.length !== built.effects.length) return false;
-    for (let index = 0; index < wanted.length; index++) {
-      const fx = wanted[index];
-      const entry = built.effects[index];
-      const currentType = entry.effectType ?? entry.fx.type;
-      if (currentType !== fx.type) return false;
-      switch (fx.type) {
-        case "eq": {
-          const bands = entry.nodes;
-          if (bands.length !== fx.bands.length) return false;
-          for (let b = 0; b < bands.length; b++) {
-            const wanted2 = fx.bands[b];
-            const node = bands[b];
-            node.frequency.value = wanted2.freqHz;
-            node.gain.value = wanted2.gainDb;
-            if (node.type === "peaking") node.Q.value = wanted2.q;
-          }
-          break;
-        }
-        case "compressor": {
-          const node = entry.nodes[0];
-          node.threshold.value = fx.thresholdDb;
-          node.ratio.value = fx.ratio;
-          node.attack.value = fx.attackSec;
-          node.release.value = fx.releaseSec;
-          node.knee.value = fx.kneeDb;
-          if (entry.nodes[1]) entry.nodes[1].gain.value = 10 ** (fx.makeupDb / 20);
-          break;
-        }
-        case "limiter": {
-          const node = entry.nodes[0];
-          node.threshold.value = fx.ceilingDb;
-          node.release.value = fx.releaseSec;
-          break;
-        }
-        case "delay": {
-          const [input, output, delay, feedback, wet, dry] = entry.nodes;
-          void input;
-          void output;
-          delay.delayTime.value = fx.timeSec;
-          feedback.gain.value = fx.feedback;
-          wet.gain.value = fx.wet;
-          dry.gain.value = fx.dry;
-          break;
-        }
-        case "reverb":
-          entry.worklet?.port.postMessage({ type: "params", fx });
-          break;
-        case "duck":
-          entry.duckGain = entry.duckGain ?? null;
-          break;
-        default:
-          break;
-      }
-    }
-    const pitchWanted = resolved.filter((fx) => fx.type === "pitch");
-    if (pitchKey(pitchWanted) !== pitchKey(built.pitchFx)) return false;
-    return true;
-  }
-  function pitchKey(list) {
-    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
-  }
-  function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
-    if (!gainNode || !curve || curve.length === 0) return;
-    const start = Math.max(0, Math.floor(fromSec * pointsPerSecond));
-    const count = Math.max(2, Math.min(curve.length - start, Math.ceil(durationSec * pointsPerSecond)));
-    if (count <= 1) return;
-    const slice = curve.subarray(start, start + count);
-    const span = count / pointsPerSecond;
-    gainNode.gain.setValueCurveAtTime(slice, when, span);
-  }
-  function chainPitch(chain) {
-    const list = resolveChain(chain).filter((fx) => fx.type === "pitch");
-    if (list.length === 0) return { factor: 1, stretch: 1, playbackRate: 1, preservePitch: false };
-    let factor = 1;
-    let stretch = 1;
-    let playbackRate = 1;
-    for (const fx of list) {
-      const resolved = resolveFx(fx);
-      const part = pitchFactor(resolved);
-      factor *= part;
-      if (resolved.preservePitch) stretch *= part;
-      else playbackRate *= part;
-    }
-    return { factor, stretch, playbackRate, preservePitch: stretch !== 1 };
-  }
-  function stretchBuffer(context, buffer, factor) {
-    if (!(factor > 0) || Math.abs(factor - 1) < 1e-9 || !buffer) return buffer;
-    const channels = [];
-    for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
-    const stretched = stretchChannels(channels, factor);
-    const out = context.createBuffer(channels.length, stretched[0].length, buffer.sampleRate);
-    for (let index = 0; index < channels.length; index++) out.copyToChannel(stretched[index], index);
-    return out;
-  }
-
-  // src/client/clipbay/audio.js
-  var DUCK_POINTS_PER_SEC = 50;
-  var PREVIEW_TAIL_SEC = 2;
-  var WORKLET_URL = `${API}/clipbay/worklet`;
-  async function sidechainEnvelope(project, trackId, cache2) {
-    const track = (project?.tracks ?? []).find((entry) => entry.id === trackId);
-    if (!track) return null;
-    let end = 0;
-    const clips = [];
-    for (const item of track.items ?? []) {
-      if (item.muted) continue;
-      const lengthSec = Math.max(0, Number(item.outSec) - Number(item.inSec));
-      if (!(lengthSec > 0)) continue;
-      clips.push({ item, lengthSec });
-      end = Math.max(end, Number(item.startSec) + lengthSec);
-    }
-    if (clips.length === 0 || !(end > 0)) return null;
-    const points = Math.max(2, Math.ceil(end * DUCK_POINTS_PER_SEC));
-    const envelope = new Float32Array(points);
-    for (const { item, lengthSec } of clips) {
-      let buffer;
-      try {
-        buffer = await cache2.get(item.material);
-      } catch {
-        continue;
-      }
-      const startPoint = Math.max(0, Math.floor((Number(item.startSec) || 0) * DUCK_POINTS_PER_SEC));
-      const inFrames = Math.max(0, Math.round((Number(item.inSec) || 0) * buffer.sampleRate));
-      const limit = Math.min(buffer.length, inFrames + Math.round(lengthSec * buffer.sampleRate));
-      const step = Math.max(1, Math.round(buffer.sampleRate / DUCK_POINTS_PER_SEC));
-      const channels = [];
-      for (let channel = 0; channel < buffer.numberOfChannels; channel++) channels.push(buffer.getChannelData(channel));
-      for (let point = 0; startPoint + point < points; point++) {
-        const from = inFrames + point * step;
-        if (from >= limit) break;
-        const to = Math.min(limit, from + step);
-        let peak = 0;
-        for (const data of channels) {
-          for (let i = from; i < to; i++) {
-            const value = Math.abs(data[i]);
-            if (value > peak) peak = value;
-          }
-        }
-        if (peak > envelope[startPoint + point]) envelope[startPoint + point] = peak;
-      }
-    }
-    return envelope;
-  }
-  var TARGET_TAU_SEC = 0.01;
-  var FADE_CURVE_POINTS_PER_SEC = 200;
-  function scheduleFades(gain, when, duration, fadeInSec, fadeOutSec) {
-    gain.setValueAtTime(1, when);
-    const total = Math.max(0, Number(duration) || 0);
-    const fadeIn = Math.max(0, Math.min(Number(fadeInSec) || 0, total));
-    const fadeOut = Math.max(0, Math.min(Number(fadeOutSec) || 0, total - fadeIn));
-    if (fadeIn > 0) {
-      const points = Math.max(2, Math.round(fadeIn * FADE_CURVE_POINTS_PER_SEC));
-      gain.setValueCurveAtTime(fadeCurve(points, points / fadeIn, fadeIn, 0), when, fadeIn);
-    }
-    if (fadeOut > 0) {
-      const points = Math.max(2, Math.round(fadeOut * FADE_CURVE_POINTS_PER_SEC));
-      gain.setValueCurveAtTime(fadeCurve(points, points / fadeOut, 0, fadeOut), when + total - fadeOut, fadeOut);
-    }
-  }
-  function scheduleClips(project, fromSec = 0) {
-    const start = Math.max(0, Number(fromSec) || 0);
-    const tracks = project?.tracks ?? [];
-    const anySolo = tracks.some((track) => track.solo);
-    const out = [];
-    for (const track of tracks) {
-      const trackGain = resolveTrackGain(track, anySolo);
-      for (const item of track.items ?? []) {
-        const length = Math.max(0, Number(item.outSec) - Number(item.inSec));
-        if (!(length > 0)) continue;
-        const clipStart = Number(item.startSec) || 0;
-        if (clipStart + length <= start) continue;
-        const { factor, stretch, playbackRate } = chainPitch(item.fx);
-        const speed = factor > 0 ? factor : 1;
-        const skipped = Math.max(0, start - clipStart);
-        const sourceSkipped = Math.min(length, skipped * speed);
-        const sourceDuration = length - sourceSkipped;
-        if (!(sourceDuration > 0)) continue;
-        const params = itemParams(item, track);
-        const itemGain = item.muted ? 0 : params.gain;
-        out.push({
-          itemId: item.id,
-          trackId: track.id,
-          material: item.material,
-          when: Math.max(0, clipStart - start),
-          // The slot, in timeline seconds: the playhead and the clip's place on the
-          // timeline are described in these, and a speed change must not move it.
-          duration: length - skipped,
-          // The part of the material that is still ahead, in material seconds, and
-          // where it starts. `duration / speed` is how long it takes to play.
-          sourceDuration,
-          speed,
-          stretch,
-          playbackRate,
-          inSec: (Number(item.inSec) || 0) + sourceSkipped,
-          // The two factors are kept apart as well as multiplied: the graph applies
-          // them on separate nodes so a track fader never overwrites a clip fade.
-          trackGain,
-          itemGain,
-          gain: trackGain * itemGain,
-          pan: params.pan,
-          // Fades are shaped on the material (the renderer applies them before its
-          // speed change), so the part already played is taken off in material
-          // seconds as well.
-          fadeInSec: Math.max(0, params.fadeInSec - sourceSkipped),
-          fadeOutSec: Math.min(params.fadeOutSec, sourceDuration)
-        });
-      }
-    }
-    return out.sort((a, b) => a.when - b.when || a.itemId.localeCompare(b.itemId));
-  }
-  function scheduledLength(entries) {
-    let end = 0;
-    for (const entry of entries) end = Math.max(end, entry.when + entry.duration);
-    return end;
-  }
-  function materialUrl(root, projectId, materialId) {
-    return `${API}/clipbay/media?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
-  }
-  function createBufferCache(context, root, projectId) {
-    const buffers = /* @__PURE__ */ new Map();
-    const pending = /* @__PURE__ */ new Map();
-    const asStereo = (buffer) => {
-      if (buffer.numberOfChannels === 2) return buffer;
-      const channels = [];
-      for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
-      const [left, right] = toStereoChannels(channels);
-      const stereo = context.createBuffer(2, left.length, buffer.sampleRate);
-      stereo.copyToChannel(left, 0);
-      stereo.copyToChannel(right, 1);
-      return stereo;
-    };
-    return {
-      get(materialId) {
-        if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId));
-        if (pending.has(materialId)) return pending.get(materialId);
-        const request2 = fetch(materialUrl(root, projectId, materialId)).then((response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.arrayBuffer();
-        }).then((data) => context.decodeAudioData(data)).then(asStereo).then((buffer) => {
-          buffers.set(materialId, buffer);
-          pending.delete(materialId);
-          return buffer;
-        }).catch((error) => {
-          pending.delete(materialId);
-          throw error;
-        });
-        pending.set(materialId, request2);
-        return request2;
-      }
-    };
-  }
-  function usePlayback(root, projectId) {
-    const [playing, setPlaying] = (0, import_react5.useState)(false);
-    const [positionSec, setPositionSec] = (0, import_react5.useState)(0);
-    const [error, setError] = (0, import_react5.useState)("");
-    const setPositionEverywhere = (0, import_react5.useCallback)((value) => {
-      const next = Math.max(0, Number(value) || 0);
-      lastPositionRef.current = next;
-      setPositionSec(next);
-    }, []);
-    const contextRef = (0, import_react5.useRef)(null);
-    const cacheRef = (0, import_react5.useRef)(null);
-    const stretchRef = (0, import_react5.useRef)(/* @__PURE__ */ new Map());
-    const sourcesRef = (0, import_react5.useRef)([]);
-    const masterRef = (0, import_react5.useRef)(null);
-    const masterChainRef = (0, import_react5.useRef)(null);
-    const hasWorkletRef = (0, import_react5.useRef)(false);
-    const startedAtRef = (0, import_react5.useRef)(0);
-    const fromRef = (0, import_react5.useRef)(0);
-    const lastPositionRef = (0, import_react5.useRef)(0);
-    const frameRef = (0, import_react5.useRef)(0);
-    const projectRef = (0, import_react5.useRef)(null);
-    const tokenRef = (0, import_react5.useRef)(0);
-    const playingRef = (0, import_react5.useRef)(false);
-    const playRef = (0, import_react5.useRef)(null);
-    const ensureContext = (0, import_react5.useCallback)(() => {
-      if (!contextRef.current) {
-        const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-        if (!Ctor) throw new Error("this browser has no WebAudio");
-        contextRef.current = new Ctor();
-        cacheRef.current = createBufferCache(contextRef.current, root, projectId);
-      }
-      return contextRef.current;
-    }, [root, projectId]);
-    const stopSources = (0, import_react5.useCallback)(() => {
-      for (const node of sourcesRef.current) {
-        try {
-          node.source.stop();
-        } catch {
-        }
-        for (const key of ["source", "fade", "itemLevel", "splitter", "panLeft", "panRight", "merger"]) {
-          try {
-            node[key]?.disconnect();
-          } catch {
-          }
-        }
-        node.clipChain?.dispose();
-      }
-      sourcesRef.current = [];
-      masterChainRef.current?.dispose();
-      masterChainRef.current = null;
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = 0;
-      }
-    }, []);
-    const pause = (0, import_react5.useCallback)(() => {
-      const at = lastPositionRef.current;
-      tokenRef.current++;
-      stopSources();
-      startedAtRef.current = 0;
-      playingRef.current = false;
-      fromRef.current = at;
-      setPlaying(false);
-      setPositionEverywhere(at);
-    }, [setPositionEverywhere, stopSources]);
-    const seek = (0, import_react5.useCallback)((seconds) => {
-      const next = Math.max(0, Number(seconds) || 0);
-      if (playingRef.current && contextRef.current && playRef.current) {
-        void playRef.current(next, { wrap: false });
-        return;
-      }
-      fromRef.current = next;
-      setPositionEverywhere(next);
-    }, [setPositionEverywhere]);
-    const play = (0, import_react5.useCallback)(async (fromSeconds, { wrap = true } = {}) => {
-      const project = projectRef.current;
-      if (!project) return;
-      let context;
-      try {
-        context = ensureContext();
-      } catch (caught) {
-        setError(caught.message);
-        return;
-      }
-      if (context.state === "suspended") await context.resume();
-      const token = ++tokenRef.current;
-      stopSources();
-      const asked = Math.max(0, fromSeconds === void 0 ? fromRef.current : Number(fromSeconds) || 0);
-      const start = wrap ? playbackStart(project, asked) : Math.min(asked, contentEnd(project));
-      const entries = scheduleClips(project, start);
-      fromRef.current = start;
-      setPositionEverywhere(start);
-      if (entries.length === 0) {
-        playingRef.current = false;
-        setPlaying(false);
-        return;
-      }
-      startedAtRef.current = context.currentTime;
-      playingRef.current = true;
-      const master = context.createGain();
-      master.gain.value = masterParams(project).gain;
-      masterRef.current = master;
-      const anyFx = Boolean(project.masterFx?.length) || project.tracks.some((track) => (track.items ?? []).some((item) => item.fx?.length));
-      const hasWorklet = anyFx ? Boolean(await ensureReverbWorklet(context, [WORKLET_URL])) : false;
-      if (tokenRef.current !== token) return;
-      hasWorkletRef.current = hasWorklet;
-      const masterChain = buildFxChain(context, project.masterFx, { hasWorklet });
-      masterChainRef.current = masterChain;
-      if (masterChain) {
-        master.connect(masterChain.input);
-        masterChain.output.connect(context.destination);
-      } else {
-        master.connect(context.destination);
-      }
-      const sidechainEnvelopes = /* @__PURE__ */ new Map();
-      const loadDuckEnvelope = async (trackId) => {
-        if (sidechainEnvelopes.has(trackId)) return sidechainEnvelopes.get(trackId);
-        const envelope = await sidechainEnvelope(project, trackId, cacheRef.current);
-        sidechainEnvelopes.set(trackId, envelope);
-        return envelope;
-      };
-      const duckSources = /* @__PURE__ */ new Set();
-      for (const chain of [project.masterFx, ...project.tracks.flatMap((track) => (track.items ?? []).map((item) => item.fx))]) {
-        for (const fx of chain ?? []) if (fx?.type === "duck" && fx.sourceTrackId) duckSources.add(fx.sourceTrackId);
-      }
-      for (const trackId of duckSources) await loadDuckEnvelope(trackId);
-      if (tokenRef.current !== token) return;
-      const when = startedAtRef.current;
-      const total = scheduledLength(entries);
-      const scheduleDucks = (built) => {
-        if (!built) return;
-        for (const { fx, gain } of built.duckCurves) {
-          const envelope = sidechainEnvelopes.get(fx.sourceTrackId);
-          if (!envelope) continue;
-          const curve = buildDuckCurve(envelope, DUCK_POINTS_PER_SEC, fx);
-          applyDuckCurve(gain, curve, {
-            fromSec: start,
-            when,
-            durationSec: total,
-            pointsPerSecond: DUCK_POINTS_PER_SEC
-          });
-        }
-      };
-      setError("");
-      setPlaying(true);
-      const stretchedBufferFor = (material, buffer, factor) => {
-        const key = `${material}@${factor}`;
-        const cache2 = stretchRef.current;
-        const cached = cache2.get(key);
-        if (cached) return cached;
-        const stretched = stretchBuffer(context, buffer, factor);
-        if (cache2.size >= 3) cache2.delete(cache2.keys().next().value);
-        cache2.set(key, stretched);
-        return stretched;
-      };
-      const scheduleOne = (entry, buffer) => {
-        const source = context.createBufferSource();
-        const fade = context.createGain();
-        const itemLevel = context.createGain();
-        itemLevel.gain.value = entry.gain;
-        const clipStart = startedAtRef.current + entry.when;
-        const speed = Number(entry.speed) > 0 ? Number(entry.speed) : 1;
-        const sourceIn = Math.max(0, entry.inSec);
-        const sourceSpan = Math.max(0, Math.min(entry.sourceDuration ?? entry.duration, buffer.duration - sourceIn));
-        if (!(sourceSpan > 0)) return null;
-        const audibleSec = sourceSpan / speed;
-        scheduleFades(fade.gain, clipStart, audibleSec, entry.fadeInSec / speed, entry.fadeOutSec / speed);
-        const splitter = context.createChannelSplitter(2);
-        const merger = context.createChannelMerger(2);
-        const panLeft = context.createGain();
-        const panRight = context.createGain();
-        const [gainLeft, gainRight] = panGains(entry.pan);
-        panLeft.gain.value = gainLeft;
-        panRight.gain.value = gainRight;
-        const item = project.tracks.find((track) => track.id === entry.trackId)?.items?.find((candidate) => candidate.id === entry.itemId);
-        const clipChain = buildFxChain(context, item?.fx, { hasWorklet });
-        scheduleDucks(clipChain);
-        source.connect(fade);
-        fade.connect(itemLevel);
-        const head = clipChain ? clipChain.input : null;
-        const tail = clipChain ? clipChain.output : null;
-        if (head) itemLevel.connect(head);
-        else itemLevel.connect(splitter);
-        if (tail) tail.connect(splitter);
-        splitter.connect(panLeft, 0);
-        splitter.connect(panRight, 1);
-        panLeft.connect(merger, 0, 0);
-        panRight.connect(merger, 0, 1);
-        merger.connect(master);
-        const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
-        let playBuffer = buffer;
-        let playOffset = sourceIn;
-        let playSpan = sourceSpan;
-        const playbackRate = Number(entry.playbackRate) > 0 ? Number(entry.playbackRate) : 1;
-        if (stretch !== 1) {
-          playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
-          playOffset = sourceIn / stretch;
-          playSpan = sourceSpan / stretch;
-        }
-        source.buffer = playBuffer;
-        if (playbackRate !== 1) source.playbackRate.value = playbackRate;
-        const tailSec = needsTail(item?.fx) ? Math.max(0, Math.min(PREVIEW_TAIL_SEC, buffer.duration - sourceIn - sourceSpan)) : 0;
-        const tailInBuffer = stretch !== 1 ? tailSec / stretch : tailSec;
-        source.start(clipStart, playOffset, playSpan + tailInBuffer);
-        return {
-          source,
-          fade,
-          itemLevel,
-          splitter,
-          merger,
-          panLeft,
-          panRight,
-          trackId: entry.trackId,
-          itemId: entry.itemId,
-          clipChain
-        };
-      };
-      const nodes = [];
-      let failed = 0;
-      let note = "";
-      for (const entry of entries) {
-        if (tokenRef.current !== token) return;
-        let buffer;
-        try {
-          buffer = await cacheRef.current.get(entry.material);
-        } catch {
-          failed++;
-          continue;
-        }
-        if (tokenRef.current !== token) return;
-        let node = null;
-        try {
-          node = scheduleOne(entry, buffer);
-        } catch (caught) {
-          if (!note) note = caught instanceof Error ? caught.message : String(caught);
-        }
-        if (node) nodes.push(node);
-      }
-      sourcesRef.current = nodes;
-      if (nodes.length === 0) {
-        setPlaying(false);
-        setError(failed > 0 ? "no material could be decoded" : note);
-        master.disconnect();
-        return;
-      }
-      if (note) setError(note);
-      const tick = () => {
-        if (tokenRef.current !== token) return;
-        const at = fromRef.current + (context.currentTime - startedAtRef.current);
-        if (at >= fromRef.current + total) {
-          stopSources();
-          startedAtRef.current = 0;
-          playingRef.current = false;
-          fromRef.current = 0;
-          setPlaying(false);
-          setPositionEverywhere(0);
-          master.disconnect();
-          return;
-        }
-        setPositionEverywhere(at);
-        frameRef.current = requestAnimationFrame(tick);
-      };
-      frameRef.current = requestAnimationFrame(tick);
-    }, [ensureContext, setPositionEverywhere, stopSources]);
-    (0, import_react5.useEffect)(() => {
-      playRef.current = play;
-    }, [play]);
-    const applyMix = (0, import_react5.useCallback)((project) => {
-      const context = contextRef.current;
-      if (!context) return;
-      const now = context.currentTime;
-      const tracks = project?.tracks ?? [];
-      const anySolo = tracks.some((entry) => entry.solo);
-      masterRef.current?.gain.setTargetAtTime(masterParams(project).gain, now, TARGET_TAU_SEC);
-      if (masterChainRef.current) updateFxChain(masterChainRef.current, project?.masterFx);
-      if (sourcesRef.current.length === 0) return;
-      for (const node of sourcesRef.current) {
-        const track = tracks.find((entry) => entry.id === node.trackId);
-        const item = track?.items?.find((entry) => entry.id === node.itemId);
-        const params = itemParams(item, track);
-        node.itemLevel?.gain.setTargetAtTime(clipMixGain(track, item, anySolo), now, TARGET_TAU_SEC);
-        const [gainLeft, gainRight] = panGains(params.pan);
-        node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
-        node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
-        if (node.clipChain) updateFxChain(node.clipChain, item?.fx);
-      }
-    }, []);
-    const setProject = (0, import_react5.useCallback)((project) => {
-      projectRef.current = project;
-      applyMix(project);
-    }, [applyMix]);
-    (0, import_react5.useEffect)(() => () => {
-      tokenRef.current++;
-      stopSources();
-      stretchRef.current.clear();
-      if (contextRef.current) {
-        contextRef.current.close().catch(() => {
-        });
-        contextRef.current = null;
-      }
-      cacheRef.current = null;
-    }, [stopSources]);
-    return { playing, positionSec, error, play, pause, seek, setProject, applyMix };
-  }
-
   // src/client/clipbay/exporter.js
-  var import_react6 = __toESM(require_react(), 1);
+  var import_react7 = __toESM(require_react(), 1);
   var POLL_MS = 400;
   function exportName(project, format) {
     const base = String(project?.name ?? "mix").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "mix";
@@ -16677,19 +19938,19 @@
     return t("导出完成：{0}", job.file);
   }
   function useExport(root, projectId, { name, beforeStart } = {}) {
-    const [job, setJob] = (0, import_react6.useState)(null);
-    const [error, setError] = (0, import_react6.useState)("");
-    const timerRef = (0, import_react6.useRef)(null);
-    const stoppedRef = (0, import_react6.useRef)(true);
-    const stopPolling = (0, import_react6.useCallback)(() => {
+    const [job, setJob] = (0, import_react7.useState)(null);
+    const [error, setError] = (0, import_react7.useState)("");
+    const timerRef = (0, import_react7.useRef)(null);
+    const stoppedRef = (0, import_react7.useRef)(true);
+    const stopPolling = (0, import_react7.useCallback)(() => {
       stoppedRef.current = true;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
     }, []);
-    (0, import_react6.useEffect)(() => stopPolling, [stopPolling]);
-    const poll = (0, import_react6.useCallback)((jobId) => {
+    (0, import_react7.useEffect)(() => stopPolling, [stopPolling]);
+    const poll = (0, import_react7.useCallback)((jobId) => {
       if (stoppedRef.current) return;
       timerRef.current = setTimeout(async () => {
         try {
@@ -16703,7 +19964,7 @@
         }
       }, POLL_MS);
     }, [root, projectId, stopPolling]);
-    const start = (0, import_react6.useCallback)(async (format, { normalize = false } = {}) => {
+    const start = (0, import_react7.useCallback)(async (format, { normalize = false } = {}) => {
       setError("");
       try {
         if (beforeStart) await beforeStart();
@@ -16722,7 +19983,7 @@
         return null;
       }
     }, [root, projectId, name, beforeStart, poll]);
-    const cancel = (0, import_react6.useCallback)(async () => {
+    const cancel = (0, import_react7.useCallback)(async () => {
       stopPolling();
       if (!job?.id) return;
       try {
@@ -16801,41 +20062,6 @@
       const bottom = middle + Math.min(1, Math.abs(low)) * half;
       ctx.fillRect(column, top, 1, Math.max(1, bottom - top));
     }
-  }
-
-  // src/client/clipbay/peaks.js
-  var import_react7 = __toESM(require_react(), 1);
-  var cache = /* @__PURE__ */ new Map();
-  function peaksUrl(root, projectId, materialId) {
-    return `${API}/clipbay/peaks?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
-  }
-  function loadPeaks(url) {
-    const existing = cache.get(url);
-    if (existing) return existing;
-    const pending = fetch(url).then((response) => response.ok ? response.json() : null).catch(() => null);
-    cache.set(url, pending);
-    return pending;
-  }
-  function usePeaks(root, projectId, materials) {
-    const [series, setSeries] = (0, import_react7.useState)(() => /* @__PURE__ */ new Map());
-    (0, import_react7.useEffect)(() => {
-      if (!root || !projectId || materials.length === 0) return void 0;
-      let cancelled = false;
-      const wanted = materials.filter((material) => material?.id);
-      Promise.all(wanted.map((material) => loadPeaks(peaksUrl(root, projectId, material.id)))).then((results) => {
-        if (cancelled) return;
-        const next = /* @__PURE__ */ new Map();
-        wanted.forEach((material, index) => {
-          if (results[index]) next.set(material.id, results[index]);
-        });
-        setSeries(next);
-      }).catch(() => {
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, [root, projectId, materials]);
-    return series;
   }
 
   // src/client/clipbay/edit.js
@@ -17140,45 +20366,13 @@
     return styles;
   }
 
-  // src/client/clipbay/copy.js
-  function tr(zh, en) {
-    return language() === "en" ? en : zh;
-  }
-
-  // src/client/clipbay/roll-hook.js
-  var current = null;
-  var listeners = /* @__PURE__ */ new Set();
-  function currentPianoRoll() {
-    return current;
-  }
-  function subscribePianoRoll(listener) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }
-  function canEditScore(track, materialById) {
-    for (const item of track?.items ?? []) {
-      const material = materialById?.get?.(item.material);
-      if (material?.kind === "sing") return true;
-    }
-    return false;
-  }
-  function scoreTargets(track, materialById) {
-    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing").map((item) => ({
-      itemId: item.id,
-      materialId: item.material,
-      startSec: Number(item.startSec) || 0,
-      inSec: Number(item.inSec) || 0,
-      outSec: Number(item.outSec) || 0
-    })).sort((a, b) => a.startSec - b.startSec);
-  }
-
   // src/client/clipbay/timeline.js
   var TRACK_HEIGHT = 52;
   var TRACK_HEIGHT_COMPACT = 40;
   var HEAD_WIDTH = 148;
   var HEAD_MIN = 120;
   var HEAD_MAX = 340;
-  var RULER_HEIGHT = 22;
+  var RULER_HEIGHT2 = 22;
   var EDGE_GRAB = 6;
   function usePianoRoll() {
     const [roll, setRoll] = (0, import_react8.useState)(() => currentPianoRoll());
@@ -17230,13 +20424,13 @@
       const x = at * scale;
       marks.push(h("div", {
         key: at,
-        style: { position: "absolute", left: x, top: 0, width: 1, height: RULER_HEIGHT, background: C.border }
+        style: { position: "absolute", left: x, top: 0, width: 1, height: RULER_HEIGHT2, background: C.border }
       }, h("span", {
         style: { position: "absolute", left: 4, top: 2, fontSize: 10, color: C.muted, whiteSpace: "nowrap" }
       }, rulerLabel(at, step))));
     }
     return h("div", {
-      style: { position: "relative", height: RULER_HEIGHT, overflow: "hidden", borderBottom: `1px solid ${C.border}`, cursor: "pointer" },
+      style: { position: "relative", height: RULER_HEIGHT2, overflow: "hidden", borderBottom: `1px solid ${C.border}`, cursor: "pointer" },
       onClick: (event) => {
         const box = event.currentTarget.getBoundingClientRect();
         onSeek((event.clientX - box.left) / scale);
@@ -17725,7 +20919,7 @@
     const playheadX = positionSec * scale;
     const [viewportHeight, setViewportHeight] = (0, import_react8.useState)(0);
     const blankDownRef = (0, import_react8.useRef)(null);
-    const blankHeight = Math.max(0, viewportHeight - RULER_HEIGHT - project.tracks.length * rowHeight);
+    const blankHeight = Math.max(0, viewportHeight - RULER_HEIGHT2 - project.tracks.length * rowHeight);
     const scrollerRef = (0, import_react8.useRef)(null);
     const [visibleRows, setVisibleRows] = (0, import_react8.useState)(0);
     (0, import_react8.useEffect)(() => {
@@ -17736,7 +20930,7 @@
       const node = scrollerRef.current;
       if (!node) return void 0;
       const read = () => {
-        const height = node.clientHeight - RULER_HEIGHT;
+        const height = node.clientHeight - RULER_HEIGHT2;
         setVisibleRows(Math.max(0, Math.floor(height / rowHeight)));
         setViewportHeight(node.clientHeight);
         onVisibleSpan?.(Math.max(0, node.clientWidth - headWidth) / scale);
@@ -18922,54 +22116,6 @@ ${text}`;
       intent: pick(entry?.intent),
       prompt: pick(entry?.prompt)
     };
-  }
-
-  // src/client/clipbay/roll/material-edit.js
-  function setClipMaterial(project, { trackId, itemId, materialId, label }) {
-    if (!materialId || typeof materialId !== "string") throw new Error("缺少新素材标识");
-    const next = structuredClone(project);
-    const track = (next.tracks ?? []).find((entry) => entry.id === trackId);
-    if (!track) throw new Error(`找不到轨道「${trackId}」`);
-    const item = (track.items ?? []).find((entry) => entry.id === itemId);
-    if (!item) throw new Error(`找不到片段「${itemId}」`);
-    const previousMaterialId = item.material;
-    item.material = materialId;
-    if (typeof label === "string" && label.trim()) item.label = label.trim().slice(0, 24);
-    return {
-      project: next,
-      previousMaterialId,
-      note: `改谱后只替换片段「${item.label || item.id}」的演唱`
-    };
-  }
-
-  // src/client/clipbay/roll/api.js
-  var CLIENT_HEADER = { "x-any-audio-client": "any-audio/1" };
-  function query(params) {
-    return Object.entries(params).filter(([, value]) => value !== void 0 && value !== null && value !== "").map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
-  }
-  async function request(path, { method = "GET", body, signal } = {}) {
-    const response = await fetch(`${API}${path}`, {
-      method,
-      headers: {
-        ...CLIENT_HEADER,
-        ...body === void 0 ? {} : { "content-type": "application/json" }
-      },
-      body: body === void 0 ? void 0 : JSON.stringify(body),
-      signal
-    });
-    let data = {};
-    try {
-      data = await response.json();
-    } catch {
-      data = {};
-    }
-    if (!response.ok || data.ok === false) {
-      throw new Error(data.error || `HTTP ${response.status}`);
-    }
-    return data;
-  }
-  function getDrafts(root, projectId) {
-    return request(`/clipbay/score/draft?${query({ root, project: projectId })}`);
   }
 
   // src/client/clipbay/roll/index.js
