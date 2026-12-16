@@ -5717,9 +5717,15 @@ window.__ModuleLoader__.load({
         style: { display: "flex", borderBottom: `1px solid ${C.border}` }
       },
       h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenScore }),
+      // 空白的轨道区域就是框选/定位面：事件挂在轨道体本身，因为它在无片段处
+      // 才是真正被点到的元素；片段自己会 stopPropagation，不会误触发。
       h(
         "div",
-        { style: { position: "relative", height, flex: 1, overflow: "hidden" }, "data-track-body": true },
+        {
+          style: { position: "relative", height, flex: 1, overflow: "hidden" },
+          "data-track-body": true,
+          onPointerDown: (event) => onRangeStart(event, track)
+        },
         track.items.map((item) => h(Clip, {
           key: item.id,
           item,
@@ -5749,17 +5755,11 @@ window.__ModuleLoader__.load({
             borderRight: `1px solid ${C.accent}`,
             pointerEvents: "none"
           }
-        }) : null,
-        // The empty part of a track is the range-drag surface; clips keep their own
-        // pointer handling above it.
-        h("div", {
-          style: { position: "absolute", inset: 0, zIndex: -1 },
-          onPointerDown: (event) => onRangeStart(event, track)
-        })
+        }) : null
       )
     );
   }
-  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
+  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
     const [activeTrackId, setActiveTrackId] = (0, import_react8.useState)(project.tracks[0]?.id ?? null);
     const [headWidth, setHeadWidth] = (0, import_react8.useState)(HEAD_WIDTH);
     const peaksById = usePeaks(root, projectId, materials);
@@ -5779,6 +5779,9 @@ window.__ModuleLoader__.load({
       return loudest;
     };
     const duration = Math.max(contentEndSec(project), 1);
+    const seekTo = (0, import_react8.useCallback)((seconds) => {
+      transport?.seek?.(Math.max(0, Math.min(duration, seconds)));
+    }, [transport, duration]);
     const positionSec = transport?.positionSec ?? 0;
     const surface = useSurface();
     const dragRef = (0, import_react8.useRef)(null);
@@ -5795,7 +5798,7 @@ window.__ModuleLoader__.load({
       const box = event.target?.closest?.("[data-track-body]")?.getBoundingClientRect() ?? event.currentTarget?.getBoundingClientRect?.();
       if (!box) return;
       const at = Math.max(0, Math.min(duration, (event.clientX - box.left) / scale));
-      rangeRef.current = { trackId: track.id, anchorSec: at, pointerId: event.pointerId };
+      rangeRef.current = { trackId: track.id, anchorSec: at, pointerId: event.pointerId, startX: event.clientX };
       setRangeDrag(true);
       onRange?.({ trackId: track.id, fromSec: at, toSec: at });
     }, [duration, scale, onRange]);
@@ -5841,14 +5844,16 @@ window.__ModuleLoader__.load({
           toSec: Math.max(current2.anchorSec, at)
         });
       };
-      const finish = () => {
+      const finish = (event) => {
         const current2 = rangeRef.current;
         rangeRef.current = null;
         setRangeDrag(false);
         if (!current2) return;
-        if (range && range.toSec - range.fromSec < 0.05) {
+        const moved = Math.abs((event?.clientX ?? current2.startX) - current2.startX) > 3;
+        if (event?.type === "pointerup" && !moved) {
           onRange?.(null);
           onClearSelection?.();
+          seekTo(current2.anchorSec);
         }
       };
       window.addEventListener("pointermove", move);
@@ -5859,7 +5864,7 @@ window.__ModuleLoader__.load({
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
       };
-    }, [rangeDrag, scale, duration, onRange, range, onClearSelection]);
+    }, [rangeDrag, scale, duration, onRange, range, onClearSelection, seekTo]);
     const onCommit = (0, import_react8.useCallback)((deltaSec, payload) => {
       onEdit?.({ kind: payload.kind, deltaSec, trackId: payload.trackId, itemId: payload.itemId, edge: payload.edge });
     }, [onEdit]);
@@ -5938,9 +5943,6 @@ window.__ModuleLoader__.load({
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
     }, [selection, onEdit, onUndo, onRedo, onClearSelection, keyboardSuspended]);
-    const seekTo = (0, import_react8.useCallback)((seconds) => {
-      transport?.seek?.(Math.max(0, Math.min(duration, seconds)));
-    }, [transport, duration]);
     (0, import_react8.useEffect)(() => {
       if (keyboardSuspended) return;
       const onKey = (event) => {
@@ -5959,14 +5961,22 @@ window.__ModuleLoader__.load({
     }, [transport, keyboardSuspended]);
     const dragPreview = drag ? { trackId: drag.trackId, itemId: drag.itemId, deltaSec: drag.deltaSec } : null;
     const playheadX = positionSec * scale;
+    const [viewportHeight, setViewportHeight] = (0, import_react8.useState)(0);
+    const blankDownRef = (0, import_react8.useRef)(null);
+    const blankHeight = Math.max(0, viewportHeight - RULER_HEIGHT - project.tracks.length * rowHeight);
     const scrollerRef = (0, import_react8.useRef)(null);
     const [visibleRows, setVisibleRows] = (0, import_react8.useState)(0);
+    (0, import_react8.useEffect)(() => {
+      const node = scrollerRef.current;
+      if (node) node.scrollLeft = 0;
+    }, [fitToken]);
     (0, import_react8.useEffect)(() => {
       const node = scrollerRef.current;
       if (!node) return void 0;
       const read = () => {
         const height = node.clientHeight - RULER_HEIGHT;
         setVisibleRows(Math.max(0, Math.floor(height / rowHeight)));
+        setViewportHeight(node.clientHeight);
         onVisibleSpan?.(Math.max(0, node.clientWidth - headWidth) / scale);
       };
       read();
@@ -5975,6 +5985,24 @@ window.__ModuleLoader__.load({
       observer.observe(node);
       return () => observer.disconnect();
     }, [rowHeight, headWidth, scale, onVisibleSpan]);
+    (0, import_react8.useEffect)(() => {
+      const node = scrollerRef.current;
+      if (!node) return void 0;
+      const onWheel = (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const rect = node.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right) return;
+        event.preventDefault();
+        if (event.clientX < rect.left + headWidth) {
+          node.scrollTop += event.deltaY;
+          return;
+        }
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        node.scrollLeft += delta;
+      };
+      node.addEventListener("wheel", onWheel, { passive: false });
+      return () => node.removeEventListener("wheel", onWheel);
+    }, [headWidth]);
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: 6, flex: 1, minHeight: 0 } },
@@ -6079,6 +6107,25 @@ window.__ModuleLoader__.load({
             surface,
             onRangeStart: startRange
           })),
+          // 轨道下方整块空白也是定位面：从轨道头右边界开始，到时间轴右边界、
+          // 一直到横向滚动条。按下位置记下来，抬起时没移动才算单击，拖动不跳。
+          blankHeight > 0 ? h("div", {
+            "data-timeline-blank": true,
+            style: { marginLeft: headWidth, height: blankHeight, cursor: "pointer" },
+            onPointerDown: (event) => {
+              if (event.button !== 0) return;
+              blankDownRef.current = { x: event.clientX, pointerId: event.pointerId };
+            },
+            onPointerUp: (event) => {
+              const start = blankDownRef.current;
+              blankDownRef.current = null;
+              if (!start || start.pointerId !== event.pointerId) return;
+              if (Math.abs(event.clientX - start.x) > 3) return;
+              const box = event.currentTarget.getBoundingClientRect();
+              seekTo((event.clientX - box.left) / scale);
+              onClearSelection?.();
+            }
+          }) : null,
           h("div", {
             style: {
               position: "absolute",
@@ -7599,6 +7646,7 @@ ${text}`;
   var KEY_WIDTH = 58;
   var NOTE_EDGE_PX = 6;
   var MIN_NOTE_PX = 3;
+  var MIN_ROW_HEIGHT = 22;
   var DEFAULT_VIEW_SEC = 15;
   var MIN_VIEW_SEC = 2;
   function pitchName(midi) {
@@ -7678,19 +7726,22 @@ ${text}`;
     const left = Math.max(0, Math.min(1 - width, current2.fromSec / duration));
     return { left, width };
   }
-  function layoutRoll({ width, height, durationSec, low, high, keyWidth = KEY_WIDTH, padTop = 6, padBottom = 6, view = null }) {
+  function layoutRoll({ width, height, durationSec, low, high, keyWidth = KEY_WIDTH, padTop = 6, padBottom = 6, view = null, minRowHeight = 0 }) {
     const safeDuration = Math.max(0.1, Number(durationSec) || 0.1);
     const window2 = normalizeView(view, safeDuration, { minSpanSec: 0.05 });
     const fromSec = window2.fromSec;
     const toSec = window2.toSec;
     const rows = Math.max(1, Number(high) - Number(low) + 1);
     const usableWidth = Math.max(1, Number(width) - keyWidth);
-    const rowHeight = Math.max(2, (Number(height) - padTop - padBottom) / rows);
+    const natural = (Number(height) - padTop - padBottom) / rows;
+    const rowHeight = Math.max(2, minRowHeight > 0 ? Math.max(minRowHeight, natural) : natural);
+    const contentHeight = padTop + rows * rowHeight + padBottom;
     const pxPerSec = usableWidth / window2.spanSec;
     const clampSec = (sec) => Math.max(fromSec, Math.min(toSec, Number(sec) || 0));
     const layout = {
       width: Number(width),
-      height: Number(height),
+      height: contentHeight,
+      viewportHeight: Number(height),
       durationSec: safeDuration,
       low: Number(low),
       high: Number(high),
@@ -8131,6 +8182,17 @@ ${text}`;
   var RULER_HEIGHT2 = 24;
   var WAVE_HEIGHT = 56;
   var SCROLLBAR_HEIGHT = 12;
+  var measuredScrollbarWidth = null;
+  function scrollbarWidth() {
+    if (measuredScrollbarWidth !== null) return measuredScrollbarWidth;
+    if (typeof document === "undefined") return 0;
+    const probe = document.createElement("div");
+    probe.style.cssText = "width:100px;height:100px;overflow-y:scroll;position:absolute;top:-9999px";
+    document.body.appendChild(probe);
+    measuredScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    return measuredScrollbarWidth;
+  }
   var DEFAULT_GRID_HEIGHT = 300;
   function isDarkSurface(color) {
     const match = String(color ?? "").match(/rgba?\(([^)]+)\)/);
@@ -8385,6 +8447,12 @@ ${text}`;
     const gridCanvasRef = (0, import_react2.useRef)(null);
     const waveCanvasRef = (0, import_react2.useRef)(null);
     const rulerCanvasRef = (0, import_react2.useRef)(null);
+    const bodyScrollRef = (0, import_react2.useRef)(null);
+    const keysColumnRef = (0, import_react2.useRef)(null);
+    const centeredRef = (0, import_react2.useRef)("");
+    const centeredNodeRef = (0, import_react2.useRef)(null);
+    const centerFrameRef = (0, import_react2.useRef)(0);
+    const centerTokenRef = (0, import_react2.useRef)(0);
     const fileInputRef = (0, import_react2.useRef)(null);
     const playTokenRef = (0, import_react2.useRef)(0);
     const draftLoadedRef = (0, import_react2.useRef)(false);
@@ -8886,10 +8954,15 @@ ${text}`;
     const gridSize = useElementSize(mainColumnRef);
     const pitch = (0, import_react2.useMemo)(() => editor ? pitchRange(editor) : { low: 57, high: 72 }, [editor]);
     const gridHeight = gridSize.height > 40 ? Math.max(120, gridSize.height - RULER_HEIGHT2 - WAVE_HEIGHT - SCROLLBAR_HEIGHT - 4) : DEFAULT_GRID_HEIGHT;
-    const gridWidth = gridSize.width > 80 ? Math.max(200, gridSize.width - KEY_WIDTH - 1) : 900;
+    const rowHeightFloor = MIN_ROW_HEIGHT;
+    const pitchRows = Math.max(1, pitch.high - pitch.low + 1);
+    const fitsOneScreen = (gridHeight - 12) / pitchRows >= rowHeightFloor;
+    const scrollbarW = fitsOneScreen ? 0 : scrollbarWidth();
+    const gridWidth = (gridSize.width > 80 ? Math.max(200, gridSize.width - KEY_WIDTH - 1) : 900) - scrollbarW;
     const layout = (0, import_react2.useMemo)(() => layoutRoll({
       width: gridWidth,
       height: gridHeight,
+      minRowHeight: rowHeightFloor,
       durationSec: scoreDuration,
       low: pitch.low,
       high: pitch.high,
@@ -8929,6 +9002,50 @@ ${text}`;
         setViewState(next);
       }
     }, [scoreDuration]);
+    const centerBody = (0, import_react2.useCallback)((node) => {
+      bodyScrollRef.current = node;
+      centerTokenRef.current += 1;
+      if (centerFrameRef.current) {
+        cancelAnimationFrame(centerFrameRef.current);
+        centerFrameRef.current = 0;
+      }
+      if (!node || !editor) return;
+      if (centeredNodeRef.current !== node) {
+        centeredNodeRef.current = node;
+        centeredRef.current = "";
+      }
+      const key = `${pitch.low}-${pitch.high}-${Math.round(layout.viewportHeight || 0)}`;
+      if (centeredRef.current === key) return;
+      if (node.scrollHeight - node.clientHeight <= 1) {
+        centeredRef.current = key;
+        return;
+      }
+      const midis = editor.notes.map((note) => note.midi).sort((a, b) => a - b);
+      const midi = midis.length ? midis[Math.floor(midis.length / 2)] : (pitch.low + pitch.high) / 2;
+      let tries = 0;
+      const place = () => {
+        const maxTop = node.scrollHeight - node.clientHeight;
+        if (maxTop <= 1) return false;
+        const y = layout.yOf(midi);
+        const target = Math.max(0, Math.min(maxTop, y - node.clientHeight / 2));
+        node.scrollTop = target;
+        if (Math.abs(node.scrollTop - target) > 1) return false;
+        centeredRef.current = key;
+        return true;
+      };
+      if (place()) return;
+      const token = centerTokenRef.current;
+      const tick = () => {
+        if (centerTokenRef.current !== token) return;
+        tries += 1;
+        if (place() || tries > 30) {
+          centerFrameRef.current = 0;
+          return;
+        }
+        centerFrameRef.current = requestAnimationFrame(tick);
+      };
+      centerFrameRef.current = requestAnimationFrame(tick);
+    }, [editor, pitch.low, pitch.high, layout]);
     followRef.current = (scoreSec) => {
       const next = followView(viewRef.current, scoreSec, { durationSec: scoreDuration });
       if (next !== viewRef.current) {
@@ -8940,18 +9057,25 @@ ${text}`;
       const node = mainColumnRef.current;
       if (!node) return void 0;
       const onWheel = (event) => {
-        const canvas = gridCanvasRef.current;
-        const rect = canvas?.getBoundingClientRect();
-        if (!rect || event.clientX < rect.left || event.clientX > rect.right) return;
+        const nodeRect = node.getBoundingClientRect();
+        if (event.clientX < nodeRect.left || event.clientX > nodeRect.right) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const gridRect = gridCanvasRef.current?.getBoundingClientRect();
+        const keysRect = keysColumnRef.current?.getBoundingClientRect();
+        const overKeys = Boolean(keysRect) && event.clientX >= keysRect.left && event.clientX <= keysRect.right && event.clientY >= keysRect.top && event.clientY <= keysRect.bottom;
         event.preventDefault();
-        const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
-        if (horizontal) {
-          const delta = (event.deltaX || event.deltaY) / 100;
-          panBy(delta * viewRef.current.spanSec * 0.3);
+        if (event.shiftKey) {
+          const anchor = gridRect ? layoutRef.current?.secOf(event.clientX - gridRect.left) : void 0;
+          zoomAround(anchor, Math.exp(event.deltaY * 15e-4));
           return;
         }
-        const anchor = layoutRef.current?.secOf(event.clientX - rect.left);
-        zoomAround(anchor, Math.exp(event.deltaY * 15e-4));
+        if (overKeys) {
+          const body = bodyScrollRef.current;
+          if (body) body.scrollTop += event.deltaY;
+          return;
+        }
+        const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) / 100;
+        panBy(delta * viewRef.current.spanSec * 0.3);
       };
       node.addEventListener("wheel", onWheel, { passive: false });
       return () => node.removeEventListener("wheel", onWheel);
@@ -9526,11 +9650,6 @@ ${text}`;
           disabled: view.spanSec >= scoreDuration - 1e-3,
           title: tr("把整曲放进一屏（歌词会变小，可再放大）", "Fit the whole song (lyrics get small; zoom back in)")
         }, tr("适应", "Fit")),
-        h("span", {
-          "data-roll-span": true,
-          title: tr("一屏显示的时间长度；滚轮缩放，Shift+滚轮横向滚动", "Time shown on screen; wheel zooms, Shift+wheel scrolls"),
-          style: { fontSize: 11, color: mutedText, minWidth: 54, whiteSpace: "nowrap" }
-        }, view.spanSec >= scoreDuration - 1e-3 ? tr("全曲", "Whole song") : tr(`${view.spanSec.toFixed(1)} 秒`, `${view.spanSec.toFixed(1)} s`)),
         h("span", { style: { width: 1, height: 18, background: C.border } }),
         editable ? h(Segment, {
           value: mode,
@@ -9673,79 +9792,89 @@ ${text}`;
           ),
           editable ? h(
             "div",
-            { style: { display: "flex", flex: 1, minHeight: 120, overflow: "hidden", alignItems: "flex-start" } },
+            {
+              ref: centerBody,
+              "data-roll-body": true,
+              style: { flex: 1, minHeight: 120, overflowY: "auto", overflowX: "hidden" }
+            },
             h(
               "div",
-              {
-                style: {
-                  width: KEY_WIDTH,
-                  height: layout.height,
-                  flex: "none",
-                  overflow: "hidden",
-                  borderRight: `1px solid ${C.border}`,
-                  paddingTop: layout.padTop,
-                  boxSizing: "border-box"
-                }
-              },
-              Array.from({ length: pitch.high - pitch.low + 1 }, (_, index) => {
-                const midi = pitch.high - index;
-                const black = [1, 3, 6, 8, 10].includes((midi % 12 + 12) % 12);
-                return h("div", {
-                  key: midi,
-                  "data-roll-key": midi,
-                  onClick: () => {
-                    try {
-                      ensureContext();
-                      pianoRef.current?.play(midi, { durationSec: 0.5 });
-                    } catch {
-                    }
-                  },
-                  title: tr(`试听 ${pitchName(midi)}`, `Audition ${pitchName(midi)}`),
+              { style: { display: "flex", alignItems: "flex-start", minHeight: layout.height } },
+              h(
+                "div",
+                {
+                  ref: keysColumnRef,
+                  "data-roll-keys": true,
                   style: {
-                    height: layout.rowHeight,
-                    fontSize: Math.min(10, Math.max(8, layout.rowHeight - 2)),
-                    color: black ? "#aeb7c8" : "#313849",
-                    background: black ? "#272d39" : "#cfd5df",
-                    borderBottom: "1px solid rgba(0,0,0,0.25)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                    paddingRight: 6,
-                    cursor: "pointer",
+                    width: KEY_WIDTH,
+                    height: layout.height,
+                    flex: "none",
                     overflow: "hidden",
+                    borderRight: `1px solid ${C.border}`,
+                    paddingTop: layout.padTop,
                     boxSizing: "border-box"
                   }
-                }, midi % 12 === 0 || layout.rowHeight > 16 ? pitchName(midi) : "");
-              })
-            ),
-            h(
-              "div",
-              { style: { flex: 1, minWidth: 0, height: layout.height, position: "relative", overflow: "hidden" } },
-              h("canvas", {
-                ref: gridCanvasRef,
-                "data-roll-canvas": true,
-                onPointerDown: onGridPointerDown,
-                onPointerMove: onGridPointerMove,
-                onPointerUp: endDrag,
-                onPointerCancel: endDrag,
-                onPointerLeave: () => setHover(null),
-                onDoubleClick: onGridDoubleClick,
-                style: {
-                  display: "block",
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  width: `${layout.width}px`,
-                  height: `${layout.height}px`,
-                  touchAction: "none",
-                  cursor: "default"
-                }
-              }),
-              !editor ? h(
+                },
+                Array.from({ length: pitch.high - pitch.low + 1 }, (_, index) => {
+                  const midi = pitch.high - index;
+                  const black = [1, 3, 6, 8, 10].includes((midi % 12 + 12) % 12);
+                  return h("div", {
+                    key: midi,
+                    "data-roll-key": midi,
+                    onClick: () => {
+                      try {
+                        ensureContext();
+                        pianoRef.current?.play(midi, { durationSec: 0.5 });
+                      } catch {
+                      }
+                    },
+                    title: tr(`试听 ${pitchName(midi)}`, `Audition ${pitchName(midi)}`),
+                    style: {
+                      height: layout.rowHeight,
+                      fontSize: Math.min(10, Math.max(8, layout.rowHeight - 2)),
+                      color: black ? "#aeb7c8" : "#313849",
+                      background: black ? "#272d39" : "#cfd5df",
+                      borderBottom: "1px solid rgba(0,0,0,0.25)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "flex-end",
+                      paddingRight: 6,
+                      cursor: "pointer",
+                      overflow: "hidden",
+                      boxSizing: "border-box"
+                    }
+                  }, midi % 12 === 0 || layout.rowHeight > 16 ? pitchName(midi) : "");
+                })
+              ),
+              h(
                 "div",
-                { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: mutedText, fontSize: 12, padding: 16, textAlign: "center" } },
-                load.status === "loading" ? tr("读取谱…", "Reading score…") : info?.reason || tr("这段演唱没有可编辑的谱", "This take has no editable score")
-              ) : null
+                { style: { flex: 1, minWidth: 0, height: layout.height, position: "relative", overflow: "hidden" } },
+                h("canvas", {
+                  ref: gridCanvasRef,
+                  "data-roll-canvas": true,
+                  onPointerDown: onGridPointerDown,
+                  onPointerMove: onGridPointerMove,
+                  onPointerUp: endDrag,
+                  onPointerCancel: endDrag,
+                  onPointerLeave: () => setHover(null),
+                  onDoubleClick: onGridDoubleClick,
+                  style: {
+                    display: "block",
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: `${layout.width}px`,
+                    height: `${layout.height}px`,
+                    touchAction: "none",
+                    cursor: "default"
+                  }
+                }),
+                !editor ? h(
+                  "div",
+                  { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: mutedText, fontSize: 12, padding: 16, textAlign: "center" } },
+                  load.status === "loading" ? tr("读取谱…", "Reading score…") : info?.reason || tr("这段演唱没有可编辑的谱", "This take has no editable score")
+                ) : null
+              )
             )
           ) : h(
             "div",
@@ -9766,7 +9895,7 @@ ${text}`;
             onPointerMove: onScrollPointerMove,
             onPointerUp: endScrollDrag,
             onPointerCancel: endScrollDrag,
-            title: tr("拖动横向滚动；滚轮缩放，Shift+滚轮平移", "Drag to scroll; wheel zooms, Shift+wheel pans"),
+            title: tr("拖动横向滚动；音符区滚轮前后滚动，琴键区滚轮上下滚动，Shift+滚轮缩放", "Drag to scroll; wheel scrolls the grid sideways, the keys vertically; Shift+wheel zooms"),
             style: {
               height: SCROLLBAR_HEIGHT,
               flex: "none",
@@ -9822,7 +9951,7 @@ ${text}`;
               "div",
               { style: { display: "flex", alignItems: "center", gap: 6 } },
               h(Btn, { onClick: () => commit((current2) => updateNote(current2, selectedNote.id, { midi: Math.max(0, selectedNote.midi - 1) })) }, "−"),
-              h("b", { style: { flex: 1, textAlign: "center", fontSize: 16 } }, pitchName(selectedNote.midi)),
+              h("b", { "data-roll-pitch": true, style: { flex: 1, textAlign: "center", fontSize: 16 } }, pitchName(selectedNote.midi)),
               h(Btn, { onClick: () => commit((current2) => updateNote(current2, selectedNote.id, { midi: Math.min(127, selectedNote.midi + 1) })) }, "＋")
             ),
             h("span", { style: { fontSize: 11, color: mutedText } }, tr("移调", "Transpose")),
@@ -9939,8 +10068,8 @@ ${text}`;
             "p",
             { style: { ...descStyle, fontSize: 11, margin: 0, lineHeight: 1.6 } },
             tr(
-              "空格播放 / 暂停；歌词框里直接输入空格；滚轮缩放，Shift+滚轮横向滚动；Esc 退出。",
-              "Space plays/pauses; type spaces directly in a lyric; wheel zooms, Shift+wheel scrolls; Esc leaves."
+              "空格播放 / 暂停；歌词框里直接输入空格；音符区滚轮横向、琴键区滚轮纵向，Shift+滚轮缩放；Esc 退出。",
+              "Space plays/pauses; type spaces directly in a lyric; wheel scrolls the grid sideways and the keys vertically; Shift+wheel zooms; Esc leaves."
             )
           )
         ) : null
@@ -10260,6 +10389,36 @@ ${text}`;
     return `${names[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
   }
   var TOOL_BTN = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, lineHeight: 1.2 };
+  var MIN_SCALE = 0.01;
+  var MAX_SCALE = 600;
+  function fitScale(visibleSpan, scale, contentEnd2) {
+    const widthPx = visibleSpan * scale;
+    if (!(widthPx > 0) || !(contentEnd2 > 0)) return null;
+    return Math.min(MAX_SCALE, Math.max(MIN_SCALE, widthPx / contentEnd2));
+  }
+  function ZoomControls({ setScale, fitAll }) {
+    const step = { padding: "0 7px", fontSize: 12, lineHeight: 1.6 };
+    return h(
+      "div",
+      { style: { display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" } },
+      h("span", { style: { fontSize: 11, color: C.muted, whiteSpace: "nowrap" } }, tr("显示", "Show")),
+      h(Btn, {
+        onClick: () => setScale((value) => Math.max(MIN_SCALE, value / 1.5)),
+        title: tr("缩小：一屏看更多时间", "Zoom out: show more time"),
+        style: step
+      }, tr("缩小", "Out")),
+      h(Btn, {
+        onClick: () => setScale((value) => Math.min(MAX_SCALE, value * 1.5)),
+        title: tr("放大：看清单个片段", "Zoom in: see each clip"),
+        style: step
+      }, tr("放大", "In")),
+      h(Btn, {
+        onClick: fitAll,
+        title: tr("适应：把整个工程放进一屏", "Fit: the whole project on one screen"),
+        style: step
+      }, tr("适应", "Fit"))
+    );
+  }
   function Glyph({ d, size = 16, title }) {
     return h("svg", {
       width: size,
@@ -10473,6 +10632,7 @@ ${text}`;
     const [exportOpen, setExportOpen] = (0, import_react2.useState)(false);
     const [rollDraftWarning, setRollDraftWarning] = (0, import_react2.useState)(0);
     const [scale, setScale] = (0, import_react2.useState)(60);
+    const [fitToken, setFitToken] = (0, import_react2.useState)(0);
     const [visibleSpan, setVisibleSpan] = (0, import_react2.useState)(0);
     const [density, setDensity] = (0, import_react2.useState)("standard");
     const [panelNode, setPanelNode] = (0, import_react2.useState)(null);
@@ -10706,6 +10866,12 @@ ${text}`
     const fxEditor = dockView === "master" ? { level: "master", chain: project.masterFx ?? [], title: t("总线效果"), apply: (chain) => applyEdit({ kind: "master-fx", chain }) } : null;
     const contentEnd2 = Math.max(1, contentEndSec(project));
     const transportError = transport?.error ?? "";
+    const fitAll = () => {
+      const next = fitScale(visibleSpan, scale, contentEnd2);
+      if (next === null) return;
+      setScale(next);
+      setFitToken((value) => value + 1);
+    };
     return h(
       "div",
       {
@@ -10939,15 +11105,7 @@ ${text}`
           `${clockLabel(transport?.positionSec ?? 0)} / ${clockLabel(contentEnd2)}`
         ),
         h("span", { style: { width: 1, height: 18, background: C.border, margin: "0 2px" } }),
-        h(Btn, { onClick: () => setScale((value) => Math.max(10, value / 1.5)), title: t("缩小"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.6 } }, "−"),
-        h("span", {
-          role: "status",
-          "aria-live": "polite",
-          "aria-label": visibleSpan > 0 ? `${tr("时间轴可见时长", "Visible timeline span")} ${clockLabel(visibleSpan)}` : tr("时间轴可见时长", "Visible timeline span"),
-          title: tr("当前时间轴能看到的时长；缩放会改变它", "How much time the timeline shows; zoom changes it"),
-          style: { ...S.mono, fontSize: 10, minWidth: 72, textAlign: "center" }
-        }, visibleSpan > 0 ? `${tr("可见", "Visible")} ${clockLabel(visibleSpan)}` : "—"),
-        h(Btn, { onClick: () => setScale((value) => Math.min(600, value * 1.5)), title: t("放大"), style: { padding: "0 7px", fontSize: 12, lineHeight: 1.6 } }, "+"),
+        h(ZoomControls, { setScale, fitAll }),
         h("span", { style: { flex: 1 } }),
         h(Btn, {
           onClick: () => setDensity(density === "compact" ? "standard" : "compact"),
@@ -11033,6 +11191,7 @@ ${text}`
             onClearSelection: clearSelection,
             scale,
             onScale: setScale,
+            fitToken,
             onVisibleSpan: setVisibleSpan,
             rowHeight: density === "compact" ? TRACK_HEIGHT_COMPACT : TRACK_HEIGHT
           })
