@@ -32,10 +32,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 import traceback
+import uuid
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -78,6 +81,10 @@ class TranscribeUnavailable(Exception):
 class TranscribeFailed(Exception):
     """The engine that should have read the track could not."""
 
+    def __init__(self, message, temp_dir=None):
+        super().__init__(message)
+        self.temp_dir = temp_dir
+
 
 def has_zh_engine(job):
     """The Chinese environment, the adapter and all three FunASR folders."""
@@ -89,6 +96,40 @@ def has_zh_engine(job):
     return all(os.path.isdir(str(models.get(name) or "")) for name in ("asr", "vad", "punc"))
 
 
+ZH_TEMP_PREFIX = "zh-run-"
+
+
+def _new_layout_ears_root(out_dir):
+    """`<workspace>/.anyaudio/ears` when out_dir is a job below sources/, projects/ or temp/."""
+    parts = Path(os.path.abspath(out_dir)).parts
+    lowered = [part.lower() for part in parts]
+    for index in range(len(lowered) - 2):
+        if lowered[index] != ".anyaudio" or lowered[index + 1] != "ears":
+            continue
+        kind = lowered[index + 2]
+        rest = len(lowered) - (index + 3)
+        if (kind in ("sources", "projects") and rest >= 2) or (kind == "temp" and rest >= 1):
+            return str(Path(*parts[:index + 2]))
+    return None
+
+
+def _zh_scratch_dir(out_dir):
+    """Fresh per-run folder under .anyaudio/ears/temp for new-layout jobs, else None."""
+    ears_root = _new_layout_ears_root(out_dir)
+    if not ears_root:
+        return None
+    temp_root = os.path.join(ears_root, "temp")
+    os.makedirs(temp_root, exist_ok=True)
+    run_dir = os.path.join(temp_root, f"{ZH_TEMP_PREFIX}{os.getpid()}-{uuid.uuid4().hex[:12]}")
+    os.makedirs(run_dir, exist_ok=False)
+    return run_dir
+
+
+def _remove_zh_scratch(scratch_dir):
+    if scratch_dir and os.path.basename(scratch_dir).startswith(ZH_TEMP_PREFIX):
+        shutil.rmtree(scratch_dir, ignore_errors=True)
+
+
 def run_funasr(job, mono, out_dir, threads, timings):
     """Chinese words from the isolated environment, as a child process.
 
@@ -98,16 +139,18 @@ def run_funasr(job, mono, out_dir, threads, timings):
     """
     import ears_words
 
-    wav_path = os.path.join(out_dir, "words16k.wav")
+    scratch_dir = _zh_scratch_dir(out_dir)
+    work_dir = scratch_dir or out_dir
+    wav_path = os.path.join(work_dir, "words16k.wav")
     common.write_wav(wav_path, ears_words.whisper_audio(mono, common.SR), 16000, "PCM_16")
-    request_path = os.path.join(out_dir, "funasr_request.json")
-    result_path = os.path.join(out_dir, "zh_result.json")
-    log_path = os.path.join(out_dir, "zh_engine.log")
+    request_path = os.path.join(work_dir, "funasr_request.json")
+    result_path = os.path.join(work_dir, "zh_result.json")
+    log_path = os.path.join(work_dir, "zh_engine.log")
     models = job.get("funasr") or {}
     common.dump_json(request_path, {
         "wav": wav_path,
-        "outDir": out_dir,
-        "cacheDir": job.get("cacheDir") or os.path.join(out_dir, "cache"),
+        "outDir": work_dir,
+        "cacheDir": job.get("cacheDir") or os.path.join(work_dir, "cache"),
         "resultPath": result_path,
         "threads": threads,
         "models": {name: str(models.get(name) or "") for name in ("asr", "vad", "punc")},
@@ -123,7 +166,7 @@ def run_funasr(job, mono, out_dir, threads, timings):
         except OSError as error:
             raise TranscribeUnavailable("transcribe-zh", f"中文听写环境启动失败：{error}") from error
         except subprocess.TimeoutExpired as error:
-            raise TranscribeFailed("中文听写超时（30 分钟）") from error
+            raise TranscribeFailed("中文听写超时（30 分钟）", temp_dir=scratch_dir) from error
     timings["transcribe"] = timings.get("transcribe", 0.0) + (time.time() - started)
     payload = common.load_json(result_path, None)
     if not isinstance(payload, dict) or not payload.get("ok"):
@@ -134,7 +177,10 @@ def run_funasr(job, mono, out_dir, threads, timings):
         except OSError:
             pass
         message = (payload or {}).get("error") or detail or f"中文听写进程退出（{completed.returncode}）"
-        raise TranscribeFailed(message)
+        if scratch_dir:
+            message = f"{message}（诊断目录：{scratch_dir}）"
+        raise TranscribeFailed(message, temp_dir=scratch_dir)
+    _remove_zh_scratch(scratch_dir)
     return payload.get("words") or [], payload
 
 
@@ -258,7 +304,7 @@ def stale_message(decision):
 
 def run(job):
     started = time.time()
-    state = {"timings": {}, "analysis": None, "reuse": {"separation": "none", "words": "none"}}
+    state = {"timings": {}, "analysis": None, "reuse": {"separation": "none", "words": "none"}, "partial": None}
     try:
         payload = run_job(job, state, started)
     except Exception as error:  # noqa: BLE001 - the caller needs the real reason
@@ -271,6 +317,15 @@ def run(job):
         payload.setdefault("timings", rounded(state["timings"]))
         if state["analysis"]:
             payload.setdefault("analysis", state["analysis"])
+        # A missing component discovered inside the worker keeps every finished
+        # product alongside the failure: the caller can show what survived.
+        if job.get("continuePartial") and state.get("partial"):
+            partial = state["partial"]
+            payload.setdefault("products", partial.get("products") or {})
+            payload["skipped"] = list(partial.get("skipped") or [])
+            for key in ("tasks", "reuse", "music", "perform", "coord", "transcribe", "wordsVerified", "wordCount", "language", "score", "outDir"):
+                if key in partial and key not in payload:
+                    payload[key] = partial[key]
         return payload
     # run_job measures the total before it writes report.json; keep that number
     # so the report and the answer do not disagree.
@@ -284,22 +339,38 @@ def run(job):
 def run_job(job, state, started):
     out_dir = os.path.abspath(job["outDir"])
     os.makedirs(out_dir, exist_ok=True)
-    source = os.path.abspath(job["input"])
-    if not os.path.isfile(source):
-        return fail("INPUT_NOT_FOUND", f"input audio not found: {source}")
     tasks = [task for task in job.get("tasks") or [] if task]
     if not tasks:
         return fail("BAD_REQUEST", "no task selected")
+    listed = [entry for entry in (job.get("sources") or []) if isinstance(entry, dict) and entry.get("path")]
+    raw_input = job.get("input") or (listed[0]["path"] if tasks == ["coord"] and len(listed) >= 2 else None)
+    source_sha_cache = None
+    def source_sha():
+        nonlocal source_sha_cache
+        if source_sha_cache is None and source is not None:
+            try:
+                source_sha_cache = ears_resume.file_identity(source).get("sha256")
+            except ValueError:
+                source_sha_cache = ""
+        return source_sha_cache
+    if not raw_input:
+        return fail("INPUT_REQUIRED", "coord needs two or more sources when input is omitted" if tasks == ["coord"] else "input audio is required")
+    source = os.path.abspath(str(raw_input))
+    if not os.path.isfile(source):
+        return fail("INPUT_NOT_FOUND", f"input audio not found: {source}")
     threads = int(job.get("threads") or 4)
     ffmpeg = job.get("ffmpeg") or None
     language = job.get("language") or "auto"
     timings = state["timings"]
-    result = {"ok": True, "input": source, "outDir": out_dir, "tasks": tasks, "products": {}}
+    result = {"ok": True, "input": source, "outDir": out_dir, "tasks": list(tasks), "products": {}}
+    state["partial"] = result
 
     def stopped(code, message, stage=None, extra=None):
         payload = fail(code, message, stage, extra)
         if state["analysis"]:
             payload["analysis"] = state["analysis"]
+        if isinstance(extra, dict) and "partial" in extra:
+            payload["partial"] = extra["partial"]
         return payload
 
     model_path = job.get("uvr") or None
@@ -309,6 +380,37 @@ def run_job(job, state, started):
     vocal_identity = None
     duration = None
     separation = None
+    reuse_map = {k: os.path.abspath(str(v)) for k, v in (job.get("reuse") or {}).items() if v}
+    reused_transcribe_dir = reuse_map.get("transcribe") if "score" in tasks and "transcribe" not in tasks else None
+
+    # Reuse a separated vocal from another verified folder without copying WAVs.
+    reuse_sep_target = reuse_map.get("separate") or (
+        os.path.dirname(os.path.dirname(os.path.abspath(str(job["vocalPath"]))))
+        if job.get("vocalPath") and os.path.basename(os.path.dirname(os.path.abspath(str(job["vocalPath"])))) == "stems"
+        else None
+    )
+    if reuse_sep_target and "separate" not in tasks:
+        reuse_sep_dir = reuse_sep_target
+        with Timer(timings, "fingerprint"):
+            decision = ears_resume.verify(reuse_sep_dir, source, model_path, need_stems=False)
+        if not decision.get("ok"):
+            return stopped("SEPARATION_STALE", stale_message(decision), "analysis",
+                           {"reason": decision.get("reason"), "detail": decision.get("detail")})
+        vocal_path = decision["vocal"]
+        vocal_identity = decision["vocalIdentity"]
+        stems_dir = os.path.dirname(vocal_path)
+        stems = decision["stems"]
+        duration = stems["frames"] / float(stems["rate"] or common.SR)
+        separation = {"reused": True, "origin": decision.get("origin") or "manifest",
+                      "reason": "verified", "modelChanged": decision.get("modelChanged"),
+                      "fromDir": reuse_sep_dir}
+        state["reuse"]["separation"] = "reused-separation"
+        result["products"]["stems"] = {
+            "vocal": vocal_path, "backing": os.path.join(stems_dir, "backing.wav"),
+            "info": os.path.join(stems_dir, "info.json"),
+            "frames": stems["frames"], "rate": stems["rate"], "peak": stems["peak"],
+            "reused": True, "shared": True,
+        }
 
     # 1. Separation, or the verified vocal this folder already holds -----------
     if "separate" in tasks:
@@ -316,21 +418,33 @@ def run_job(job, state, started):
             return stopped("MISSING_COMPONENT", "the separation model is not installed", "separate",
                            {"component": "separate"})
         with Timer(timings, "fingerprint"):
-            decision = ears_resume.verify(out_dir, source, model_path, triple=triple, need_stems=True)
-        if decision["ok"]:
+            decision = None if job.get("forceSeparate") else ears_resume.verify(
+                out_dir, source, model_path, triple=triple, need_stems=True)
+            shared_dir = reuse_map.get("separate")
+            if (not decision or not decision.get("ok")) and shared_dir and not job.get("forceSeparate"):
+                shared_check = ears_resume.verify(shared_dir, source, model_path, triple=triple, need_stems=True)
+                if shared_check.get("ok"):
+                    stems_dir = ears_resume.stems_dir(shared_dir)
+                    decision = shared_check
+                    decision["fromDir"] = shared_dir
+        if decision and decision.get("ok"):
             vocal_path = decision["vocal"]
             vocal_identity = decision["vocalIdentity"]
+            stems_dir = os.path.dirname(vocal_path)
             stems = decision["stems"]
             duration = stems["frames"] / float(stems["rate"] or common.SR)
+            from_dir = decision.get("fromDir")
             separation = {"reused": True, "origin": decision["origin"], "reason": "verified",
                           "modelChanged": decision.get("modelChanged")}
+            if from_dir:
+                separation["fromDir"] = from_dir
             state["reuse"]["separation"] = "reused-separation"
             timings.setdefault("separate", 0.0)
             result["products"]["stems"] = {
                 "vocal": vocal_path, "backing": os.path.join(stems_dir, "backing.wav"),
                 "info": os.path.join(stems_dir, "info.json"),
                 "frames": stems["frames"], "rate": stems["rate"], "peak": stems["peak"],
-                "reused": True,
+                "reused": True, **({"shared": True} if from_dir else {}),
             }
         else:
             import ears_sep
@@ -346,8 +460,8 @@ def run_job(job, state, started):
                     backing=os.path.join(stems_dir, "backing.wav"), triple=triple)
             vocal_identity = document["vocal"]
             duration = info["frames"] / float(info["rate"])
-            separation = {"reused": False, "origin": "fresh", "reason": decision["reason"],
-                          "detail": decision.get("detail"), "modelChanged": None}
+            separation = {"reused": False, "origin": "fresh", "reason": (decision or {}).get("reason", "refresh"),
+                          "detail": (decision or {}).get("detail"), "modelChanged": None}
             state["reuse"]["separation"] = "fresh-separation"
             result["products"]["stems"] = {
                 "vocal": vocal_path, "backing": os.path.join(stems_dir, "backing.wav"),
@@ -360,7 +474,10 @@ def run_job(job, state, started):
     needs_audio = "transcribe" in tasks or "score" in tasks
     analysis = None
     if needs_audio:
-        if vocal_path is None:
+        if vocal_path is None and job.get("useFolderSeparation") is False:
+            separation = {"reused": False, "origin": "none", "reason": "planned-mix"}
+            state["reuse"]["separation"] = "none"
+        elif vocal_path is None:
             # A retry that did not ask for separation still belongs to the folder
             # that did: reuse its vocal when the fingerprints hold, and refuse
             # (never mix) when the folder claims a separation that no longer
@@ -387,8 +504,25 @@ def run_job(job, state, started):
                 separation = {"reused": False, "origin": "none", "reason": "no-separation"}
                 state["reuse"]["separation"] = "none"
             else:
-                return stopped("SEPARATION_STALE", stale_message(decision), "analysis",
-                               {"reason": decision["reason"], "detail": decision.get("detail")})
+                # A stale separation in this folder must not block an explicit
+                # reuse_dir that carries its own verified separation record.
+                shared_sep = reuse_map.get("separate")
+                shared_ok = None
+                if shared_sep and os.path.abspath(shared_sep) != os.path.abspath(out_dir):
+                    with Timer(timings, "fingerprint"):
+                        shared_ok = ears_resume.verify(shared_sep, source, model_path, need_stems=False)
+                if shared_ok and shared_ok.get("ok"):
+                    vocal_path = shared_ok["vocal"]
+                    vocal_identity = shared_ok["vocalIdentity"]
+                    stems_dir = os.path.dirname(vocal_path)
+                    stems = shared_ok["stems"]
+                    duration = stems["frames"] / float(stems["rate"] or common.SR)
+                    separation = {"reused": True, "origin": shared_ok["origin"], "reason": "verified",
+                                  "modelChanged": shared_ok.get("modelChanged"), "fromDir": shared_sep}
+                    state["reuse"]["separation"] = "reused-separation"
+                else:
+                    return stopped("SEPARATION_STALE", stale_message(decision), "analysis",
+                                   {"reason": decision["reason"], "detail": decision.get("detail")})
 
         if vocal_path:
             with Timer(timings, "decode"):
@@ -398,6 +532,7 @@ def run_job(job, state, started):
                         "origin": separation["origin"], "reason": separation["reason"],
                         "size": (vocal_identity or {}).get("size"),
                         "sha256": (vocal_identity or {}).get("sha256"),
+                        "sourceSha256": source_sha(),
                         "modelChanged": separation.get("modelChanged")}
         else:
             with Timer(timings, "decode"):
@@ -407,13 +542,133 @@ def run_job(job, state, started):
             analysis = {"kind": "mix", "path": analysis_path, "reused": False,
                         "origin": "none", "reason": "no-separation",
                         "size": identity["size"], "sha256": identity["sha256"],
+                        "sourceSha256": source_sha(),
                         "modelChanged": None}
         duration = len(mono) / float(common.SR)
         state["analysis"] = analysis
         result["analysis"] = analysis
         result["products"]["analysis"] = analysis_path
 
-    # 3. Transcription: one entry point, one engine per language ----------------
+    # 3b. Performance and coordination: score vs audio, part vs part -------------
+    if "perform" in tasks:
+        score_path = job.get("score")
+        if not score_path or not os.path.isfile(str(score_path)):
+            return stopped("BAD_REQUEST", "perform needs a .score.json to compare against", "perform")
+        import ears_perform
+
+        perform_source, perform_kind = source, "input"
+        backing_path = os.path.join(stems_dir, "backing.wav")
+        explicit_backing = job.get("backingPath")
+        if explicit_backing and os.path.isfile(str(explicit_backing)):
+            perform_source, perform_kind = str(explicit_backing), "backing"
+        elif job.get("useFolderSeparation") is False:
+            perform_source, perform_kind = source, "input"
+        elif vocal_path and os.path.isfile(backing_path):
+            perform_source, perform_kind = backing_path, "backing"
+        elif model_path and os.path.isfile(model_path) and os.path.isfile(backing_path):
+            # The folder already holds stems: use the accompaniment only when the
+            # separation record still matches this input, never on a guess.
+            with Timer(timings, "fingerprint"):
+                decision = ears_resume.verify(out_dir, source, model_path, need_stems=True)
+            if decision.get("ok"):
+                perform_source, perform_kind = backing_path, "backing"
+        with Timer(timings, "perform"):
+            detail = ears_perform.analyze(
+                perform_source, str(score_path), ffmpeg=ffmpeg, threads=threads,
+                track_names=job.get("scoreTracks") or None, kind=perform_kind,
+            )
+        detail["sourceKind"] = perform_kind
+        path = os.path.join(out_dir, "perform.json")
+        common.dump_json(path, detail)
+        result["products"]["perform"] = path
+        result["perform"] = ears_perform.summarize(detail)
+        result["perform"]["detail"] = path
+
+    if "coord" in tasks:
+        import ears_coord
+
+        wanted = job.get("sources") or []
+        paths = [str(entry.get("path")) for entry in wanted if entry.get("path")]
+        labels = [str(entry.get("label") or os.path.basename(entry.get("path"))) for entry in wanted if entry.get("path")]
+        if not paths:
+            if vocal_path and os.path.isfile(os.path.join(stems_dir, "backing.wav")):
+                paths = [vocal_path, os.path.join(stems_dir, "backing.wav")]
+                labels = ["人声", "伴奏"]
+            else:
+                return stopped("BAD_REQUEST",
+                               "coord needs at least two audio sources (or a separated job)", "coord")
+        if len(paths) < 2:
+            return stopped("BAD_REQUEST", "coord needs at least two audio sources", "coord")
+        missing = [path for path in paths if not os.path.isfile(path)]
+        if missing:
+            return stopped("INPUT_NOT_FOUND", f"coord source not found: {missing[0]}", "coord")
+        with Timer(timings, "coord"):
+            detail = ears_coord.analyze(paths, ffmpeg=ffmpeg, labels=labels,
+                                        lead_index=int(job.get("lead") or 0))
+        path = os.path.join(out_dir, "coord.json")
+        common.dump_json(path, detail)
+        result["products"]["coord"] = path
+        result["coord"] = ears_coord.summarize(detail)
+        result["coord"]["detail"] = path
+
+    if "music" in tasks:
+        import ears_beats
+        import ears_music
+
+        music_dir = job.get("music")
+        beat_available = ears_beats.model_complete(music_dir)
+        allow_fallback = job.get("musicFallback") is True or bool(job.get("continuePartial"))
+        if not beat_available and not allow_fallback:
+            result.setdefault("skipped", []).append({"task": "music", "component": "music"})
+            result["tasks"] = [task for task in result.get("tasks", []) if task != "music"]
+            if job.get("continuePartial"):
+                return result
+            return stopped("MISSING_COMPONENT", "the beat model is not installed", "music",
+                           {"component": "music", "skipped": [{"task": "music", "component": "music"}], "partial": result})
+        stems = (result.get("products") or {}).get("stems") or {}
+        backing = stems.get("backing")
+        explicit_backing = job.get("backingPath")
+        # Harmony reads the accompaniment when this folder has one: a lead vocal
+        # fills the spectrum with exactly the melody the words will ask about.
+        if explicit_backing and os.path.isfile(str(explicit_backing)):
+            music_source, music_kind = str(explicit_backing), "backing"
+        elif job.get("useFolderSeparation") is False:
+            music_source, music_kind = source, "input"
+        elif backing and os.path.isfile(backing):
+            music_source, music_kind = backing, "backing"
+        else:
+            music_source, music_kind = source, "input"
+        try:
+            with Timer(timings, "music"):
+                detail = ears_music.analyze(music_source, music_dir, ffmpeg=ffmpeg, threads=threads,
+                                            fallback=not beat_available)
+        except ears_beats.BeatModelMissing:
+            if not allow_fallback:
+                result.setdefault("skipped", []).append({"task": "music", "component": "music"})
+                result["tasks"] = [task for task in result.get("tasks", []) if task != "music"]
+                return stopped("MISSING_COMPONENT", "the beat model is not installed", "music",
+                               {"component": "music", "skipped": [{"task": "music", "component": "music"}], "partial": result})
+            with Timer(timings, "music"):
+                detail = ears_music.analyze(music_source, music_dir, ffmpeg=ffmpeg, threads=threads, fallback=True)
+        music_path = os.path.join(out_dir, "music.json")
+        detail["source"]["kind"] = music_kind
+        detail["source"]["path"] = music_source
+        try:
+            detail["source"]["sha256"] = ears_resume.file_identity(music_source).get("sha256")
+        except ValueError:
+            pass
+        common.dump_json(music_path, detail)
+        result["products"]["music"] = music_path
+        result["music"] = ears_music.summarize(detail)
+        result["music"]["sourceKind"] = music_kind
+        result["music"]["detail"] = music_path
+        if not beat_available:
+            result["music"]["beatModelAvailable"] = False
+            result["music"]["harmonyDegraded"] = True
+            result["music"]["missingComponent"] = "music"
+            result.setdefault("skipped", []).append({"task": "music", "component": "music", "missing": True, "degraded": True})
+
+    # 4. Transcription: one entry point, one engine per language ----------------
     words = None
     transcribe_info = None
     if "transcribe" in tasks:
@@ -421,11 +676,17 @@ def run_job(job, state, started):
             raw_words, transcribe_info = transcribe_words(
                 job, mono, language, out_dir, threads, timings)
         except TranscribeUnavailable as error:
+            result.setdefault("skipped", []).append({"task": "transcribe", "component": error.component})
+            result["tasks"] = [task for task in result.get("tasks", []) if task != "transcribe"]
+            if job.get("continuePartial"):
+                return result
             return stopped("MISSING_COMPONENT", str(error), "transcribe",
-                           {"component": error.component})
+                           {"component": error.component, "skipped": [{"task": "transcribe", "component": error.component}], "partial": result})
         except TranscribeFailed as error:
-            return stopped("TASK_FAILED", str(error), "transcribe",
-                           {"component": "transcribe", "reason": "transcribe-failed"})
+            extra = {"component": "transcribe", "reason": "transcribe-failed"}
+            if error.temp_dir:
+                extra["diagnosticsDir"] = error.temp_dir
+            return stopped("TASK_FAILED", str(error), "transcribe", extra)
         detected = transcribe_info.get("language") or language
         words_path = os.path.join(out_dir, "words.json")
         common.dump_json(words_path, {
@@ -444,12 +705,16 @@ def run_job(job, state, started):
         result["transcribe"] = transcribe_info
         state["reuse"]["words"] = "fresh"
 
-    # 4. Score with lyrics -----------------------------------------------------
+    # 5. Score with lyrics -----------------------------------------------------
     if "score" in tasks:
         game_dir = job.get("game")
         if not game_dir or not os.path.isdir(game_dir):
+            result.setdefault("skipped", []).append({"task": "score", "component": "score"})
+            result["tasks"] = [task for task in result.get("tasks", []) if task != "score"]
+            if job.get("continuePartial"):
+                return result
             return stopped("MISSING_COMPONENT", "the score model is not installed", "score",
-                           {"component": "score"})
+                           {"component": "score", "skipped": [{"task": "score", "component": "score"}], "partial": result})
         import ears_game
         import ears_score
         import ears_words
@@ -461,6 +726,8 @@ def run_job(job, state, started):
             document, words_state, detail = ears_resume.read_words(out_dir, analysis)
             if document is not None:
                 words = document.get("words") or []
+                result["products"]["words"] = os.path.join(out_dir, "words.json")
+                result["wordCount"] = result.get("wordCount") or len(words)
                 state["reuse"]["words"] = words_state
                 result["language"] = document.get("language", language)
                 if document.get("engine"):
@@ -470,6 +737,32 @@ def run_job(job, state, started):
                         "language": document.get("language"),
                         "note": "沿用这个任务目录里已核验的听写",
                     }
+        if words is None and reused_transcribe_dir:
+            meta_probe = ears_resume._read_json(ears_resume.words_meta_path(reused_transcribe_dir))
+            expected_signal = (meta_probe or {}).get("analysis", {}).get("sha256")
+            expected_source = (meta_probe or {}).get("analysis", {}).get("sourceSha256")
+            signal_ok = (not expected_signal or expected_signal == analysis.get("sha256")
+                         or (expected_source and expected_source == analysis.get("sourceSha256")))
+            document = None
+            words_state = "stale"
+            if signal_ok:
+                document, words_state, detail = ears_resume.read_words(out_dir, analysis, words_dir=reused_transcribe_dir)
+            if document is not None and words_state != "stale":
+                words = document.get("words") or []
+                state["reuse"]["words"] = "reused"
+                result["language"] = document.get("language", language)
+                result["wordCount"] = len(words)
+                local_words = os.path.join(out_dir, "words.json")
+                with open(local_words, "w", encoding="utf-8") as handle:
+                    json.dump(document, handle, ensure_ascii=False, indent=1)
+                result["products"]["words"] = local_words
+                ears_resume.write_words_meta(out_dir, analysis, document.get("language", language), source, len(words))
+                result["transcribe"] = {
+                    "engine": document.get("engine"),
+                    "compliant": bool(document.get("compliant", True)),
+                    "language": document.get("language"),
+                    "note": "跨任务复用已核验听写",
+                }
         if not words and job.get("lyrics"):
             # A known lyric sheet without timings (or a transcript that found no
             # words): split it onto the notes that exist, and say in the report
@@ -516,6 +809,7 @@ def run_job(job, state, started):
                 "phrases": report["phrases"], "words": report["words"],
                 "matched": report["matched"], "generated_by": "anyaudio_ears",
                 "analysis": {"kind": analysis["kind"], "source": os.path.basename(analysis_path),
+                             "path": analysis["path"], "sha256": analysis.get("sha256"),
                              "reused": analysis["reused"], "origin": analysis["origin"]},
             },
         })

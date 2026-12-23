@@ -1,5 +1,6 @@
 {
   "name": "anyaudio-runtime",
+  "version": "0.7.3",
   "type": "module",
   "private": true
 }

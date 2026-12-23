@@ -780,8 +780,8 @@ var require_helpers = __commonJS({
     function req(url, opts = {}) {
       const href = typeof url === "string" ? url : url.href;
       const req2 = (href.startsWith("https:") ? https2 : http2).request(url, opts);
-      const promise = new Promise((resolve17, reject) => {
-        req2.once("response", resolve17).once("error", reject).end();
+      const promise = new Promise((resolve21, reject) => {
+        req2.once("response", resolve21).once("error", reject).end();
       });
       req2.then = promise.then.bind(promise);
       return req2;
@@ -958,7 +958,7 @@ var require_parse_proxy_response = __commonJS({
     var debug_1 = __importDefault(require_src());
     var debug = (0, debug_1.default)("https-proxy-agent:parse-proxy-response");
     function parseProxyResponse(socket) {
-      return new Promise((resolve17, reject) => {
+      return new Promise((resolve21, reject) => {
         let buffersLength = 0;
         const buffers = [];
         function read() {
@@ -1024,7 +1024,7 @@ var require_parse_proxy_response = __commonJS({
           }
           debug("got proxy server response: %o %o", firstLine, headers);
           cleanup();
-          resolve17({
+          resolve21({
             connect: {
               statusCode,
               statusText,
@@ -1189,6 +1189,540 @@ var require_dist2 = __commonJS({
       }
       return ret;
     }
+  }
+});
+
+// src/project/paths.js
+import { randomBytes } from "node:crypto";
+import { isAbsolute, join as join8, normalize, resolve as resolve6, sep } from "node:path";
+function projectsRoot(workspaceRoot) {
+  return join8(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
+}
+function projectDir(workspaceRoot, projectId) {
+  return join8(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
+}
+function projectFile(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), PROJECT_FILE);
+}
+function materialsDir(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
+}
+function sourcesDir(workspaceRoot, projectId) {
+  return join8(projectDir(workspaceRoot, projectId), SOURCES_DIR);
+}
+function assertId(value, what = "id") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
+    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
+  }
+  return raw;
+}
+function resolveInside(projectDirPath, relativePath, what = "path") {
+  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
+    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
+  }
+  const segments = raw.replace(/\\/g, "/").split("/");
+  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
+  const base = resolve6(projectDirPath);
+  const target = resolve6(base, normalize(raw));
+  if (target !== base && !target.startsWith(base + sep)) {
+    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
+  }
+  return target;
+}
+function token(length) {
+  const bytes = randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
+  return out;
+}
+function newProjectId(prefix = "prj") {
+  return `${prefix}_${token(8)}`;
+}
+function newMaterialId() {
+  return `mat_${token(8)}`;
+}
+function newTrackId() {
+  return `trk_${token(6)}`;
+}
+function newItemId() {
+  return `itm_${token(6)}`;
+}
+function safeName(value, fallback = "project") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 80) : fallback;
+}
+var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
+var init_paths = __esm({
+  "src/project/paths.js"() {
+    PROJECTS_DIRNAME = ".anyaudio";
+    PROJECTS_SUBDIR = "projects";
+    PROJECT_FILE = "project.json";
+    MATERIALS_DIR = "materials";
+    SOURCES_DIR = "sources";
+    VIDEO_DIR = "video";
+    MATERIAL_INDEX = "materials/index.json";
+    ProjectPathError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectPathError";
+      }
+    };
+    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  }
+});
+
+// src/project/schema.js
+function isPlainObject2(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function fail(message) {
+  throw new ProjectSchemaError(message);
+}
+function text2(value, path6, { allowEmpty = false, max = 200 } = {}) {
+  if (typeof value !== "string") fail(`${path6} must be a string`);
+  const trimmed = value.trim();
+  if (!allowEmpty && !trimmed) fail(`${path6} must not be empty`);
+  if (trimmed.length > max) fail(`${path6} is longer than ${max} characters`);
+  return trimmed;
+}
+function number(value, path6, { min = -Infinity, max = Infinity } = {}) {
+  if (typeof value !== "number" || !Number.isFinite(value)) fail(`${path6} must be a finite number`);
+  if (value < min || value > max) fail(`${path6} must be between ${min} and ${max}, got ${value}`);
+  return value;
+}
+function flag(value, path6) {
+  if (typeof value !== "boolean") fail(`${path6} must be a boolean`);
+  return value;
+}
+function choice(value, path6, allowed) {
+  if (!allowed.includes(value)) fail(`${path6} must be one of ${allowed.join(" | ")}, got ${String(value)}`);
+  return value;
+}
+function assertRelativePath(value, path6) {
+  const raw = text2(value, path6, { max: 400 });
+  if (raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:/.test(raw)) {
+    fail(`${path6} must be relative to the project folder, got "${raw}"`);
+  }
+  const segments = raw.split(/[\\/]+/);
+  if (segments.some((segment) => segment === "..")) fail(`${path6} must not escape the project folder, got "${raw}"`);
+  return raw.replace(/\\/g, "/");
+}
+function timestamp(value, path6) {
+  if (typeof value !== "string" || !ISO.test(value)) fail(`${path6} must be an ISO-8601 UTC timestamp`);
+  return value;
+}
+function nowIso() {
+  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+function defaultTrack(id, name = id) {
+  return {
+    id,
+    name,
+    category: "other",
+    muted: false,
+    solo: false,
+    items: []
+  };
+}
+function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    name,
+    sampleRate,
+    durationSec: 0,
+    normalizeGainDb: 0,
+    masterFaderDb: 0,
+    // The bus chain: applied after normalizeGainDb + masterFaderDb, never before
+    // (see render.js — a limiter that ran first would be undone by the fader).
+    masterFx: [],
+    createdAt,
+    modifiedAt: createdAt,
+    history: [{ at: createdAt, by: "agent", note: "created" }],
+    video: null,
+    tracks: []
+  };
+}
+function migrate(raw) {
+  if (!isPlainObject2(raw)) fail("project file is not a JSON object");
+  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 1;
+  if (version < 1) fail(`project schemaVersion ${version} is not valid`);
+  if (version > SCHEMA_VERSION) {
+    fail(`project schemaVersion ${version} is newer than this plugin understands (${SCHEMA_VERSION})`);
+  }
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : nowIso();
+  const project = {
+    ...emptyProject({ id: raw.id, name: raw.name ?? "untitled", sampleRate: raw.sampleRate ?? 48e3, createdAt }),
+    ...raw,
+    schemaVersion: SCHEMA_VERSION,
+    history: Array.isArray(raw.history) ? raw.history : [],
+    tracks: Array.isArray(raw.tracks) ? raw.tracks : [],
+    video: raw.video === void 0 ? null : raw.video
+  };
+  project.tracks = project.tracks.map((track) => ({
+    ...defaultTrack(track?.id, track?.name),
+    ...track,
+    items: Array.isArray(track?.items) ? track.items : []
+  }));
+  return project;
+}
+function contentEndSec(project) {
+  let end = 0;
+  for (const track of project?.tracks ?? []) {
+    for (const item of track?.items ?? []) {
+      const length = Math.max(0, Number(item?.outSec) - Number(item?.inSec));
+      const start = Number(item?.startSec);
+      if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
+    }
+  }
+  const video = Number(project?.video?.durationSec);
+  if (Number.isFinite(video)) end = Math.max(end, video);
+  return Number(end.toFixed(6));
+}
+function validateFxChain(chain, path6) {
+  if (chain === void 0 || chain === null) return [];
+  if (!Array.isArray(chain)) fail(`${path6} must be an array of effects`);
+  if (chain.length > MAX_FX_PER_CHAIN) {
+    fail(`${path6} holds ${chain.length} effects; the limit is ${MAX_FX_PER_CHAIN}`);
+  }
+  chain.forEach((fx, index) => {
+    const at = `${path6}[${index}]`;
+    if (!isPlainObject2(fx)) fail(`${at} must be an object`);
+    choice(fx.type, `${at}.type`, FX_TYPES);
+    if (fx.type === "eq") {
+      if (!Array.isArray(fx.bands) || fx.bands.length === 0) fail(`${at}.bands must be a non-empty array`);
+      if (fx.bands.length > MAX_EQ_BANDS) fail(`${at}.bands holds ${fx.bands.length} bands; the limit is ${MAX_EQ_BANDS}`);
+      fx.bands.forEach((band, bandIndex) => {
+        const bandPath = `${at}.bands[${bandIndex}]`;
+        if (!isPlainObject2(band)) fail(`${bandPath} must be an object`);
+        choice(band.type, `${bandPath}.type`, EQ_BAND_TYPES);
+        number(band.freqHz, `${bandPath}.freqHz`, { min: EQ_RANGE.freqHz[0], max: EQ_RANGE.freqHz[1] });
+        number(band.gainDb, `${bandPath}.gainDb`, { min: EQ_RANGE.gainDb[0], max: EQ_RANGE.gainDb[1] });
+        if (band.q !== void 0) number(band.q, `${bandPath}.q`, { min: EQ_RANGE.q[0], max: EQ_RANGE.q[1] });
+      });
+      return;
+    }
+    if (fx.type === "duck") {
+      if (typeof fx.sourceTrackId !== "string") fail(`${at}.sourceTrackId must be a string (the track whose level drives the ducking)`);
+    }
+    if (fx.type === "delay" && fx.pingPong !== void 0) flag(fx.pingPong, `${at}.pingPong`);
+    if (fx.type === "pitch" && fx.preservePitch !== void 0) flag(fx.preservePitch, `${at}.preservePitch`);
+    for (const [field, [min, max]] of Object.entries(FX_RANGES[fx.type] ?? {})) {
+      if (fx[field] === void 0) continue;
+      number(fx[field], `${at}.${field}`, { min, max });
+    }
+  });
+  return chain;
+}
+function validateProject(project) {
+  if (!isPlainObject2(project)) fail("project must be an object");
+  if (project.schemaVersion !== SCHEMA_VERSION) {
+    fail(`project.schemaVersion must be ${SCHEMA_VERSION}, got ${String(project.schemaVersion)}`);
+  }
+  const id = text2(project.id, "project.id", { max: 120 });
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
+  text2(project.name, "project.name");
+  number(project.sampleRate, "project.sampleRate", { min: 8e3, max: 192e3 });
+  if (!Number.isInteger(project.sampleRate)) fail("project.sampleRate must be an integer");
+  number(project.normalizeGainDb, "project.normalizeGainDb", { min: -120, max: 120 });
+  number(project.masterFaderDb, "project.masterFaderDb", { min: -120, max: 120 });
+  timestamp(project.createdAt, "project.createdAt");
+  timestamp(project.modifiedAt, "project.modifiedAt");
+  if (!Array.isArray(project.history)) fail("project.history must be an array");
+  project.history.forEach((entry, index) => {
+    const path6 = `project.history[${index}]`;
+    if (!isPlainObject2(entry)) fail(`${path6} must be an object`);
+    timestamp(entry.at, `${path6}.at`);
+    choice(entry.by, `${path6}.by`, ["user", "agent"]);
+    text2(entry.note, `${path6}.note`, { max: 500 });
+  });
+  if (project.video !== null && project.video !== void 0) {
+    const video = project.video;
+    if (!isPlainObject2(video)) fail("project.video must be an object or null");
+    assertRelativePath(video.path, "project.video.path");
+    number(video.durationSec, "project.video.durationSec", { min: 0 });
+    flag(video.locked, "project.video.locked");
+  }
+  validateFxChain(project.masterFx, "project.masterFx");
+  if (!Array.isArray(project.tracks)) fail("project.tracks must be an array");
+  if (project.tracks.length > LIMITS.tracks) {
+    fail(`a project may hold at most ${LIMITS.tracks} tracks, this one has ${project.tracks.length}`);
+  }
+  const trackIds = /* @__PURE__ */ new Set();
+  const itemIds = /* @__PURE__ */ new Set();
+  project.tracks.forEach((track, trackIndex) => {
+    const base = `project.tracks[${trackIndex}]`;
+    if (!isPlainObject2(track)) fail(`${base} must be an object`);
+    const trackId = text2(track.id, `${base}.id`, { max: 120 });
+    if (trackIds.has(trackId)) fail(`${base}.id "${trackId}" is used by another track`);
+    trackIds.add(trackId);
+    text2(track.name, `${base}.name`);
+    choice(track.category, `${base}.category`, TRACK_CATEGORIES);
+    flag(track.muted, `${base}.muted`);
+    flag(track.solo, `${base}.solo`);
+    if (!Array.isArray(track.items)) fail(`${base}.items must be an array`);
+    track.items.forEach((item, itemIndex) => {
+      const at = `${base}.items[${itemIndex}]`;
+      if (!isPlainObject2(item)) fail(`${at} must be an object`);
+      const itemId = text2(item.id, `${at}.id`, { max: 120 });
+      if (itemIds.has(itemId)) fail(`${at}.id "${itemId}" is used by another item`);
+      itemIds.add(itemId);
+      text2(item.material, `${at}.material`, { max: 120 });
+      number(item.startSec, `${at}.startSec`, { min: 0 });
+      number(item.inSec, `${at}.inSec`, { min: 0 });
+      number(item.outSec, `${at}.outSec`, { min: 0 });
+      if (item.outSec <= item.inSec) fail(`${at}.outSec must be greater than inSec`);
+      number(item.gainDb, `${at}.gainDb`, { min: -120, max: 24 });
+      number(item.pan, `${at}.pan`, { min: -1, max: 1 });
+      number(item.fadeInSec, `${at}.fadeInSec`, { min: 0 });
+      number(item.fadeOutSec, `${at}.fadeOutSec`, { min: 0 });
+      flag(item.muted, `${at}.muted`);
+      if (typeof item.label !== "string") fail(`${at}.label must be a string`);
+      validateFxChain(item.fx, `${at}.fx`);
+    });
+  });
+  const duration = contentEndSec(project);
+  if (duration > LIMITS.durationSec) {
+    fail(`a project may last at most ${LIMITS.durationSec / 60} minutes, this one ends at ${duration.toFixed(1)}s`);
+  }
+  return project;
+}
+function stampForSave(project, { by = "user", note: note2 = "" } = {}) {
+  const stamped = { ...project, modifiedAt: nowIso(), durationSec: contentEndSec(project) };
+  if (note2) stamped.history = [...project.history ?? [], { at: stamped.modifiedAt, by, note: note2 }];
+  return stamped;
+}
+var SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
+var init_schema = __esm({
+  "src/project/schema.js"() {
+    SCHEMA_VERSION = 1;
+    LIMITS = { durationSec: 15 * 60, tracks: 20 };
+    TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
+    MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
+    FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
+    MAX_FX_PER_CHAIN = 8;
+    MAX_EQ_BANDS = 6;
+    EQ_BAND_TYPES = ["peaking", "lowshelf", "highshelf"];
+    EQ_RANGE = { freqHz: [20, 2e4], gainDb: [-24, 24], q: [0.1, 18] };
+    FX_RANGES = {
+      compressor: {
+        thresholdDb: [-60, 0],
+        ratio: [1, 20],
+        attackSec: [1e-3, 1],
+        releaseSec: [0.01, 2],
+        kneeDb: [0, 40],
+        makeupDb: [-24, 24]
+      },
+      limiter: { ceilingDb: [-12, 0], releaseSec: [0.01, 2] },
+      reverb: { roomSize: [0, 1], damping: [0, 1], wet: [0, 1], dry: [0, 1], width: [0, 1] },
+      delay: { timeSec: [0.01, 2], feedback: [0, 0.95], wet: [0, 1], dry: [0, 1] },
+      duck: { targetDb: [-40, 0], thresholdDb: [-60, 0], attackSec: [1e-3, 1], releaseSec: [0.01, 2] },
+      pitch: { rate: [0.25, 4], pitchSemitones: [-12, 12] }
+    };
+    ProjectSchemaError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectSchemaError";
+      }
+    };
+    ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+  }
+});
+
+// src/project/store.js
+var store_exports = {};
+__export(store_exports, {
+  ProjectSchemaError: () => ProjectSchemaError,
+  ProjectStoreError: () => ProjectStoreError,
+  atomicWriteJson: () => atomicWriteJson,
+  createProject: () => createProject,
+  deleteDraft: () => deleteDraft,
+  draftFile: () => draftFile,
+  emptyMaterialIndex: () => emptyMaterialIndex,
+  listProjects: () => listProjects,
+  projectExists: () => projectExists,
+  readDraft: () => readDraft,
+  readMaterialIndex: () => readMaterialIndex,
+  readProject: () => readProject,
+  saveProject: () => saveProject,
+  writeDraft: () => writeDraft,
+  writeMaterialIndex: () => writeMaterialIndex
+});
+import { mkdir as mkdir5, readFile as readFile3, readdir as readdir5, rename as rename5, rm as rm3, stat as stat6, writeFile as writeFile4 } from "node:fs/promises";
+import { existsSync as existsSync5 } from "node:fs";
+import { dirname as dirname5, join as join9 } from "node:path";
+async function atomicWriteJson(path6, value) {
+  await mkdir5(dirname5(path6), { recursive: true });
+  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    await writeFile4(temporary, `${JSON.stringify(value, null, 2)}
+`, "utf8");
+    await rename5(temporary, path6);
+  } catch (error) {
+    await rm3(temporary, { force: true }).catch(() => {
+    });
+    throw error;
+  }
+}
+async function readJson(path6) {
+  const text4 = await readFile3(path6, "utf8");
+  try {
+    return JSON.parse(text4);
+  } catch (error) {
+    throw new ProjectStoreError(`${path6} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+function emptyMaterialIndex() {
+  return { materials: [] };
+}
+async function createProject(workspaceRoot, { name, id, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
+  if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
+  const projectId = id ? safeName(id, "prj") : newProjectId();
+  const dir = projectDir(workspaceRoot, projectId);
+  if (existsSync5(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
+  const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
+  const project = emptyProject({ id: projectId, name: title, sampleRate });
+  project.history = [{ at: project.createdAt, by, note: note2 }];
+  validateProject(project);
+  await mkdir5(materialsDir(workspaceRoot, projectId), { recursive: true });
+  await mkdir5(sourcesDir(workspaceRoot, projectId), { recursive: true });
+  await atomicWriteJson(projectFile(workspaceRoot, projectId), project);
+  await atomicWriteJson(join9(dir, MATERIAL_INDEX), emptyMaterialIndex());
+  return project;
+}
+async function readProject(workspaceRoot, projectId) {
+  const path6 = projectFile(workspaceRoot, projectId);
+  let raw;
+  try {
+    raw = await readJson(path6);
+  } catch (error) {
+    if (error instanceof ProjectStoreError) throw error;
+    throw new ProjectStoreError(`cannot read project "${projectId}": ${error.code === "ENOENT" ? "no such project" : error.message}`);
+  }
+  const migrated = migrate(raw);
+  return validateProject(migrated);
+}
+function withoutEmptyChains(project) {
+  const clean = { ...project };
+  if (Array.isArray(clean.masterFx) && clean.masterFx.length === 0) delete clean.masterFx;
+  clean.tracks = (project.tracks ?? []).map((track) => {
+    const next = { ...track };
+    if (Array.isArray(next.fx) && next.fx.length === 0) delete next.fx;
+    next.items = (track.items ?? []).map((item) => {
+      const copy = { ...item };
+      if (Array.isArray(copy.fx) && copy.fx.length === 0) delete copy.fx;
+      return copy;
+    });
+    return next;
+  });
+  return clean;
+}
+async function saveProject(workspaceRoot, project, { by = "user", note: note2 = "" } = {}) {
+  const stamped = stampForSave(project, { by, note: note2 });
+  validateProject(stamped);
+  await atomicWriteJson(projectFile(workspaceRoot, stamped.id), withoutEmptyChains(stamped));
+  return stamped;
+}
+function draftFile(workspaceRoot, projectId) {
+  return join9(projectDir(workspaceRoot, projectId), "project.draft.json");
+}
+async function readDraft(workspaceRoot, projectId) {
+  try {
+    const raw = await readJson(draftFile(workspaceRoot, projectId));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+async function writeDraft(workspaceRoot, projectId, project) {
+  await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
+}
+async function deleteDraft(workspaceRoot, projectId) {
+  await rm3(draftFile(workspaceRoot, projectId), { force: true });
+}
+async function readMaterialIndex(workspaceRoot, projectId) {
+  const path6 = join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
+  try {
+    const raw = await readJson(path6);
+    return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
+  } catch (error) {
+    if (error instanceof ProjectStoreError) throw error;
+    if (error.code === "ENOENT") return emptyMaterialIndex();
+    throw error;
+  }
+}
+async function writeMaterialIndex(workspaceRoot, projectId, index) {
+  const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
+  await atomicWriteJson(join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
+  return value;
+}
+async function listProjects(workspaceRoot) {
+  const root2 = projectsRoot(workspaceRoot);
+  let entries;
+  try {
+    entries = await readdir5(root2, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const rows = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    try {
+      const project = await readProject(workspaceRoot, entry.name);
+      const info = await stat6(projectFile(workspaceRoot, entry.name));
+      let materialCount = 0;
+      try {
+        const index = await readMaterialIndex(workspaceRoot, entry.name);
+        materialCount = (index.materials ?? []).length;
+      } catch {
+      }
+      let hasDraft = false;
+      try {
+        await stat6(draftFile(workspaceRoot, entry.name));
+        hasDraft = true;
+      } catch {
+      }
+      rows.push({
+        id: project.id,
+        name: project.name,
+        durationSec: project.durationSec,
+        trackCount: project.tracks.length,
+        materialCount,
+        hasVideo: Boolean(project.video),
+        hasDraft,
+        modifiedAt: project.modifiedAt,
+        mtimeMs: info.mtimeMs
+      });
+    } catch {
+    }
+  }
+  return rows.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+async function projectExists(workspaceRoot, projectId) {
+  try {
+    const info = await stat6(projectFile(workspaceRoot, projectId));
+    return info.isFile();
+  } catch {
+    return false;
+  }
+}
+var ProjectStoreError;
+var init_store = __esm({
+  "src/project/store.js"() {
+    init_schema();
+    init_paths();
+    ProjectStoreError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectStoreError";
+      }
+    };
   }
 });
 
@@ -1473,542 +2007,8 @@ var init_wav = __esm({
   }
 });
 
-// src/project/schema.js
-function isPlainObject2(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function fail(message) {
-  throw new ProjectSchemaError(message);
-}
-function text2(value, path6, { allowEmpty = false, max = 200 } = {}) {
-  if (typeof value !== "string") fail(`${path6} must be a string`);
-  const trimmed = value.trim();
-  if (!allowEmpty && !trimmed) fail(`${path6} must not be empty`);
-  if (trimmed.length > max) fail(`${path6} is longer than ${max} characters`);
-  return trimmed;
-}
-function number2(value, path6, { min = -Infinity, max = Infinity } = {}) {
-  if (typeof value !== "number" || !Number.isFinite(value)) fail(`${path6} must be a finite number`);
-  if (value < min || value > max) fail(`${path6} must be between ${min} and ${max}, got ${value}`);
-  return value;
-}
-function flag(value, path6) {
-  if (typeof value !== "boolean") fail(`${path6} must be a boolean`);
-  return value;
-}
-function choice(value, path6, allowed) {
-  if (!allowed.includes(value)) fail(`${path6} must be one of ${allowed.join(" | ")}, got ${String(value)}`);
-  return value;
-}
-function assertRelativePath(value, path6) {
-  const raw = text2(value, path6, { max: 400 });
-  if (raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:/.test(raw)) {
-    fail(`${path6} must be relative to the project folder, got "${raw}"`);
-  }
-  const segments = raw.split(/[\\/]+/);
-  if (segments.some((segment) => segment === "..")) fail(`${path6} must not escape the project folder, got "${raw}"`);
-  return raw.replace(/\\/g, "/");
-}
-function timestamp(value, path6) {
-  if (typeof value !== "string" || !ISO.test(value)) fail(`${path6} must be an ISO-8601 UTC timestamp`);
-  return value;
-}
-function nowIso() {
-  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
-}
-function defaultTrack(id, name = id) {
-  return {
-    id,
-    name,
-    category: "other",
-    muted: false,
-    solo: false,
-    items: []
-  };
-}
-function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}) {
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    id,
-    name,
-    sampleRate,
-    durationSec: 0,
-    normalizeGainDb: 0,
-    masterFaderDb: 0,
-    // The bus chain: applied after normalizeGainDb + masterFaderDb, never before
-    // (see render.js — a limiter that ran first would be undone by the fader).
-    masterFx: [],
-    createdAt,
-    modifiedAt: createdAt,
-    history: [{ at: createdAt, by: "agent", note: "created" }],
-    video: null,
-    tracks: []
-  };
-}
-function migrate(raw) {
-  if (!isPlainObject2(raw)) fail("project file is not a JSON object");
-  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 1;
-  if (version < 1) fail(`project schemaVersion ${version} is not valid`);
-  if (version > SCHEMA_VERSION) {
-    fail(`project schemaVersion ${version} is newer than this plugin understands (${SCHEMA_VERSION})`);
-  }
-  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : nowIso();
-  const project = {
-    ...emptyProject({ id: raw.id, name: raw.name ?? "untitled", sampleRate: raw.sampleRate ?? 48e3, createdAt }),
-    ...raw,
-    schemaVersion: SCHEMA_VERSION,
-    history: Array.isArray(raw.history) ? raw.history : [],
-    tracks: Array.isArray(raw.tracks) ? raw.tracks : [],
-    video: raw.video === void 0 ? null : raw.video
-  };
-  project.tracks = project.tracks.map((track) => ({
-    ...defaultTrack(track?.id, track?.name),
-    ...track,
-    items: Array.isArray(track?.items) ? track.items : []
-  }));
-  return project;
-}
-function contentEndSec(project) {
-  let end = 0;
-  for (const track of project?.tracks ?? []) {
-    for (const item of track?.items ?? []) {
-      const length = Math.max(0, Number(item?.outSec) - Number(item?.inSec));
-      const start = Number(item?.startSec);
-      if (Number.isFinite(start) && Number.isFinite(length)) end = Math.max(end, start + length);
-    }
-  }
-  const video = Number(project?.video?.durationSec);
-  if (Number.isFinite(video)) end = Math.max(end, video);
-  return Number(end.toFixed(6));
-}
-function validateFxChain(chain, path6) {
-  if (chain === void 0 || chain === null) return [];
-  if (!Array.isArray(chain)) fail(`${path6} must be an array of effects`);
-  if (chain.length > MAX_FX_PER_CHAIN) {
-    fail(`${path6} holds ${chain.length} effects; the limit is ${MAX_FX_PER_CHAIN}`);
-  }
-  chain.forEach((fx, index) => {
-    const at = `${path6}[${index}]`;
-    if (!isPlainObject2(fx)) fail(`${at} must be an object`);
-    choice(fx.type, `${at}.type`, FX_TYPES);
-    if (fx.type === "eq") {
-      if (!Array.isArray(fx.bands) || fx.bands.length === 0) fail(`${at}.bands must be a non-empty array`);
-      if (fx.bands.length > MAX_EQ_BANDS) fail(`${at}.bands holds ${fx.bands.length} bands; the limit is ${MAX_EQ_BANDS}`);
-      fx.bands.forEach((band, bandIndex) => {
-        const bandPath = `${at}.bands[${bandIndex}]`;
-        if (!isPlainObject2(band)) fail(`${bandPath} must be an object`);
-        choice(band.type, `${bandPath}.type`, EQ_BAND_TYPES);
-        number2(band.freqHz, `${bandPath}.freqHz`, { min: EQ_RANGE.freqHz[0], max: EQ_RANGE.freqHz[1] });
-        number2(band.gainDb, `${bandPath}.gainDb`, { min: EQ_RANGE.gainDb[0], max: EQ_RANGE.gainDb[1] });
-        if (band.q !== void 0) number2(band.q, `${bandPath}.q`, { min: EQ_RANGE.q[0], max: EQ_RANGE.q[1] });
-      });
-      return;
-    }
-    if (fx.type === "duck") {
-      if (typeof fx.sourceTrackId !== "string") fail(`${at}.sourceTrackId must be a string (the track whose level drives the ducking)`);
-    }
-    if (fx.type === "delay" && fx.pingPong !== void 0) flag(fx.pingPong, `${at}.pingPong`);
-    if (fx.type === "pitch" && fx.preservePitch !== void 0) flag(fx.preservePitch, `${at}.preservePitch`);
-    for (const [field, [min, max]] of Object.entries(FX_RANGES[fx.type] ?? {})) {
-      if (fx[field] === void 0) continue;
-      number2(fx[field], `${at}.${field}`, { min, max });
-    }
-  });
-  return chain;
-}
-function validateProject(project) {
-  if (!isPlainObject2(project)) fail("project must be an object");
-  if (project.schemaVersion !== SCHEMA_VERSION) {
-    fail(`project.schemaVersion must be ${SCHEMA_VERSION}, got ${String(project.schemaVersion)}`);
-  }
-  const id = text2(project.id, "project.id", { max: 120 });
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
-  text2(project.name, "project.name");
-  number2(project.sampleRate, "project.sampleRate", { min: 8e3, max: 192e3 });
-  if (!Number.isInteger(project.sampleRate)) fail("project.sampleRate must be an integer");
-  number2(project.normalizeGainDb, "project.normalizeGainDb", { min: -120, max: 120 });
-  number2(project.masterFaderDb, "project.masterFaderDb", { min: -120, max: 120 });
-  timestamp(project.createdAt, "project.createdAt");
-  timestamp(project.modifiedAt, "project.modifiedAt");
-  if (!Array.isArray(project.history)) fail("project.history must be an array");
-  project.history.forEach((entry, index) => {
-    const path6 = `project.history[${index}]`;
-    if (!isPlainObject2(entry)) fail(`${path6} must be an object`);
-    timestamp(entry.at, `${path6}.at`);
-    choice(entry.by, `${path6}.by`, ["user", "agent"]);
-    text2(entry.note, `${path6}.note`, { max: 500 });
-  });
-  if (project.video !== null && project.video !== void 0) {
-    const video = project.video;
-    if (!isPlainObject2(video)) fail("project.video must be an object or null");
-    assertRelativePath(video.path, "project.video.path");
-    number2(video.durationSec, "project.video.durationSec", { min: 0 });
-    flag(video.locked, "project.video.locked");
-  }
-  validateFxChain(project.masterFx, "project.masterFx");
-  if (!Array.isArray(project.tracks)) fail("project.tracks must be an array");
-  if (project.tracks.length > LIMITS.tracks) {
-    fail(`a project may hold at most ${LIMITS.tracks} tracks, this one has ${project.tracks.length}`);
-  }
-  const trackIds = /* @__PURE__ */ new Set();
-  const itemIds = /* @__PURE__ */ new Set();
-  project.tracks.forEach((track, trackIndex) => {
-    const base = `project.tracks[${trackIndex}]`;
-    if (!isPlainObject2(track)) fail(`${base} must be an object`);
-    const trackId = text2(track.id, `${base}.id`, { max: 120 });
-    if (trackIds.has(trackId)) fail(`${base}.id "${trackId}" is used by another track`);
-    trackIds.add(trackId);
-    text2(track.name, `${base}.name`);
-    choice(track.category, `${base}.category`, TRACK_CATEGORIES);
-    flag(track.muted, `${base}.muted`);
-    flag(track.solo, `${base}.solo`);
-    if (!Array.isArray(track.items)) fail(`${base}.items must be an array`);
-    track.items.forEach((item, itemIndex) => {
-      const at = `${base}.items[${itemIndex}]`;
-      if (!isPlainObject2(item)) fail(`${at} must be an object`);
-      const itemId = text2(item.id, `${at}.id`, { max: 120 });
-      if (itemIds.has(itemId)) fail(`${at}.id "${itemId}" is used by another item`);
-      itemIds.add(itemId);
-      text2(item.material, `${at}.material`, { max: 120 });
-      number2(item.startSec, `${at}.startSec`, { min: 0 });
-      number2(item.inSec, `${at}.inSec`, { min: 0 });
-      number2(item.outSec, `${at}.outSec`, { min: 0 });
-      if (item.outSec <= item.inSec) fail(`${at}.outSec must be greater than inSec`);
-      number2(item.gainDb, `${at}.gainDb`, { min: -120, max: 24 });
-      number2(item.pan, `${at}.pan`, { min: -1, max: 1 });
-      number2(item.fadeInSec, `${at}.fadeInSec`, { min: 0 });
-      number2(item.fadeOutSec, `${at}.fadeOutSec`, { min: 0 });
-      flag(item.muted, `${at}.muted`);
-      if (typeof item.label !== "string") fail(`${at}.label must be a string`);
-      validateFxChain(item.fx, `${at}.fx`);
-    });
-  });
-  const duration = contentEndSec(project);
-  if (duration > LIMITS.durationSec) {
-    fail(`a project may last at most ${LIMITS.durationSec / 60} minutes, this one ends at ${duration.toFixed(1)}s`);
-  }
-  return project;
-}
-function stampForSave(project, { by = "user", note: note2 = "" } = {}) {
-  const stamped = { ...project, modifiedAt: nowIso(), durationSec: contentEndSec(project) };
-  if (note2) stamped.history = [...project.history ?? [], { at: stamped.modifiedAt, by, note: note2 }];
-  return stamped;
-}
-var SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
-var init_schema = __esm({
-  "src/project/schema.js"() {
-    SCHEMA_VERSION = 1;
-    LIMITS = { durationSec: 15 * 60, tracks: 20 };
-    TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
-    MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
-    FX_TYPES = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
-    MAX_FX_PER_CHAIN = 8;
-    MAX_EQ_BANDS = 6;
-    EQ_BAND_TYPES = ["peaking", "lowshelf", "highshelf"];
-    EQ_RANGE = { freqHz: [20, 2e4], gainDb: [-24, 24], q: [0.1, 18] };
-    FX_RANGES = {
-      compressor: {
-        thresholdDb: [-60, 0],
-        ratio: [1, 20],
-        attackSec: [1e-3, 1],
-        releaseSec: [0.01, 2],
-        kneeDb: [0, 40],
-        makeupDb: [-24, 24]
-      },
-      limiter: { ceilingDb: [-12, 0], releaseSec: [0.01, 2] },
-      reverb: { roomSize: [0, 1], damping: [0, 1], wet: [0, 1], dry: [0, 1], width: [0, 1] },
-      delay: { timeSec: [0.01, 2], feedback: [0, 0.95], wet: [0, 1], dry: [0, 1] },
-      duck: { targetDb: [-40, 0], thresholdDb: [-60, 0], attackSec: [1e-3, 1], releaseSec: [0.01, 2] },
-      pitch: { rate: [0.25, 4], pitchSemitones: [-12, 12] }
-    };
-    ProjectSchemaError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectSchemaError";
-      }
-    };
-    ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
-  }
-});
-
-// src/project/paths.js
-import { randomBytes } from "node:crypto";
-import { isAbsolute as isAbsolute5, join as join13, normalize, resolve as resolve11, sep as sep2 } from "node:path";
-function projectsRoot(workspaceRoot) {
-  return join13(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
-}
-function projectDir(workspaceRoot, projectId) {
-  return join13(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
-}
-function projectFile(workspaceRoot, projectId) {
-  return join13(projectDir(workspaceRoot, projectId), PROJECT_FILE);
-}
-function materialsDir(workspaceRoot, projectId) {
-  return join13(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
-}
-function sourcesDir(workspaceRoot, projectId) {
-  return join13(projectDir(workspaceRoot, projectId), SOURCES_DIR);
-}
-function assertId(value, what = "id") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
-  }
-  return raw;
-}
-function resolveInside(projectDirPath, relativePath, what = "path") {
-  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (isAbsolute5(raw) || /^[A-Za-z]:/.test(raw)) {
-    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
-  }
-  const segments = raw.replace(/\\/g, "/").split("/");
-  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
-  const base = resolve11(projectDirPath);
-  const target = resolve11(base, normalize(raw));
-  if (target !== base && !target.startsWith(base + sep2)) {
-    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
-  }
-  return target;
-}
-function token(length) {
-  const bytes = randomBytes(length);
-  let out = "";
-  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
-  return out;
-}
-function newProjectId(prefix = "prj") {
-  return `${prefix}_${token(8)}`;
-}
-function newMaterialId() {
-  return `mat_${token(8)}`;
-}
-function newTrackId() {
-  return `trk_${token(6)}`;
-}
-function newItemId() {
-  return `itm_${token(6)}`;
-}
-function safeName(value, fallback = "project") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
-  return cleaned ? cleaned.slice(0, 80) : fallback;
-}
-var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
-var init_paths = __esm({
-  "src/project/paths.js"() {
-    PROJECTS_DIRNAME = ".anyaudio";
-    PROJECTS_SUBDIR = "projects";
-    PROJECT_FILE = "project.json";
-    MATERIALS_DIR = "materials";
-    SOURCES_DIR = "sources";
-    VIDEO_DIR = "video";
-    MATERIAL_INDEX = "materials/index.json";
-    ProjectPathError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectPathError";
-      }
-    };
-    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
-  }
-});
-
-// src/project/store.js
-var store_exports = {};
-__export(store_exports, {
-  ProjectSchemaError: () => ProjectSchemaError,
-  ProjectStoreError: () => ProjectStoreError,
-  atomicWriteJson: () => atomicWriteJson,
-  createProject: () => createProject,
-  deleteDraft: () => deleteDraft,
-  draftFile: () => draftFile,
-  emptyMaterialIndex: () => emptyMaterialIndex,
-  listProjects: () => listProjects,
-  projectExists: () => projectExists,
-  readDraft: () => readDraft,
-  readMaterialIndex: () => readMaterialIndex,
-  readProject: () => readProject,
-  saveProject: () => saveProject,
-  writeDraft: () => writeDraft,
-  writeMaterialIndex: () => writeMaterialIndex
-});
-import { mkdir as mkdir9, readFile as readFile9, readdir as readdir6, rename as rename7, rm as rm4, stat as stat9, writeFile as writeFile8 } from "node:fs/promises";
-import { existsSync as existsSync10 } from "node:fs";
-import { dirname as dirname10, join as join14 } from "node:path";
-async function atomicWriteJson(path6, value) {
-  await mkdir9(dirname10(path6), { recursive: true });
-  const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    await writeFile8(temporary, `${JSON.stringify(value, null, 2)}
-`, "utf8");
-    await rename7(temporary, path6);
-  } catch (error) {
-    await rm4(temporary, { force: true }).catch(() => {
-    });
-    throw error;
-  }
-}
-async function readJson2(path6) {
-  const text4 = await readFile9(path6, "utf8");
-  try {
-    return JSON.parse(text4);
-  } catch (error) {
-    throw new ProjectStoreError(`${path6} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-function emptyMaterialIndex() {
-  return { materials: [] };
-}
-async function createProject(workspaceRoot, { name, id, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
-  if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
-  const projectId = id ? safeName(id, "prj") : newProjectId();
-  const dir = projectDir(workspaceRoot, projectId);
-  if (existsSync10(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
-  const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
-  const project = emptyProject({ id: projectId, name: title, sampleRate });
-  project.history = [{ at: project.createdAt, by, note: note2 }];
-  validateProject(project);
-  await mkdir9(materialsDir(workspaceRoot, projectId), { recursive: true });
-  await mkdir9(sourcesDir(workspaceRoot, projectId), { recursive: true });
-  await atomicWriteJson(projectFile(workspaceRoot, projectId), project);
-  await atomicWriteJson(join14(dir, MATERIAL_INDEX), emptyMaterialIndex());
-  return project;
-}
-async function readProject(workspaceRoot, projectId) {
-  const path6 = projectFile(workspaceRoot, projectId);
-  let raw;
-  try {
-    raw = await readJson2(path6);
-  } catch (error) {
-    if (error instanceof ProjectStoreError) throw error;
-    throw new ProjectStoreError(`cannot read project "${projectId}": ${error.code === "ENOENT" ? "no such project" : error.message}`);
-  }
-  const migrated = migrate(raw);
-  return validateProject(migrated);
-}
-function withoutEmptyChains(project) {
-  const clean = { ...project };
-  if (Array.isArray(clean.masterFx) && clean.masterFx.length === 0) delete clean.masterFx;
-  clean.tracks = (project.tracks ?? []).map((track) => {
-    const next = { ...track };
-    if (Array.isArray(next.fx) && next.fx.length === 0) delete next.fx;
-    next.items = (track.items ?? []).map((item) => {
-      const copy = { ...item };
-      if (Array.isArray(copy.fx) && copy.fx.length === 0) delete copy.fx;
-      return copy;
-    });
-    return next;
-  });
-  return clean;
-}
-async function saveProject(workspaceRoot, project, { by = "user", note: note2 = "" } = {}) {
-  const stamped = stampForSave(project, { by, note: note2 });
-  validateProject(stamped);
-  await atomicWriteJson(projectFile(workspaceRoot, stamped.id), withoutEmptyChains(stamped));
-  return stamped;
-}
-function draftFile(workspaceRoot, projectId) {
-  return join14(projectDir(workspaceRoot, projectId), "project.draft.json");
-}
-async function readDraft(workspaceRoot, projectId) {
-  try {
-    const raw = await readJson2(draftFile(workspaceRoot, projectId));
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
-  } catch {
-    return null;
-  }
-}
-async function writeDraft(workspaceRoot, projectId, project) {
-  await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
-}
-async function deleteDraft(workspaceRoot, projectId) {
-  await rm4(draftFile(workspaceRoot, projectId), { force: true });
-}
-async function readMaterialIndex(workspaceRoot, projectId) {
-  const path6 = join14(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
-  try {
-    const raw = await readJson2(path6);
-    return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
-  } catch (error) {
-    if (error instanceof ProjectStoreError) throw error;
-    if (error.code === "ENOENT") return emptyMaterialIndex();
-    throw error;
-  }
-}
-async function writeMaterialIndex(workspaceRoot, projectId, index) {
-  const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
-  await atomicWriteJson(join14(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
-  return value;
-}
-async function listProjects(workspaceRoot) {
-  const root2 = projectsRoot(workspaceRoot);
-  let entries;
-  try {
-    entries = await readdir6(root2, { withFileTypes: true });
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-  const rows = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    try {
-      const project = await readProject(workspaceRoot, entry.name);
-      const info = await stat9(projectFile(workspaceRoot, entry.name));
-      let materialCount = 0;
-      try {
-        const index = await readMaterialIndex(workspaceRoot, entry.name);
-        materialCount = (index.materials ?? []).length;
-      } catch {
-      }
-      let hasDraft = false;
-      try {
-        await stat9(draftFile(workspaceRoot, entry.name));
-        hasDraft = true;
-      } catch {
-      }
-      rows.push({
-        id: project.id,
-        name: project.name,
-        durationSec: project.durationSec,
-        trackCount: project.tracks.length,
-        materialCount,
-        hasVideo: Boolean(project.video),
-        hasDraft,
-        modifiedAt: project.modifiedAt,
-        mtimeMs: info.mtimeMs
-      });
-    } catch {
-    }
-  }
-  return rows.sort((a, b) => b.mtimeMs - a.mtimeMs);
-}
-async function projectExists(workspaceRoot, projectId) {
-  try {
-    const info = await stat9(projectFile(workspaceRoot, projectId));
-    return info.isFile();
-  } catch {
-    return false;
-  }
-}
-var ProjectStoreError;
-var init_store = __esm({
-  "src/project/store.js"() {
-    init_schema();
-    init_paths();
-    ProjectStoreError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectStoreError";
-      }
-    };
-  }
-});
-
 // src/audio/peaks.js
-import { readFile as readFile10, writeFile as writeFile9 } from "node:fs/promises";
+import { readFile as readFile5, writeFile as writeFile6 } from "node:fs/promises";
 function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER_SECOND } = {}) {
   const frames = channels?.[0]?.length ?? 0;
   if (!frames) throw new Error("computePeaks needs at least one non-empty channel");
@@ -2046,7 +2046,7 @@ function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER
   };
 }
 async function writePeaks(path6, series) {
-  await writeFile9(path6, `${JSON.stringify(series)}
+  await writeFile6(path6, `${JSON.stringify(series)}
 `, "utf8");
   return series;
 }
@@ -2073,8 +2073,8 @@ __export(materials_exports, {
   updateMaterial: () => updateMaterial,
   validateMaterial: () => validateMaterial
 });
-import { existsSync as existsSync11 } from "node:fs";
-import { readFile as readFile11, readdir as readdir7, rm as rm5, stat as stat10 } from "node:fs/promises";
+import { existsSync as existsSync7 } from "node:fs";
+import { readFile as readFile6, readdir as readdir6, rm as rm4, stat as stat8 } from "node:fs/promises";
 function findMaterial(index, materialId) {
   return (index?.materials ?? []).find((entry) => entry.id === materialId) ?? null;
 }
@@ -2164,12 +2164,12 @@ async function deleteMaterial(workspaceRoot, projectId, materialId, { deleteFile
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   if (deleteFiles) {
     const dir = projectDir(workspaceRoot, projectId);
-    await rm5(resolveInside(dir, entry.file), { force: true });
-    await rm5(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
+    await rm4(resolveInside(dir, entry.file), { force: true });
+    await rm4(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
     const sources = resolveInside(dir, SOURCES_DIR);
-    if (existsSync11(sources)) {
-      for (const name of await readdir7(sources)) {
-        if (name.startsWith(`${materialId}.`)) await rm5(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
+    if (existsSync7(sources)) {
+      for (const name of await readdir6(sources)) {
+        if (name.startsWith(`${materialId}.`)) await rm4(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
       }
     }
   }
@@ -2186,7 +2186,7 @@ async function ensureMaterialLevels(workspaceRoot, projectId, index) {
     let channels;
     let durationSec;
     try {
-      const wav = parseWav(await readFile11(resolveInside(dir, material.file)));
+      const wav = parseWav(await readFile6(resolveInside(dir, material.file)));
       channels = conformChannels(wav.channels, 2);
       durationSec = channels[0].length / wav.sampleRate;
     } catch {
@@ -2205,7 +2205,7 @@ async function materialPath(workspaceRoot, projectId, materialId) {
   const entry = findMaterial(index, materialId);
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   const path6 = resolveInside(projectDir(workspaceRoot, projectId), entry.file);
-  await stat10(path6);
+  await stat8(path6);
   return path6;
 }
 var MaterialError;
@@ -2248,10 +2248,10 @@ function readNote2(raw, label) {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail2(`${label}\u4E0D\u662F\u6709\u6548\u5BF9\u8C61`);
   if (!isFiniteNumber(raw.start) || raw.start < 0) fail2(`${label}\u7684\u8D77\u59CB\u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 0 \u7684\u79D2\u6570`);
-  if (!isFiniteNumber(raw.dur) || raw.dur < MIN_NOTE_SEC - EPS2) fail2(`${label}\u7684\u65F6\u957F\u4E0D\u80FD\u77ED\u4E8E ${MIN_NOTE_SEC} \u79D2`);
+  if (!isFiniteNumber(raw.dur) || raw.dur < MIN_NOTE_SEC - EPS4) fail2(`${label}\u7684\u65F6\u957F\u4E0D\u80FD\u77ED\u4E8E ${MIN_NOTE_SEC} \u79D2`);
   if (!Number.isInteger(raw.midi) || raw.midi < 0 || raw.midi > 127) fail2(`${label}\u7684\u97F3\u9AD8\u5FC5\u987B\u662F 0-127 \u7684\u6574\u6570`);
   const note2 = { start: round6(raw.start), dur: round6(raw.dur), midi: raw.midi, lyric: readLyric2(raw.lyric, label) };
-  if (note2.start + note2.dur > MAX_SCORE_SECONDS + EPS2) fail2(`${label}\u8D85\u51FA\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
+  if (note2.start + note2.dur > MAX_SCORE_SECONDS + EPS4) fail2(`${label}\u8D85\u51FA\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
   if (raw.id !== void 0) {
     if (typeof raw.id !== "string" || !NOTE_ID.test(raw.id)) fail2(`${label}\u7684\u6807\u8BC6\u65E0\u6548`);
     note2.id = raw.id;
@@ -2295,7 +2295,7 @@ function derivePhrases(notes, {
   const blocks = [];
   let current = null;
   for (const note2 of sorted) {
-    if (current && note2.start <= current.scoreEnd + maxGapSec + EPS2) {
+    if (current && note2.start <= current.scoreEnd + maxGapSec + EPS4) {
       current.scoreEnd = Math.max(current.scoreEnd, note2.start + note2.dur);
       current.notes.push(note2);
       continue;
@@ -2306,7 +2306,7 @@ function derivePhrases(notes, {
   const cut = (piece) => {
     const from = piece[0].start;
     const to = piece[piece.length - 1].start + piece[piece.length - 1].dur;
-    if (!(maxSpanSec > 0) || to - from <= maxSpanSec + EPS2 || piece.length < 2) return [piece];
+    if (!(maxSpanSec > 0) || to - from <= maxSpanSec + EPS4 || piece.length < 2) return [piece];
     const candidates = [];
     for (let index = 1; index < piece.length; index++) {
       const attack = piece[index].start;
@@ -2351,12 +2351,12 @@ function readPhrases(raw, notes, materialDurationSec) {
     if (!phrase || typeof phrase !== "object" || Array.isArray(phrase)) fail2(`${label}\u4E0D\u662F\u6709\u6548\u5BF9\u8C61`);
     const scoreStart = isFiniteNumber(phrase.scoreStart) ? phrase.scoreStart : phrase.start;
     const scoreEnd = isFiniteNumber(phrase.scoreEnd) ? phrase.scoreEnd : phrase.end;
-    if (!isFiniteNumber(scoreStart) || scoreStart < -EPS2) fail2(`${label}\u7684\u8D77\u70B9\u65E0\u6548`);
-    if (!isFiniteNumber(scoreEnd) || scoreEnd <= scoreStart + EPS2) fail2(`${label}\u7684\u7EC8\u70B9\u5FC5\u987B\u665A\u4E8E\u8D77\u70B9`);
+    if (!isFiniteNumber(scoreStart) || scoreStart < -EPS4) fail2(`${label}\u7684\u8D77\u70B9\u65E0\u6548`);
+    if (!isFiniteNumber(scoreEnd) || scoreEnd <= scoreStart + EPS4) fail2(`${label}\u7684\u7EC8\u70B9\u5FC5\u987B\u665A\u4E8E\u8D77\u70B9`);
     const materialStart = isFiniteNumber(phrase.materialStart) ? phrase.materialStart : scoreStart;
     const materialEnd = isFiniteNumber(phrase.materialEnd) ? phrase.materialEnd : scoreEnd;
-    if (materialStart < -EPS2) fail2(`${label}\u7684\u7D20\u6750\u8D77\u70B9\u65E0\u6548`);
-    if (materialEnd < materialStart - EPS2) fail2(`${label}\u7684\u7D20\u6750\u7EC8\u70B9\u4E0D\u80FD\u65E9\u4E8E\u8D77\u70B9`);
+    if (materialStart < -EPS4) fail2(`${label}\u7684\u7D20\u6750\u8D77\u70B9\u65E0\u6548`);
+    if (materialEnd < materialStart - EPS4) fail2(`${label}\u7684\u7D20\u6750\u7EC8\u70B9\u4E0D\u80FD\u65E9\u4E8E\u8D77\u70B9`);
     return {
       index,
       scoreStart: round6(scoreStart),
@@ -2366,7 +2366,7 @@ function readPhrases(raw, notes, materialDurationSec) {
     };
   });
   for (const phrase of phrases) {
-    if (phrase.scoreStart > materialDurationSec + EPS2) fail2("\u5206\u53E5\u8D85\u51FA\u4E86\u7D20\u6750\u65F6\u957F");
+    if (phrase.scoreStart > materialDurationSec + EPS4) fail2("\u5206\u53E5\u8D85\u51FA\u4E86\u7D20\u6750\u65F6\u957F");
   }
   return phrases.sort((a, b) => a.materialStart - b.materialStart).map((phrase, index) => ({ ...phrase, index }));
 }
@@ -2382,7 +2382,7 @@ function normalizeScore(raw, { materialId } = {}) {
   const scoreEnd = notesEndSec(notes);
   const durationSec = isFiniteNumber(raw.durationSec) ? raw.durationSec : Math.max(scoreEnd, 0);
   if (!isFiniteNumber(durationSec) || durationSec <= 0) fail2("\u8C31\u7684\u65F6\u957F\u5FC5\u987B\u662F\u6B63\u6570\u79D2");
-  if (durationSec > MAX_SCORE_SECONDS + EPS2) fail2(`\u8C31\u8D85\u8FC7\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
+  if (durationSec > MAX_SCORE_SECONDS + EPS4) fail2(`\u8C31\u8D85\u8FC7\u4E86 ${MAX_SCORE_SECONDS / 60} \u5206\u949F\u4E0A\u9650`);
   const materialDurationSec = isFiniteNumber(raw.materialDurationSec) ? raw.materialDurationSec : durationSec;
   if (materialDurationSec <= 0) fail2("\u7D20\u6750\u65F6\u957F\u5FC5\u987B\u662F\u6B63\u6570\u79D2");
   let seq = Number.isInteger(raw.seq) && raw.seq > 0 ? raw.seq : 1;
@@ -2442,7 +2442,7 @@ function buildScore({
 function scoreRelPath(materialId) {
   return `${SOURCES_DIR}/${assertId(materialId, "material id")}.score.json`;
 }
-var SCORE_KIND, SCORE_VERSION, MAX_SCORE_NOTES, MAX_SCORE_SECONDS, MIN_NOTE_SEC, MAX_LYRIC_LENGTH2, NOTE_ID, EPS2, ScoreError2;
+var SCORE_KIND, SCORE_VERSION, MAX_SCORE_NOTES, MAX_SCORE_SECONDS, MIN_NOTE_SEC, MAX_LYRIC_LENGTH2, NOTE_ID, EPS4, ScoreError2;
 var init_score = __esm({
   "src/project/score.js"() {
     init_paths();
@@ -2455,7 +2455,7 @@ var init_score = __esm({
     MIN_NOTE_SEC = 0.02;
     MAX_LYRIC_LENGTH2 = 64;
     NOTE_ID = /^n[1-9][0-9]*$/;
-    EPS2 = 1e-6;
+    EPS4 = 1e-6;
     ScoreError2 = class extends Error {
       constructor(message) {
         super(message);
@@ -2466,24 +2466,24 @@ var init_score = __esm({
 });
 
 // src/project/import.js
-import { spawn as spawn8 } from "node:child_process";
-import { copyFile as copyFile4, mkdir as mkdir10, readFile as readFile12, rename as rename8, stat as stat11, writeFile as writeFile10 } from "node:fs/promises";
-import { basename as basename13, extname as extname5, isAbsolute as isAbsolute6, resolve as resolve12 } from "node:path";
+import { spawn as spawn9 } from "node:child_process";
+import { copyFile as copyFile4, mkdir as mkdir15, readFile as readFile16, rename as rename10, stat as stat12, writeFile as writeFile14 } from "node:fs/promises";
+import { basename as basename15, extname as extname7, isAbsolute as isAbsolute9, resolve as resolve15 } from "node:path";
 function kindOfFile(path6) {
-  const ext = extname5(String(path6)).toLowerCase();
+  const ext = extname7(String(path6)).toLowerCase();
   if (VIDEO_EXTENSIONS.has(ext)) return "video";
   if (AUDIO_EXTENSIONS.has(ext)) return "audio";
   return null;
 }
 async function readWavChannels(path6) {
-  const wav = parseWav(await readFile12(path6));
+  const wav = parseWav(await readFile16(path6));
   let channels = conformChannels(wav.channels, IMPORT_CHANNELS);
   if (wav.sampleRate !== IMPORT_SAMPLE_RATE) channels = resample(channels, wav.sampleRate, IMPORT_SAMPLE_RATE);
   return { channels, durationSec: channels[0].length / IMPORT_SAMPLE_RATE };
 }
 function run(command, args, { signal } = {}) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn8(command, args, { windowsHide: true, signal });
+    const child = spawn9(command, args, { windowsHide: true, signal });
     let stderr = "";
     child.stderr?.on("data", (chunk2) => {
       stderr += chunk2;
@@ -2499,7 +2499,7 @@ function probeMediaDuration(command, file, { signal } = {}) {
   return new Promise((resolvePromise) => {
     let child;
     try {
-      child = spawn8(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal });
+      child = spawn9(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal });
     } catch {
       resolvePromise(null);
       return;
@@ -2520,7 +2520,7 @@ function probeMediaDuration(command, file, { signal } = {}) {
 async function assertReadableFile(path6) {
   let info;
   try {
-    info = await stat11(path6);
+    info = await stat12(path6);
   } catch {
     throw new ImportError(`cannot import "${path6}": no such file`);
   }
@@ -2529,7 +2529,7 @@ async function assertReadableFile(path6) {
   return info;
 }
 async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { signal } = {}) {
-  await mkdir10(resolve12(targetPath, ".."), { recursive: true });
+  await mkdir15(resolve15(targetPath, ".."), { recursive: true });
   try {
     await run(ffmpegCommand, [
       "-y",
@@ -2549,14 +2549,14 @@ async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { 
     ], { signal });
   } catch (error) {
     throw new ImportError(
-      `converting "${basename13(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
+      `converting "${basename15(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
       { stderr: error.stderr ?? "" }
     );
   }
 }
 async function isAlreadyInternalFormat(path6) {
   try {
-    const wav = parseWav(await readFile12(path6));
+    const wav = parseWav(await readFile16(path6));
     return wav.sampleRate === IMPORT_SAMPLE_RATE && wav.channels.length === IMPORT_CHANNELS;
   } catch {
     return false;
@@ -2564,7 +2564,7 @@ async function isAlreadyInternalFormat(path6) {
 }
 async function pathExists(path6) {
   try {
-    await stat11(path6);
+    await stat12(path6);
     return true;
   } catch {
     return false;
@@ -2574,29 +2574,29 @@ async function readAudioForPeaks(path6) {
   try {
     return await readWavChannels(path6);
   } catch (error) {
-    throw new ImportError(`the internal copy ${basename13(path6)} is not a readable WAV: ${error.message}`);
+    throw new ImportError(`the internal copy ${basename15(path6)} is not a readable WAV: ${error.message}`);
   }
 }
 async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: findFfmpeg2, signal } = {}) {
   const project = await readProject(workspaceRoot, projectId);
   const dir = projectDir(workspaceRoot, projectId);
-  const from = isAbsolute6(sourcePath) ? sourcePath : resolve12(workspaceRoot, sourcePath);
+  const from = isAbsolute9(sourcePath) ? sourcePath : resolve15(workspaceRoot, sourcePath);
   await assertReadableFile(from);
   const role = kindOfFile(from);
-  if (!role) throw new ImportError(`unsupported file type "${extname5(from) || "(no extension)"}" for ${basename13(from)}`);
+  if (!role) throw new ImportError(`unsupported file type "${extname7(from) || "(no extension)"}" for ${basename15(from)}`);
   const ffmpeg = findFfmpeg2?.() ?? null;
   const id = newMaterialId();
-  const ext = extname5(from).toLowerCase().replace(/^\./, "") || "bin";
+  const ext = extname7(from).toLowerCase().replace(/^\./, "") || "bin";
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
-  await mkdir10(resolve12(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir10(resolve12(dir, SOURCES_DIR), { recursive: true });
+  await mkdir15(resolve15(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir15(resolve15(dir, SOURCES_DIR), { recursive: true });
   await copyFile4(from, resolveInside(dir, `${SOURCES_DIR}/${id}.orig.${ext}`));
   if (role === "video") {
     if (!ffmpeg) throw new ImportError("ffmpeg not found; importing a video needs it to read its duration and sound track (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
     const videoName = `${id}.${ext}`;
     const videoCopy = resolveInside(dir, `${VIDEO_DIR}/${videoName}`);
-    await mkdir10(resolve12(dir, VIDEO_DIR), { recursive: true });
+    await mkdir15(resolve15(dir, VIDEO_DIR), { recursive: true });
     await copyFile4(from, videoCopy);
     try {
       const remux = `${videoCopy}.faststart.mp4`;
@@ -2615,11 +2615,11 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         "+faststart",
         remux
       ], { signal });
-      await rename8(remux, videoCopy);
+      await rename10(remux, videoCopy);
     } catch {
     }
     const durationSec = await probeMediaDuration(ffmpeg.command, videoCopy, { signal });
-    if (!durationSec) throw new ImportError(`could not read the duration of "${basename13(from)}"`);
+    if (!durationSec) throw new ImportError(`could not read the duration of "${basename15(from)}"`);
     let material2 = null;
     let peaksRelPath = null;
     try {
@@ -2639,12 +2639,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         sampleRate: IMPORT_SAMPLE_RATE,
         channels: IMPORT_CHANNELS,
         kind: "video-audio",
-        bytes: (await stat11(materialCopy)).size,
+        bytes: (await stat12(materialCopy)).size,
         peakDb: analysis2.peakDb,
         rmsDb: analysis2.rmsDb,
         source: {
           kind: "imported",
-          originalName: basename13(from),
+          originalName: basename15(from),
           originalFormat: ext,
           importedAt: nowIso(),
           original: `${SOURCES_DIR}/${id}.orig.${ext}`,
@@ -2653,7 +2653,7 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
       });
     }
     const updated = { ...project, video: { path: `${VIDEO_DIR}/${videoName}`, durationSec, locked: true } };
-    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename13(from)}` });
+    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename15(from)}` });
     return { material: material2, video: updated.video, peaks: peaksRelPath, silent: material2 === null };
   }
   const canCopy = ext === "wav" && await isAlreadyInternalFormat(from);
@@ -2661,7 +2661,7 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
     await copyFile4(from, materialCopy);
   } else {
     if (!ffmpeg) {
-      throw new ImportError(`ffmpeg not found; importing ${basename13(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
+      throw new ImportError(`ffmpeg not found; importing ${basename15(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
     }
     await convertToInternalFormat(ffmpeg.command, from, materialCopy, { signal });
   }
@@ -2675,12 +2675,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind: "imported",
-    bytes: (await stat11(materialCopy)).size,
+    bytes: (await stat12(materialCopy)).size,
     peakDb: analysis.peakDb,
     rmsDb: analysis.rmsDb,
     source: {
       kind: "imported",
-      originalName: basename13(from),
+      originalName: basename15(from),
       originalFormat: ext,
       importedAt: nowIso(),
       original: `${SOURCES_DIR}/${id}.orig.${ext}`
@@ -2703,8 +2703,8 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
   await assertReadableFile(sourcePath);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir10(resolve12(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir10(resolve12(dir, SOURCES_DIR), { recursive: true });
+  await mkdir15(resolve15(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir15(resolve15(dir, SOURCES_DIR), { recursive: true });
   await copyFile4(sourcePath, materialCopy);
   const decoded = await readAudioForPeaks(materialCopy);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
@@ -2713,14 +2713,14 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
   let snapshotRel = null;
   if (snapshot && snapshotKind) {
     snapshotRel = `${SOURCES_DIR}/${id}.${snapshotKind}.json`;
-    await writeFile10(resolveInside(dir, snapshotRel), `${JSON.stringify(snapshot, null, 2)}
+    await writeFile14(resolveInside(dir, snapshotRel), `${JSON.stringify(snapshot, null, 2)}
 `, "utf8");
   }
   let scoreRel = null;
   if (score) {
     const normalized = normalizeScore(score, { materialId: id });
     scoreRel = `${SOURCES_DIR}/${id}.score.json`;
-    await writeFile10(resolveInside(dir, scoreRel), `${JSON.stringify(normalized, null, 2)}
+    await writeFile14(resolveInside(dir, scoreRel), `${JSON.stringify(normalized, null, 2)}
 `, "utf8");
   }
   const material = await registerMaterial(workspaceRoot, projectId, {
@@ -2730,7 +2730,7 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind,
-    bytes: (await stat11(materialCopy)).size,
+    bytes: (await stat12(materialCopy)).size,
     // A caller that already walked these samples hands its numbers over; the
     // import measures only when it was given none (improvement plan 03, I-36).
     peakDb: peakDb === void 0 ? analysis.peakDb : peakDb,
@@ -2770,8 +2770,8 @@ var init_import = __esm({
 });
 
 // src/audio/freesound.js
-import { mkdir as mkdir11, readFile as readFile13, rename as rename9, rm as rm6, stat as stat12, writeFile as writeFile11 } from "node:fs/promises";
-import { join as join15, resolve as resolve13 } from "node:path";
+import { mkdir as mkdir16, readFile as readFile17, rename as rename11, rm as rm9, stat as stat13, writeFile as writeFile15 } from "node:fs/promises";
+import { join as join20, resolve as resolve16 } from "node:path";
 function freesoundBaseUrl() {
   const override = process.env.ANYAUDIO_FREESOUND_BASE;
   if (override && override.trim()) return override.trim().replace(/\/+$/, "");
@@ -2779,7 +2779,7 @@ function freesoundBaseUrl() {
 }
 function remoteCacheDir() {
   const override = process.env.ANYAUDIO_SFX_REMOTE_DIR;
-  if (override && override.trim()) return resolve13(override.trim());
+  if (override && override.trim()) return resolve16(override.trim());
   return storagePath("sfx-remote");
 }
 function decodeEntities(text4) {
@@ -2863,17 +2863,17 @@ async function searchFreesound(query, { limit = 10, signal, fetchImpl = fetch } 
   };
 }
 function cachePath(soundId) {
-  return join15(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
+  return join20(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
 }
 async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   const soundId = Number(sound?.soundId);
   if (!Number.isFinite(soundId) || soundId <= 0) throw new FreesoundError("a sound id is required");
   const target = cachePath(soundId);
-  const existing = await stat12(target).catch(() => null);
+  const existing = await stat13(target).catch(() => null);
   if (existing?.isFile() && existing.size > 0) return { path: target, cached: true };
   const url = String(sound.previewUrl ?? "");
   if (!url) throw new FreesoundError(`sound ${soundId} has no preview url`);
-  await mkdir11(join15(remoteCacheDir(), String(soundId)), { recursive: true });
+  await mkdir16(join20(remoteCacheDir(), String(soundId)), { recursive: true });
   const partial = `${target}.part`;
   let response;
   try {
@@ -2884,8 +2884,8 @@ async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   if (!response.ok) throw new FreesoundError(`the preview for sound ${soundId} answered ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length === 0) throw new FreesoundError(`the preview for sound ${soundId} was empty`);
-  await writeFile11(partial, bytes);
-  await rename9(partial, target);
+  await writeFile15(partial, bytes);
+  await rename11(partial, target);
   return { path: target, cached: false, bytes: bytes.length };
 }
 function remoteSource(sound, { fetchedAt = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
@@ -2918,14 +2918,14 @@ var init_freesound = __esm({
 var library_import_exports = {};
 __export(library_import_exports, {
   LibraryImportError: () => LibraryImportError,
-  basename: () => basename14,
+  basename: () => basename16,
   findLibraryMaterial: () => findLibraryMaterial,
   importLibraryMaterial: () => importLibraryMaterial,
   importRemoteMaterial: () => importRemoteMaterial,
   probeMediaDuration: () => probeMediaDuration
 });
-import { mkdir as mkdir12, readFile as readFile14, stat as stat13 } from "node:fs/promises";
-import { basename as basename14, join as join16 } from "node:path";
+import { mkdir as mkdir17, readFile as readFile18, stat as stat14 } from "node:fs/promises";
+import { basename as basename16, join as join21 } from "node:path";
 function run2(command, args, { signal } = {}) {
   return new Promise((resolvePromise, reject) => {
     import("node:child_process").then(({ spawn: spawn12 }) => {
@@ -2951,10 +2951,10 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const index = await readMaterialIndex(workspaceRoot, projectId);
   const existing = findLibraryMaterial(index, sound.packId, sound.name);
   if (existing) return { material: existing, reused: true };
-  const sourcePath = join16(packDir, sound.file);
+  const sourcePath = join21(packDir, sound.file);
   let info;
   try {
-    info = await stat13(sourcePath);
+    info = await stat14(sourcePath);
   } catch {
     throw new LibraryImportError(
       `the library file for "${sound.packId}/${sound.name}" is missing (${sound.file}); reinstall the pack`
@@ -2972,7 +2972,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir12(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir17(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -2991,7 +2991,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile14(materialCopy));
+    const wav = parseWav(await readFile18(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -3036,7 +3036,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir12(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir17(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -3055,7 +3055,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile14(materialCopy));
+    const wav = parseWav(await readFile18(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -5594,7 +5594,7 @@ var require_websocket = __commonJS({
     var http2 = __require("http");
     var net = __require("net");
     var tls = __require("tls");
-    var { randomBytes: randomBytes2, createHash: createHash5 } = __require("crypto");
+    var { randomBytes: randomBytes2, createHash: createHash9 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -6275,7 +6275,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash5("sha1").update(key + GUID).digest("base64");
+        const digest = createHash9("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -6644,7 +6644,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http2 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash5 } = __require("crypto");
+    var { createHash: createHash9 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -6951,7 +6951,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash5("sha1").update(key + GUID).digest("base64");
+        const digest = createHash9("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -7138,7 +7138,7 @@ var require_edge_tts = __commonJS({
           },
           agent: this.proxy ? new https_proxy_agent_1.HttpsProxyAgent(this.proxy) : void 0
         });
-        return new Promise((resolve17, reject) => {
+        return new Promise((resolve21, reject) => {
           wsConnect.on("open", () => {
             wsConnect.send(`Content-Type:application/json; charset=utf-8\r
 Path:speech.config\r
@@ -7158,7 +7158,7 @@ Path:speech.config\r
             }
           }
         `);
-            resolve17(wsConnect);
+            resolve21(wsConnect);
           });
           wsConnect.on("error", (err) => {
             reject(err);
@@ -7189,7 +7189,7 @@ Path:speech.config\r
       }
       async ttsPromise(text4, audioPath) {
         const _wsConnect = await this._connectWebSocket();
-        return new Promise((resolve17, reject) => {
+        return new Promise((resolve21, reject) => {
           let audioStream = (0, node_fs_1.createWriteStream)(audioPath);
           let subFile = [];
           let timeout = setTimeout(() => reject("Timed out"), this.timeout);
@@ -7209,7 +7209,7 @@ Path:speech.config\r
                     this._saveSubFile(subFile, text4, audioPath);
                   }
                   clearTimeout(timeout);
-                  resolve17();
+                  resolve21();
                 });
               } else if (message.includes("Path:audio.metadata")) {
                 try {
@@ -7250,8 +7250,8 @@ Path:ssml\r
         const _wsConnect = await this._connectWebSocket();
         const queue = [];
         let resolveWait = null;
-        const waitNext = () => new Promise((resolve17) => {
-          resolveWait = resolve17;
+        const waitNext = () => new Promise((resolve21) => {
+          resolveWait = resolve21;
         });
         let timeout = setTimeout(() => {
           if (resolveWait) {
@@ -7384,7 +7384,7 @@ var LAUNCHER_LOG = "launcher.log";
 var LOCK_STALE_MS = 5e3;
 var START_TIMEOUT_MS = 25e3;
 var SHELL_WAIT_MS = 12e3;
-var sleep = (ms) => new Promise((resolve17) => setTimeout(resolve17, ms));
+var sleep = (ms) => new Promise((resolve21) => setTimeout(resolve21, ms));
 function pluginVersion() {
   const candidates = [
     path3.resolve(HERE, "../../../.codebuddy-plugin/plugin.json"),
@@ -7601,7 +7601,7 @@ async function ensureBridge({ workspaceRoot }) {
 }
 
 // workbuddy/mcp/readiness.mjs
-import { readFile as readFile7 } from "node:fs/promises";
+import { readFile as readFile14 } from "node:fs/promises";
 
 // src/config.js
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
@@ -8810,8 +8810,9 @@ async function vst3Status(options = {}) {
 }
 
 // src/audio/ears-install.js
-import { createReadStream as createReadStream3, createWriteStream as createWriteStream3, existsSync as existsSync4, readFileSync as readFileSync6 } from "node:fs";
 init_storage();
+import { createReadStream as createReadStream3, createWriteStream as createWriteStream3, existsSync as existsSync4, readFileSync as readFileSync6 } from "node:fs";
+import { createHash as createHash3 } from "node:crypto";
 import { spawn as spawn4 } from "node:child_process";
 import { copyFile as copyFile2, mkdir as mkdir4, mkdtemp as mkdtemp2, open as open2, readdir as readdir4, rename as rename4, rm as rm2, stat as stat5, statfs, writeFile as writeFile3 } from "node:fs/promises";
 import { basename as basename5, dirname as dirname4, join as join7, resolve as resolve5 } from "node:path";
@@ -8836,6 +8837,8 @@ var WHISPER_EN_REPO = "Systran/faster-whisper-medium";
 var WHISPER_EN_REV = "08e178d48790749d25932bbc082711ddcfdfbc4f";
 var WHISPER_EN_MIRROR = "https://modelscope.cn/models/pengzhendong/faster-whisper-medium/resolve/master";
 var WHISPER_SMALL_DIR = "models/whisper/faster-whisper-small";
+var MUSIC_REPO = "nilsbc/beat-this-onnx";
+var MUSIC_REV = "0d66b58ee1b3b42ec5e82334949626295f3ed82b";
 var FUNASR_ASR = "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch";
 var FUNASR_VAD = "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch";
 var FUNASR_PUNC = "iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch";
@@ -8866,9 +8869,9 @@ var RUNTIME_SHA = "e23fe5b16926de1d81661b1a97352e89fb167549c55a6825796ccd0f32ec7
 function mb(bytes) {
   return Math.round(bytes / (1024 * 1024) * 10) / 10;
 }
-var EARS_STATUS_SCHEMA = 2;
-function modelFile(path6, bytes, sha256) {
-  return { path: path6, bytes, sha256 };
+var EARS_STATUS_SCHEMA = 3;
+function modelFile(path6, bytes, sha2562) {
+  return { path: path6, bytes, sha256: sha2562 };
 }
 function defaultManifest2() {
   const uvr = "UVR-MDX-NET-Voc_FT.onnx";
@@ -8880,6 +8883,8 @@ function defaultManifest2() {
   const game = (file) => `${HF}/${GAME_REPO}/resolve/${GAME_REV}/${file}`;
   const gameMirror = (file) => `${HF_MIRROR}/${GAME_REPO}/resolve/${GAME_REV}/${file}`;
   const funasr = (repo) => (file) => funasrUrl(repo, file);
+  const music = (file) => `${HF}/${MUSIC_REPO}/resolve/${MUSIC_REV}/${file}`;
+  const musicMirror = (file) => `${HF_MIRROR}/${MUSIC_REPO}/resolve/${MUSIC_REV}/${file}`;
   const separate = [
     { ...modelFile("models/uvr/UVR-MDX-NET-Voc_FT.onnx", 66762490, "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111"), urls: [GH_PROXIES[0] + uvrFile, GH_PROXIES[1] + uvrFile, uvrFile] }
   ];
@@ -8929,6 +8934,10 @@ function defaultManifest2() {
     root: "GAME-1.0.3-large-onnx",
     urls: [GH_PROXIES[0] + GAME_ZIP, GH_PROXIES[1] + GAME_ZIP, GAME_ZIP]
   };
+  const musicFiles = [
+    { ...modelFile("models/music/logmel.onnx", 4468830, "f5afa499f5a42b05ea89a214561170cd4b76f92d67d3227f7c9833e8d79bbb43"), urls: [musicMirror("logmel.onnx"), music("logmel.onnx")] },
+    { ...modelFile("models/music/beat_this_final0.onnx", 83162700, "a7e2c68b27f9db6a73416017f784ea8551a01373f4955a98db018827760c4a14"), urls: [musicMirror("beat_this_final0.onnx"), music("beat_this_final0.onnx")] }
+  ];
   const runtime = {
     file: "cpython-3.12.16+20261110-x86_64-pc-windows-msvc-install_only.tar.gz",
     bytes: 47e6,
@@ -8962,7 +8971,8 @@ function defaultManifest2() {
         env: { id: "zh", dir: "zh-env", pipPackages: ZH_PIP_SPECS },
         dirs: { asr: "models/funasr/asr", vad: "models/funasr/vad", punc: "models/funasr/punc" }
       },
-      { id: "score", mb: mb(sum(score)), files: score, archive: scoreArchive }
+      { id: "score", mb: mb(sum(score)), files: score, archive: scoreArchive },
+      { id: "music", mb: mb(sum(musicFiles)), files: musicFiles, dir: "models/music" }
     ],
     legacy: { id: "transcribe-small", dir: WHISPER_SMALL_DIR, mb: mb(sum(legacy)), files: legacy }
   };
@@ -8999,6 +9009,7 @@ function earsPaths(root2, manifest = defaultManifest2()) {
     whisperLegacy: join7(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
     funasr: { asr: null, vad: null, punc: null },
     game: null,
+    music: null,
     zhPython: earsZhPython(root2),
     zhEnv: join7(root2, "zh-env"),
     zhDeps: join7(root2, "zh-env", "deps.ok"),
@@ -9008,6 +9019,7 @@ function earsPaths(root2, manifest = defaultManifest2()) {
     if (component.id === "separate") out.uvr = join7(root2, component.files[0].path);
     if (component.id === "transcribe") out.whisper = join7(root2, component.dir);
     if (component.id === "score") out.game = dirname4(join7(root2, component.files[0].path));
+    if (component.id === "music") out.music = join7(root2, component.dir);
     if (component.id === "transcribe-zh") {
       for (const key of Object.keys(out.funasr)) out.funasr[key] = join7(root2, component.dirs[key]);
     }
@@ -9029,6 +9041,11 @@ async function fileSize(path6) {
     return 0;
   }
 }
+async function sha256File2(path6) {
+  const hash = createHash3("sha256");
+  for await (const chunk2 of createReadStream3(path6)) hash.update(chunk2);
+  return hash.digest("hex");
+}
 async function earsStatus(options = {}) {
   const root2 = earsRoot(options);
   const manifest = options.manifest ?? defaultManifest2();
@@ -9040,9 +9057,18 @@ async function earsStatus(options = {}) {
     for (const spec of component.files) {
       const path6 = join7(root2, spec.path);
       const size = await fileSize(path6);
-      files.push({ path: path6, present: size > 0, bytes: spec.bytes, actualBytes: size });
+      const sizeMatches = size > 0 && size === spec.bytes;
+      const digestMatches = sizeMatches ? !spec.sha256 || await sha256File2(path6) === spec.sha256 : false;
+      files.push({
+        path: path6,
+        present: size > 0,
+        bytes: spec.bytes,
+        actualBytes: size,
+        sizeMatches,
+        ...spec.sha256 ? { digestMatches } : {}
+      });
     }
-    const filesInstalled = files.every((file) => file.present && file.actualBytes === file.bytes);
+    const filesInstalled = files.every((file) => file.present && file.actualBytes === file.bytes && (file.digestMatches === void 0 || file.digestMatches));
     const presentBytes = files.reduce((total, file) => total + file.actualBytes, 0);
     let env = null;
     if (component.env) {
@@ -9061,9 +9087,18 @@ async function earsStatus(options = {}) {
       };
     }
     const installed = filesInstalled && (!env || env.ready);
+    const missingModelMb = component.files.reduce((total, spec) => {
+      const file = files.find((entry) => entry.path === join7(root2, spec.path));
+      const intact = file?.sizeMatches && file?.digestMatches !== false;
+      return total + (intact ? 0 : spec.bytes / (1024 * 1024));
+    }, 0);
+    const costMb = Math.round((missingModelMb + (env && !env.ready ? component.pipMb ?? 0 : 0)) * 10) / 10;
+    const state = installed ? "ready" : filesInstalled && env ? "env-missing" : files.some((file) => file.present) || env?.runtimeInstalled ? "partial" : "missing";
     components.push({
       id: component.id,
       mb: component.mb,
+      costMb,
+      state,
       installed,
       filesInstalled,
       files,
@@ -9081,6 +9116,8 @@ async function earsStatus(options = {}) {
   const base = {
     id: "base",
     installed: runtimeInstalled && depsReady,
+    state: runtimeInstalled && depsReady ? "ready" : runtimeInstalled ? "partial" : "missing",
+    costMb: runtimeInstalled && depsReady ? 0 : runtimeInstalled ? manifest.base.pipMb : manifest.base.mb,
     runtimeInstalled,
     depsReady,
     python,
@@ -9100,7 +9137,10 @@ async function earsStatus(options = {}) {
     transcribeEn: englishReady,
     transcribeZh: chineseReady,
     "transcribe-zh": chineseReady,
-    score: base.installed && Boolean(installedById.get("score"))
+    score: base.installed && Boolean(installedById.get("score")),
+    // Beats and bars need the beat model on top of the base runtime; the chord
+    // and key part of a music analysis runs on numpy/scipy alone.
+    music: base.installed && Boolean(installedById.get("music"))
   };
   ready.transcription = ready.transcribe;
   const legacy = await legacyInstalled(root2, manifest);
@@ -9158,28 +9198,7627 @@ async function probePython(python) {
 }
 
 // src/tools/ears.js
-import { existsSync as existsSync8, readFileSync as readFileSync8 } from "node:fs";
-import { basename as basename9, isAbsolute as isAbsolute4, join as join11, resolve as resolve9 } from "node:path";
+import { existsSync as existsSync15, readFileSync as readFileSync12 } from "node:fs";
+import { mkdir as mkdir12, rm as rm8, writeFile as writeFile11 } from "node:fs/promises";
+import { basename as basename12, dirname as dirname13, isAbsolute as isAbsolute8, join as join18, resolve as resolve13 } from "node:path";
 
 // src/audio/ears-process.js
-import { spawn as spawn5 } from "node:child_process";
-import { spawnSync } from "node:child_process";
-import { existsSync as existsSync5, readFileSync as readFileSync7 } from "node:fs";
-import { mkdir as mkdir5, mkdtemp as mkdtemp3, open as open3, rm as rm3, writeFile as writeFile4 } from "node:fs/promises";
-import { basename as basename6, dirname as dirname5, extname as extname2, isAbsolute, join as join8, resolve as resolve6 } from "node:path";
-import { tmpdir as tmpdir4 } from "node:os";
+import { spawn as spawn7 } from "node:child_process";
+import { spawnSync as spawnSync2 } from "node:child_process";
+import { existsSync as existsSync13, readFileSync as readFileSync11 } from "node:fs";
+import { mkdir as mkdir11, mkdtemp as mkdtemp4, open as open3, rm as rm7, writeFile as writeFile10 } from "node:fs/promises";
+import { basename as basename10, dirname as dirname12, extname as extname4, isAbsolute as isAbsolute6, join as join16, resolve as resolve11 } from "node:path";
+import { tmpdir as tmpdir5 } from "node:os";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-var here = dirname5(fileURLToPath2(import.meta.url));
-var DEFAULT_WORKER = resolve6(here, "..", "..", "engine", "ears_worker.py");
-var ZH_WORKER = resolve6(here, "..", "..", "engine", "ears_funasr.py");
-var EARS_TASKS = ["separate", "transcribe", "score"];
+
+// src/audio/ears-store.js
+init_paths();
+init_store();
+import { createHash as createHash7 } from "node:crypto";
+import { existsSync as existsSync12, readFileSync as readFileSync10, realpathSync, statSync as statSync3 } from "node:fs";
+import { mkdir as mkdir10, readdir as readdir7, readFile as readFile10, rename as rename7, writeFile as writeFile9 } from "node:fs/promises";
+import { basename as basename9, dirname as dirname11, extname as extname3, isAbsolute as isAbsolute5, join as join15, relative as relative3, resolve as resolve10, sep as sep2 } from "node:path";
+
+// src/audio/ears-checkup.js
+init_wav();
+import { createHash as createHash4 } from "node:crypto";
+import { closeSync as closeSync2, existsSync as existsSync8, openSync as openSync2, readSync, statSync as statSyncNative } from "node:fs";
+import { mkdir as mkdir9, mkdtemp as mkdtemp3, readFile as readFile8, rename as rename6, rm as rm6, stat as stat9, writeFile as writeFile8 } from "node:fs/promises";
+import { basename as basename7, dirname as dirname9, extname as extname2, isAbsolute as isAbsolute3, join as join11, resolve as resolve8 } from "node:path";
+import { tmpdir as tmpdir4 } from "node:os";
+
+// src/audio/loudness.js
+var CHANNEL_WEIGHTS = [1, 1];
+var ABSOLUTE_GATE_LUFS = -70;
+var RELATIVE_GATE_LU = -10;
+var LOUDNESS_OFFSET = -0.691;
+var FRAME_SEC = 0.01;
+var BLOCK_FRAMES = 40;
+var HOP_FRAMES = 10;
+var CLIP_LEVEL = 0.9977;
+function highShelf(f0, gainDb, q, sampleRate) {
+  const A = Math.pow(10, gainDb / 40);
+  const w0 = 2 * Math.PI * f0 / sampleRate;
+  const cos = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * q);
+  const rootA = Math.sqrt(A);
+  const a0 = A + 1 - (A - 1) * cos + 2 * rootA * alpha;
+  return {
+    b0: A * (A + 1 + (A - 1) * cos + 2 * rootA * alpha) / a0,
+    b1: -2 * A * (A - 1 + (A + 1) * cos) / a0,
+    b2: A * (A + 1 + (A - 1) * cos - 2 * rootA * alpha) / a0,
+    a1: 2 * (A - 1 - (A + 1) * cos) / a0,
+    a2: (A + 1 - (A - 1) * cos - 2 * rootA * alpha) / a0
+  };
+}
+function highPass(f0, q, sampleRate) {
+  const w0 = 2 * Math.PI * f0 / sampleRate;
+  const cos = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * q);
+  const a0 = 1 + alpha;
+  return {
+    b0: (1 + cos) / 2 / a0,
+    b1: -(1 + cos) / a0,
+    b2: (1 + cos) / 2 / a0,
+    a1: -2 * cos / a0,
+    a2: (1 - alpha) / a0
+  };
+}
+function kWeightingCoefficients(sampleRate) {
+  return {
+    shelf: highShelf(1681.974450955533, 3.999843853973347, 0.7071752369554196, sampleRate),
+    highPass: highPass(38.13547087613982, 0.5003270373238773, sampleRate)
+  };
+}
+function createBiquad(coefficients) {
+  return { ...coefficients, x1: 0, x2: 0, y1: 0, y2: 0 };
+}
+function filterInto(input, output, state) {
+  const { b0, b1, b2, a1, a2 } = state;
+  let { x1, x2, y1, y2 } = state;
+  for (let i = 0; i < input.length; i++) {
+    const x = input[i];
+    const y3 = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = x;
+    y2 = y1;
+    y1 = y3;
+    output[i] = y3;
+  }
+  state.x1 = x1;
+  state.x2 = x2;
+  state.y1 = y1;
+  state.y2 = y2;
+}
+function toDecibels(value) {
+  return value > 0 ? 20 * Math.log10(value) : -Infinity;
+}
+function loudnessOf(energy) {
+  return energy > 0 ? LOUDNESS_OFFSET + 10 * Math.log10(energy) : -Infinity;
+}
+function round(value, digits = 2) {
+  if (!Number.isFinite(value)) return value;
+  const factor = Math.pow(10, digits);
+  return Math.round(value * factor) / factor;
+}
+function createMeter({ sampleRate, channelCount = 2 } = {}) {
+  if (!(sampleRate > 0)) throw new Error("a sample rate is required to measure loudness");
+  const coefficients = kWeightingCoefficients(sampleRate);
+  const filters = Array.from({ length: channelCount }, () => [
+    createBiquad(coefficients.shelf),
+    createBiquad(coefficients.highPass)
+  ]);
+  const frameSampleCount = Math.max(1, Math.round(FRAME_SEC * sampleRate));
+  const frameEnergy = [];
+  const framePeaks = [];
+  const channelFrames = [];
+  const channelStats = Array.from({ length: channelCount }, () => ({
+    peak: 0,
+    peakAtSec: 0,
+    sumSquares: 0,
+    count: 0,
+    sum: 0
+  }));
+  const clipRuns = [];
+  let framesSeen = 0;
+  let frameSum = 0;
+  let framePeak = 0;
+  let frameCount = 0;
+  let frameChannelSums = new Float64Array(channelCount);
+  let samplePeak = 0;
+  let samplePeakAtSec = 0;
+  let crossSum = 0;
+  const openClipRun = new Array(channelCount).fill(null);
+  function closeFrame() {
+    frameEnergy.push(frameCount ? frameSum / frameCount : 0);
+    framePeaks.push(framePeak);
+    channelFrames.push(Array.from(frameChannelSums, (sum2) => sum2 / Math.max(1, frameCount)));
+    frameSum = 0;
+    framePeak = 0;
+    frameCount = 0;
+    frameChannelSums = new Float64Array(channelCount);
+  }
+  function push(channels) {
+    const length = channels[0]?.length ?? 0;
+    if (!length) return;
+    const weighted = [];
+    for (let channel = 0; channel < channelCount; channel++) {
+      const source = channels[channel] ?? channels[0];
+      const first = new Float32Array(length);
+      filterInto(source, first, filters[channel][0]);
+      const second = new Float32Array(length);
+      filterInto(first, second, filters[channel][1]);
+      weighted.push(second);
+    }
+    for (let i = 0; i < length; i++) {
+      let weightedSquare = 0;
+      let peak = 0;
+      for (let channel = 0; channel < channelCount; channel++) {
+        const value = channels[channel]?.[i] ?? 0;
+        const absolute = Math.abs(value);
+        if (absolute > peak) peak = absolute;
+        const stats = channelStats[channel];
+        if (absolute > stats.peak) {
+          stats.peak = absolute;
+          stats.peakAtSec = (framesSeen + i) / sampleRate;
+        }
+        stats.sumSquares += value * value;
+        stats.sum += value;
+        stats.count++;
+        frameChannelSums[channel] += value * value;
+        if (absolute >= CLIP_LEVEL) {
+          const run3 = openClipRun[channel];
+          if (run3) run3.length++;
+          else openClipRun[channel] = { channel, startFrame: framesSeen + i, length: 1 };
+        } else if (openClipRun[channel]) {
+          clipRuns.push(openClipRun[channel]);
+          openClipRun[channel] = null;
+        }
+        const transformed = weighted[channel][i];
+        weightedSquare += (CHANNEL_WEIGHTS[channel] ?? 1) * transformed * transformed;
+      }
+      if (channelCount >= 2) crossSum += (channels[0]?.[i] ?? 0) * (channels[1]?.[i] ?? 0);
+      if (peak > samplePeak) {
+        samplePeak = peak;
+        samplePeakAtSec = (framesSeen + i) / sampleRate;
+      }
+      frameSum += weightedSquare;
+      frameCount++;
+      if (peak > framePeak) framePeak = peak;
+      if (frameCount >= frameSampleCount) closeFrame();
+    }
+    framesSeen += length;
+  }
+  function finish() {
+    if (frameCount > 0) closeFrame();
+    for (let channel = 0; channel < channelCount; channel++) {
+      if (openClipRun[channel]) {
+        clipRuns.push(openClipRun[channel]);
+        openClipRun[channel] = null;
+      }
+    }
+    const blocks = [];
+    const momentary = [];
+    const channelRms = [];
+    for (let start = 0; start + BLOCK_FRAMES <= frameEnergy.length; start += HOP_FRAMES) {
+      let energy = 0;
+      const perChannel = new Array(channelCount).fill(0);
+      for (let offset = 0; offset < BLOCK_FRAMES; offset++) {
+        const index = start + offset;
+        energy += frameEnergy[index];
+        for (let channel = 0; channel < channelCount; channel++) {
+          perChannel[channel] += channelFrames[index][channel];
+        }
+      }
+      energy /= BLOCK_FRAMES;
+      blocks.push(energy);
+      momentary.push(Number.isFinite(loudnessOf(energy)) ? round(loudnessOf(energy), 1) : -70);
+      channelRms.push(perChannel.map((sum2) => round(toDecibels(Math.sqrt(sum2 / BLOCK_FRAMES)), 1)));
+    }
+    if (!blocks.length && frameEnergy.length) {
+      const energy = frameEnergy.reduce((sum2, value) => sum2 + value, 0) / frameEnergy.length;
+      blocks.push(energy);
+      momentary.push(Number.isFinite(loudnessOf(energy)) ? round(loudnessOf(energy), 1) : -70);
+      channelRms.push(Array.from({ length: channelCount }, (_, channel) => {
+        const sum2 = channelFrames.reduce((total, frame) => total + frame[channel], 0) / channelFrames.length;
+        return round(toDecibels(Math.sqrt(sum2)), 1);
+      }));
+    }
+    const aboveAbsolute = blocks.filter((energy) => loudnessOf(energy) > ABSOLUTE_GATE_LUFS);
+    const gatedMean = aboveAbsolute.length ? aboveAbsolute.reduce((sum2, energy) => sum2 + energy, 0) / aboveAbsolute.length : 0;
+    const relativeGate = loudnessOf(gatedMean) + RELATIVE_GATE_LU;
+    const kept = blocks.filter((energy) => {
+      const loudness = loudnessOf(energy);
+      return loudness > ABSOLUTE_GATE_LUFS && loudness > relativeGate;
+    });
+    const integrated = kept.length ? loudnessOf(kept.reduce((sum2, energy) => sum2 + energy, 0) / kept.length) : null;
+    const ungated = blocks.length ? loudnessOf(blocks.reduce((sum2, energy) => sum2 + energy, 0) / blocks.length) : null;
+    let shortTermMax = -Infinity;
+    let shortTermMaxAtSec = 0;
+    for (let index = 0; index < momentary.length; index++) {
+      if (momentary[index] > shortTermMax) {
+        shortTermMax = momentary[index];
+        shortTermMaxAtSec = index * (HOP_FRAMES * FRAME_SEC);
+      }
+    }
+    return {
+      sampleRate,
+      channelCount,
+      frames: framesSeen,
+      durationSec: round(framesSeen / sampleRate, 3),
+      integratedLufs: integrated === null ? null : round(integrated, 1),
+      ungatedLufs: ungated === null ? null : round(ungated, 1),
+      blocks: blocks.length,
+      blocksKept: kept.length,
+      relativeGateLufs: Number.isFinite(relativeGate) ? round(relativeGate, 1) : null,
+      shortTermMaxLufs: Number.isFinite(shortTermMax) ? shortTermMax : null,
+      shortTermMaxAtSec: round(shortTermMaxAtSec, 2),
+      samplePeak,
+      samplePeakDb: round(toDecibels(samplePeak), 2),
+      samplePeakAtSec: round(samplePeakAtSec, 3),
+      channels: channelStats.map((stats, channel) => ({
+        name: channel === 0 ? "L" : channel === 1 ? "R" : `CH${channel + 1}`,
+        peak: stats.peak,
+        peakDb: round(toDecibels(stats.peak), 2),
+        peakAtSec: round(stats.peakAtSec, 3),
+        rmsDb: round(toDecibels(Math.sqrt(stats.sumSquares / Math.max(1, stats.count))), 2),
+        dcOffset: round(stats.sum / Math.max(1, stats.count), 5)
+      })),
+      correlation: correlationOf(channelStats, crossSum),
+      clipRuns: mergeClipRuns(clipRuns, sampleRate),
+      envelope: framePeaks,
+      blockEnergy: blocks,
+      momentaryLufs: momentary,
+      channelRmsDb: channelRms,
+      hopSec: HOP_FRAMES * FRAME_SEC,
+      frameSec: FRAME_SEC
+    };
+  }
+  return { push, finish };
+}
+function mergeClipRuns(runs, sampleRate) {
+  const gapFrames = Math.max(1, Math.round(5e-3 * sampleRate));
+  const byChannel = /* @__PURE__ */ new Map();
+  for (const run3 of runs) {
+    const list = byChannel.get(run3.channel) ?? [];
+    list.push(run3);
+    byChannel.set(run3.channel, list);
+  }
+  const merged = [];
+  for (const [channel, list] of byChannel) {
+    list.sort((left, right) => left.startFrame - right.startFrame);
+    let current = null;
+    for (const run3 of list) {
+      if (current && run3.startFrame - (current.startFrame + current.length) <= gapFrames) {
+        current.length = run3.startFrame + run3.length - current.startFrame;
+        current.samples += run3.length;
+      } else {
+        if (current) merged.push(current);
+        current = { channel, startFrame: run3.startFrame, length: run3.length, samples: run3.length };
+      }
+    }
+    if (current) merged.push(current);
+  }
+  return merged.sort((left, right) => left.startFrame - right.startFrame).map((run3) => ({
+    channel: run3.channel === 0 ? "L" : run3.channel === 1 ? "R" : `CH${run3.channel + 1}`,
+    startSec: round(run3.startFrame / sampleRate, 3),
+    seconds: round(run3.length / sampleRate, 4),
+    samples: run3.samples,
+    mergedFrom: run3.samples === run3.length ? 1 : null
+  }));
+}
+function correlationOf(channelStats, crossSum) {
+  if (channelStats.length < 2) return null;
+  const denominator = Math.sqrt(channelStats[0].sumSquares * channelStats[1].sumSquares);
+  if (!(denominator > 0)) return null;
+  return round(crossSum / denominator, 3);
+}
+function measureChannels(channels, sampleRate, { fromSec = 0, toSec = null } = {}) {
+  const total = channels[0]?.length ?? 0;
+  const start = Math.max(0, Math.min(total, Math.round(fromSec * sampleRate)));
+  const end = toSec === null ? total : Math.max(start, Math.min(total, Math.round(toSec * sampleRate)));
+  const meter = createMeter({ sampleRate, channelCount: channels.length });
+  const chunk2 = Math.max(1, Math.round(sampleRate * 5));
+  for (let offset = start; offset < end; offset += chunk2) {
+    const stop = Math.min(end, offset + chunk2);
+    meter.push(channels.map((channel) => channel.subarray(offset, stop)));
+  }
+  const measured = meter.finish();
+  return { ...measured, fromSec: round(start / sampleRate, 3), toSec: round(end / sampleRate, 3) };
+}
+function estimateTruePeak(channels, sampleRate, { samplePeak, maxRegions = 16 } = {}) {
+  const peak = Number.isFinite(samplePeak) ? samplePeak : 0;
+  if (!(peak > 0)) return { truePeakDb: null, method: "silent" };
+  if (peak < 0.5) {
+    return { truePeakDb: round(toDecibels(peak), 2), method: "sample-peak-only" };
+  }
+  const frames = channels[0]?.length ?? 0;
+  const threshold = peak * 0.85;
+  const regions = [];
+  for (let channel = 0; channel < channels.length; channel++) {
+    const samples = channels[channel];
+    if (!samples) continue;
+    for (let i = 0; i < frames; i++) {
+      if (Math.abs(samples[i]) < threshold) continue;
+      const last = regions[regions.length - 1];
+      if (last && last.channel === channel && i - last.end <= 32) last.end = i;
+      else regions.push({ channel, start: Math.max(0, i - 1), end: i + 1 });
+      if (regions.length >= maxRegions) break;
+    }
+    if (regions.length >= maxRegions) break;
+  }
+  let best = peak;
+  for (const region of regions) {
+    const samples = channels[region.channel];
+    for (let i = region.start; i < region.end; i++) {
+      for (let phase = 1; phase < 4; phase++) {
+        let sum2 = 0;
+        for (let tap = 0; tap < 33; tap++) {
+          const index = i + tap - 16;
+          if (index < 0 || index >= frames) continue;
+          sum2 += samples[index] * sincWeight(tap - 16 - phase / 4);
+        }
+        const value = Math.abs(sum2);
+        if (value > best) best = value;
+      }
+    }
+  }
+  return { truePeakDb: round(toDecibels(best), 2), method: "4x-oversampled" };
+}
+function sincWeight(distance) {
+  const cutoff = 0.94;
+  const arg = Math.PI * distance * cutoff;
+  const sinc = arg === 0 ? 1 : Math.sin(arg) / arg;
+  const window2 = Math.abs(distance) >= 16 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * distance / 16) + 0.08 * Math.cos(2 * Math.PI * distance / 16);
+  return sinc * window2;
+}
+function findSilenceRuns(peaks, { thresholdDb = -60, minSec = 0.5, mergeGapSec = 0.03, frameSec = FRAME_SEC } = {}) {
+  const threshold = Math.pow(10, thresholdDb / 20);
+  const runs = [];
+  let current = null;
+  for (let index = 0; index < peaks.length; index++) {
+    const quiet = !(peaks[index] > threshold);
+    if (quiet) {
+      if (!current) current = { startFrame: index, endFrame: index + 1 };
+      else current.endFrame = index + 1;
+    } else if (current) {
+      runs.push(current);
+      current = null;
+    }
+  }
+  if (current) runs.push(current);
+  const merged = [];
+  for (const run3 of runs) {
+    const previous = merged[merged.length - 1];
+    if (previous && (run3.startFrame - previous.endFrame) * frameSec <= mergeGapSec) previous.endFrame = run3.endFrame;
+    else merged.push({ ...run3 });
+  }
+  return merged.map((run3) => ({
+    startSec: round(run3.startFrame * frameSec, 2),
+    endSec: round(run3.endFrame * frameSec, 2),
+    seconds: round((run3.endFrame - run3.startFrame) * frameSec, 2)
+  })).filter((run3) => run3.seconds >= minSec);
+}
+function findTransients(peaks, { frameSec = FRAME_SEC, windowFrames = 15, riseDb = 20, maxResults = 12 } = {}) {
+  if (!peaks.length) return [];
+  const levels = peaks.map((value) => toDecibels(value));
+  const floor = -120;
+  const candidates = [];
+  for (let index = 0; index < levels.length; index++) {
+    const level = levels[index];
+    if (!(level > -50)) continue;
+    const neighbours = [];
+    for (let offset = -windowFrames; offset <= windowFrames; offset++) {
+      if (Math.abs(offset) <= 2) continue;
+      const other = index + offset;
+      if (other < 0 || other >= levels.length) continue;
+      neighbours.push(Number.isFinite(levels[other]) ? levels[other] : floor);
+    }
+    if (neighbours.length < 6) continue;
+    neighbours.sort((left, right) => left - right);
+    const median = neighbours[Math.floor(neighbours.length / 2)];
+    const rise = level - median;
+    if (rise < riseDb) continue;
+    candidates.push({ atSec: round(index * frameSec, 3), levelDb: round(level, 1), riseDb: round(rise, 1) });
+  }
+  const picked = [];
+  for (const candidate of candidates.sort((left, right) => right.riseDb - left.riseDb)) {
+    if (picked.some((kept) => Math.abs(kept.atSec - candidate.atSec) < 0.05)) continue;
+    picked.push(candidate);
+    if (picked.length >= maxResults) break;
+  }
+  return picked.sort((left, right) => left.atSec - right.atSec);
+}
+function describeChannels(measured) {
+  const left = measured.channels?.[0];
+  const right = measured.channels?.[1];
+  if (!left || !right) return null;
+  const balanceDb = round(left.rmsDb - right.rmsDb, 1) || 0;
+  const silentChannel = left.peak < 1e-3 && right.peak >= 1e-3 ? "L" : right.peak < 1e-3 && left.peak >= 1e-3 ? "R" : null;
+  return {
+    balanceDb,
+    silentChannel,
+    louder: Math.abs(balanceDb) < 1 ? "balanced" : balanceDb > 0 ? "L" : "R",
+    correlation: measured.correlation
+  };
+}
+
+// src/project/render.js
+import { mkdir as mkdir8, readFile as readFile7, rm as rm5, writeFile as writeFile7 } from "node:fs/promises";
+import { dirname as dirname8 } from "node:path";
+
+// src/audio/mix.js
+init_mix_params();
+function applyFades(channels, sampleRate, fadeInSec, fadeOutSec) {
+  const frames = channels[0].length;
+  const fadeIn = Math.min(frames, Math.max(0, Math.round(fadeInSec * sampleRate)));
+  const fadeOut = Math.min(frames, Math.max(0, Math.round(fadeOutSec * sampleRate)));
+  if (!fadeIn && !fadeOut) return channels;
+  const curve = fadeCurve(frames, sampleRate, fadeInSec, fadeOutSec);
+  return channels.map((channel) => {
+    const out = Float32Array.from(channel);
+    for (let i = 0; i < frames; i++) out[i] *= curve[i];
+    return out;
+  });
+}
+function applyGainDb(channels, gainDb) {
+  if (!gainDb) return channels;
+  const gain = dbToGain(gainDb);
+  return channels.map((channel) => {
+    const out = new Float32Array(channel.length);
+    for (let i = 0; i < channel.length; i++) out[i] = channel[i] * gain;
+    return out;
+  });
+}
+function accumulateInto(acc, source, offsetFrames, gainLeft, gainRight) {
+  const length = source[0].length;
+  const start = Math.max(0, offsetFrames);
+  const end = Math.min(acc[0].length, offsetFrames + length);
+  for (let i = start; i < end; i++) {
+    const j = i - offsetFrames;
+    acc[0][i] += source[0][j] * gainLeft;
+    acc[1][i] += source[1][j] * gainRight;
+  }
+}
+
+// src/audio/fx.js
+var FX_TYPES2 = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
+var TAILED_FX = /* @__PURE__ */ new Set(["reverb", "delay"]);
+function needsTail(chain) {
+  return (chain ?? []).some((fx) => TAILED_FX.has(fx?.type));
+}
+var MAX_FX_PER_CHAIN2 = 8;
+var MAX_EQ_BANDS2 = 6;
+function defaultFx(type) {
+  switch (type) {
+    case "eq":
+      return { type: "eq", bands: [{ type: "peaking", freqHz: 1e3, gainDb: 0, q: 1 }] };
+    case "compressor":
+      return { type: "compressor", thresholdDb: -18, ratio: 3, attackSec: 0.01, releaseSec: 0.12, kneeDb: 6, makeupDb: 0 };
+    case "limiter":
+      return { type: "limiter", ceilingDb: -1, releaseSec: 0.08 };
+    case "reverb":
+      return { type: "reverb", roomSize: 0.6, damping: 0.4, wet: 0.28, dry: 0.85, width: 0.8 };
+    case "delay":
+      return { type: "delay", timeSec: 0.28, feedback: 0.3, wet: 0.22, dry: 0.85, pingPong: false };
+    case "duck":
+      return { type: "duck", sourceTrackId: "", targetDb: -9, thresholdDb: -42, attackSec: 0.12, releaseSec: 0.4 };
+    case "pitch":
+      return { type: "pitch", rate: 1, pitchSemitones: 0, preservePitch: false };
+    default:
+      throw new Error(`unknown effect type "${type}"; use ${FX_TYPES2.join(", ")}`);
+  }
+}
+function num(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+function resolveFx(fx) {
+  const base = defaultFx(fx?.type);
+  switch (base.type) {
+    case "eq": {
+      const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS2) : base.bands;
+      return {
+        type: "eq",
+        bands: bands.map((band) => {
+          const type = ["peaking", "lowshelf", "highshelf"].includes(band?.type) ? band.type : "peaking";
+          return {
+            type,
+            freqHz: clamp(num(band?.freqHz, 1e3), 20, 2e4),
+            gainDb: clamp(num(band?.gainDb, 0), -24, 24),
+            q: clamp(num(band?.q, 1), 0.1, 18)
+          };
+        })
+      };
+    }
+    case "compressor":
+      return {
+        type: "compressor",
+        thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
+        ratio: clamp(num(fx?.ratio, base.ratio), 1, 20),
+        attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
+        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2),
+        kneeDb: clamp(num(fx?.kneeDb, base.kneeDb), 0, 40),
+        makeupDb: clamp(num(fx?.makeupDb, base.makeupDb), -24, 24)
+      };
+    case "limiter":
+      return {
+        type: "limiter",
+        ceilingDb: clamp(num(fx?.ceilingDb, base.ceilingDb), -12, 0),
+        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+      };
+    case "reverb":
+      return {
+        type: "reverb",
+        roomSize: clamp(num(fx?.roomSize, base.roomSize), 0, 1),
+        damping: clamp(num(fx?.damping, base.damping), 0, 1),
+        wet: clamp(num(fx?.wet, base.wet), 0, 1),
+        dry: clamp(num(fx?.dry, base.dry), 0, 1),
+        width: clamp(num(fx?.width, base.width), 0, 1)
+      };
+    case "delay":
+      return {
+        type: "delay",
+        timeSec: clamp(num(fx?.timeSec, base.timeSec), 0.01, 2),
+        feedback: clamp(num(fx?.feedback, base.feedback), 0, 0.95),
+        wet: clamp(num(fx?.wet, base.wet), 0, 1),
+        dry: clamp(num(fx?.dry, base.dry), 0, 1),
+        pingPong: fx?.pingPong === true
+      };
+    case "duck":
+      return {
+        type: "duck",
+        sourceTrackId: typeof fx?.sourceTrackId === "string" ? fx.sourceTrackId.trim() : "",
+        targetDb: clamp(num(fx?.targetDb, base.targetDb), -40, 0),
+        thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
+        attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
+        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+      };
+    case "pitch":
+      return {
+        type: "pitch",
+        rate: clamp(num(fx?.rate, 1), 0.25, 4),
+        pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
+        preservePitch: fx?.preservePitch === true
+      };
+    default:
+      throw new Error(`unknown effect type "${fx?.type}"`);
+  }
+}
+function resolveChain(chain) {
+  if (!Array.isArray(chain)) return [];
+  return chain.slice(0, MAX_FX_PER_CHAIN2).map((fx) => resolveFx(fx));
+}
+function biquadCoefficients(band, sampleRate) {
+  const freq = clamp(num(band?.freqHz, 1e3), 20, Math.min(2e4, sampleRate / 2 - 1));
+  const gainDb = clamp(num(band?.gainDb, 0), -24, 24);
+  const q = clamp(num(band?.q, 1), 0.1, 18);
+  const A = 10 ** (gainDb / 40);
+  const w0 = 2 * Math.PI * freq / sampleRate;
+  const cos = Math.cos(w0);
+  const sin = Math.sin(w0);
+  const alpha = sin / (2 * q);
+  let b0;
+  let b1;
+  let b2;
+  let a0;
+  let a1;
+  let a2;
+  switch (band?.type) {
+    case "lowshelf": {
+      const sqrtA = Math.sqrt(A);
+      const twoSqrtAAlpha = 2 * sqrtA * alpha;
+      b0 = A * (A + 1 - (A - 1) * cos + twoSqrtAAlpha);
+      b1 = 2 * A * (A - 1 - (A + 1) * cos);
+      b2 = A * (A + 1 - (A - 1) * cos - twoSqrtAAlpha);
+      a0 = A + 1 + (A - 1) * cos + twoSqrtAAlpha;
+      a1 = -2 * (A - 1 + (A + 1) * cos);
+      a2 = A + 1 + (A - 1) * cos - twoSqrtAAlpha;
+      break;
+    }
+    case "highshelf": {
+      const sqrtA = Math.sqrt(A);
+      const twoSqrtAAlpha = 2 * sqrtA * alpha;
+      b0 = A * (A + 1 + (A - 1) * cos + twoSqrtAAlpha);
+      b1 = -2 * A * (A - 1 + (A + 1) * cos);
+      b2 = A * (A + 1 + (A - 1) * cos - twoSqrtAAlpha);
+      a0 = A + 1 - (A - 1) * cos + twoSqrtAAlpha;
+      a1 = 2 * (A - 1 - (A + 1) * cos);
+      a2 = A + 1 - (A - 1) * cos - twoSqrtAAlpha;
+      break;
+    }
+    default: {
+      b0 = 1 + alpha * A;
+      b1 = -2 * cos;
+      b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A;
+      a1 = -2 * cos;
+      a2 = 1 - alpha / A;
+    }
+  }
+  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
+}
+function applyBiquad(channels, coefficients) {
+  const { b0, b1, b2, a1, a2 } = coefficients;
+  for (let channel = 0; channel < channels.length; channel++) {
+    const data = channels[channel];
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    for (let i = 0; i < data.length; i++) {
+      const x0 = data[i];
+      const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = x0;
+      y2 = y1;
+      y1 = y0;
+      data[i] = y0;
+    }
+  }
+  return channels;
+}
+function applyEq(channels, sampleRate, fx) {
+  const resolved = resolveFx(fx);
+  let out = channels;
+  for (const band of resolved.bands) {
+    if (!band.gainDb) continue;
+    out = applyBiquad(out, biquadCoefficients(band, sampleRate));
+  }
+  return out;
+}
+function peakEnvelope(channels, attackSec, releaseSec, sampleRate) {
+  const frames = channels[0].length;
+  const env = new Float32Array(frames);
+  const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
+  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
+  let value = 0;
+  for (let i = 0; i < frames; i++) {
+    const current = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
+    const coefficient = current > value ? attack : release;
+    value = coefficient * value + (1 - coefficient) * current;
+    env[i] = value;
+  }
+  return env;
+}
+function compressorCurve(levelDb, { thresholdDb, ratio, kneeDb }) {
+  const knee = Math.max(0, kneeDb);
+  if (knee > 0 && levelDb > thresholdDb - knee / 2 && levelDb < thresholdDb + knee / 2) {
+    const delta = levelDb - thresholdDb + knee / 2;
+    return levelDb + (1 / ratio - 1) * delta * delta / (2 * knee);
+  }
+  if (levelDb <= thresholdDb - knee / 2) return levelDb;
+  return thresholdDb + (levelDb - thresholdDb) / ratio;
+}
+function applyCompressor(channels, sampleRate, fx) {
+  const resolved = resolveFx(fx);
+  const env = peakEnvelope(channels, resolved.attackSec, resolved.releaseSec, sampleRate);
+  const makeup = 10 ** (resolved.makeupDb / 20);
+  for (let channel = 0; channel < channels.length; channel++) {
+    const data = channels[channel];
+    for (let i = 0; i < data.length; i++) {
+      const levelDb = 20 * Math.log10(env[i] + 1e-9);
+      const outDb = compressorCurve(levelDb, resolved);
+      data[i] *= 10 ** ((outDb - levelDb) / 20) * makeup;
+    }
+  }
+  return channels;
+}
+function applyLimiter(channels, sampleRate, fx) {
+  const resolved = resolveFx(fx);
+  const ceiling = 10 ** (resolved.ceilingDb / 20);
+  const release = Math.exp(-1 / Math.max(1, resolved.releaseSec * sampleRate));
+  let gain = 1;
+  const frames = channels[0].length;
+  for (let i = 0; i < frames; i++) {
+    const peak = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
+    const wanted = peak > ceiling ? ceiling / peak : 1;
+    gain = wanted < gain ? wanted : release * gain + (1 - release) * wanted;
+    if (gain > 1) gain = 1;
+    channels[0][i] *= gain;
+    if (channels[1]) channels[1][i] *= gain;
+  }
+  return channels;
+}
+var COMB_TUNING = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
+var ALLPASS_TUNING = [556, 441, 341, 225];
+var STEREO_SPREAD = 23;
+var FIXED_GAIN = 0.015;
+function createReverbProcessor(sampleRate, fx) {
+  const resolved = resolveFx(fx);
+  const scale = sampleRate / 44100;
+  const feedback = resolved.roomSize * 0.28 + 0.7;
+  const damp1 = resolved.damping * 0.4;
+  const damp2 = 1 - damp1;
+  const wet1 = resolved.wet * (resolved.width / 2 + 0.5);
+  const wet2 = resolved.wet * ((1 - resolved.width) / 2);
+  const dry = resolved.dry;
+  const makeBank = (offset) => ({
+    combs: COMB_TUNING.map((tuning) => ({
+      buffer: new Float32Array(Math.max(1, Math.round((tuning + offset) * scale))),
+      index: 0,
+      store: 0
+    })),
+    allpasses: ALLPASS_TUNING.map((tuning) => ({
+      buffer: new Float32Array(Math.max(1, Math.round((tuning + offset) * scale))),
+      index: 0
+    }))
+  });
+  const left = makeBank(0);
+  const right = makeBank(STEREO_SPREAD);
+  const runBank = (bank, inputLeft, inputRight, output, count) => {
+    for (let i = 0; i < count; i++) {
+      const input = (inputLeft[i] + inputRight[i]) * FIXED_GAIN;
+      let sample = 0;
+      for (const comb of bank.combs) {
+        const buffer = comb.buffer;
+        const index = comb.index;
+        const stored = buffer[index];
+        comb.store = stored * damp2 + comb.store * damp1;
+        buffer[index] = input + comb.store * feedback;
+        comb.index = index + 1 >= buffer.length ? 0 : index + 1;
+        sample += stored;
+      }
+      for (const allpass of bank.allpasses) {
+        const buffer = allpass.buffer;
+        const index = allpass.index;
+        const stored = buffer[index];
+        buffer[index] = sample + stored * 0.5;
+        allpass.index = index + 1 >= buffer.length ? 0 : index + 1;
+        sample = stored - sample;
+      }
+      output[i] = sample;
+    }
+  };
+  let wetLeft = new Float32Array(128);
+  let wetRight = new Float32Array(128);
+  return {
+    /**
+     * Process one block in place. Blocks may be any length; state carries over, so
+     * a 128-frame worklet block and one 15-minute buffer give the same result.
+     */
+    process(channels, frames = channels[0].length) {
+      if (wetLeft.length < frames) {
+        wetLeft = new Float32Array(frames);
+        wetRight = new Float32Array(frames);
+      }
+      const inputLeft = channels[0];
+      const inputRight = channels[1] ?? channels[0];
+      runBank(left, inputLeft, inputRight, wetLeft, frames);
+      runBank(right, inputLeft, inputRight, wetRight, frames);
+      for (let i = 0; i < frames; i++) {
+        const dryLeft = inputLeft[i] * dry;
+        const dryRight = inputRight[i] * dry;
+        channels[0][i] = dryLeft + wetLeft[i] * wet1 + wetRight[i] * wet2;
+        if (channels[1]) channels[1][i] = dryRight + wetRight[i] * wet1 + wetLeft[i] * wet2;
+      }
+      return channels;
+    }
+  };
+}
+function applyReverb(channels, sampleRate, fx) {
+  return createReverbProcessor(sampleRate, fx).process(channels);
+}
+function applyDelay(channels, sampleRate, fx) {
+  const resolved = resolveFx(fx);
+  const delayFrames = Math.max(1, Math.round(resolved.timeSec * sampleRate));
+  const frames = channels[0].length;
+  const leftLine = new Float32Array(frames + delayFrames);
+  const rightLine = new Float32Array(frames + delayFrames);
+  const dryLeft = Float32Array.from(channels[0]);
+  const dryRight = Float32Array.from(channels[1] ?? channels[0]);
+  for (let i = 0; i < frames; i++) {
+    const readLeft = leftLine[i];
+    const readRight = rightLine[i];
+    const inLeft = dryLeft[i];
+    const inRight = dryRight[i];
+    leftLine[i + delayFrames] = resolved.pingPong ? inLeft + readRight * resolved.feedback : inLeft + readLeft * resolved.feedback;
+    rightLine[i + delayFrames] = resolved.pingPong ? inRight + readLeft * resolved.feedback : inRight + readRight * resolved.feedback;
+    channels[0][i] = inLeft * resolved.dry + readLeft * resolved.wet;
+    if (channels[1]) channels[1][i] = inRight * resolved.dry + readRight * resolved.wet;
+  }
+  return channels;
+}
+function buildDuckCurve(envelope2, sampleRate, { targetDb = -9, thresholdDb = -42, attackSec = 0.12, releaseSec = 0.4 } = {}) {
+  const frames = envelope2.length;
+  const curve = new Float32Array(frames);
+  const targetGain = 10 ** (targetDb / 20);
+  const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
+  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
+  let current = 1;
+  for (let i = 0; i < frames; i++) {
+    const db = 20 * Math.log10(envelope2[i] + 1e-9);
+    let wanted = 1;
+    if (db > thresholdDb) {
+      const amount = Math.min(1, (db - thresholdDb) / 20);
+      wanted = targetGain ** amount;
+    }
+    const coefficient = wanted < current ? attack : release;
+    current = coefficient * current + (1 - coefficient) * wanted;
+    curve[i] = current;
+  }
+  return curve;
+}
+function monoEnvelope(channels) {
+  const frames = channels[0].length;
+  const env = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    env[i] = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
+  }
+  return env;
+}
+function applyDuck(channels, sampleRate, fx, envelope2) {
+  const resolved = resolveFx(fx);
+  if (!envelope2 || envelope2.length === 0) return channels;
+  const curve = buildDuckCurve(envelope2, sampleRate, resolved);
+  const frames = Math.min(channels[0].length, curve.length);
+  for (let i = 0; i < frames; i++) {
+    channels[0][i] *= curve[i];
+    if (channels[1]) channels[1][i] *= curve[i];
+  }
+  return channels;
+}
+function pitchFactor(fx) {
+  const resolved = resolveFx(fx);
+  return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
+}
+function resampleChannels(channels, factor) {
+  const frames = channels[0].length;
+  const outFrames = Math.max(1, Math.round(frames / factor));
+  return channels.map((source) => {
+    const out = new Float32Array(outFrames);
+    for (let i = 0; i < outFrames; i++) {
+      const position = i * factor;
+      const index = Math.floor(position);
+      const frac = position - index;
+      const a = source[Math.min(index, source.length - 1)] ?? 0;
+      const b = source[Math.min(index + 1, source.length - 1)] ?? a;
+      out[i] = a + (b - a) * frac;
+    }
+    return out;
+  });
+}
+function stretchChannels(channels, factor) {
+  const frames = channels[0].length;
+  const outFrames = Math.max(1, Math.round(frames / factor));
+  const grain = Math.max(64, Math.round(0.06 * 44100));
+  const hopOut = Math.floor(grain / 2);
+  const window2 = new Float32Array(grain);
+  for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
+  return channels.map((source) => {
+    const out = new Float32Array(outFrames);
+    const weight = new Float32Array(outFrames);
+    for (let start = 0; start < outFrames; start += hopOut) {
+      const sourceStart = Math.round(start * factor);
+      for (let i = 0; i < grain; i++) {
+        const target = start + i;
+        if (target >= outFrames) break;
+        const from = sourceStart + i;
+        if (from >= source.length) break;
+        out[target] += source[from] * window2[i];
+        weight[target] += window2[i];
+      }
+    }
+    for (let i = 0; i < outFrames; i++) if (weight[i] > 1e-6) out[i] /= weight[i];
+    return out;
+  });
+}
+function applyPitch(channels, sampleRate, fx, { preserveLength = false } = {}) {
+  const resolved = resolveFx(fx);
+  const factor = pitchFactor(resolved);
+  if (Math.abs(factor - 1) < 1e-9) return channels;
+  let out = resolved.preservePitch ? stretchChannels(channels, factor) : resampleChannels(channels, factor);
+  if (preserveLength) {
+    const target = channels[0].length;
+    out = out.map((source) => {
+      if (source.length === target) return source;
+      const fitted = new Float32Array(target);
+      fitted.set(source.subarray(0, Math.min(source.length, target)));
+      return fitted;
+    });
+  }
+  return out;
+}
+function applyFxChain(channels, sampleRate, chain, context = {}) {
+  const resolved = resolveChain(chain);
+  if (resolved.length === 0) return channels;
+  let out = channels;
+  for (const fx of resolved) {
+    switch (fx.type) {
+      case "eq":
+        out = applyEq(out, sampleRate, fx);
+        break;
+      case "compressor":
+        out = applyCompressor(out, sampleRate, fx);
+        break;
+      case "limiter":
+        out = applyLimiter(out, sampleRate, fx);
+        break;
+      case "reverb":
+        out = applyReverb(out, sampleRate, fx);
+        break;
+      case "delay":
+        out = applyDelay(out, sampleRate, fx);
+        break;
+      case "duck":
+        out = applyDuck(out, sampleRate, fx, context.duckEnvelopes?.get(fx.sourceTrackId));
+        break;
+      case "pitch":
+        out = applyPitch(out, sampleRate, fx, { preserveLength: context.preserveLength === true });
+        break;
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+// src/project/render.js
+init_mix_params();
+init_wav();
+
+// src/tools/shared.js
+init_wav();
+import { spawn as spawn5, spawnSync } from "node:child_process";
+import { existsSync as existsSync6 } from "node:fs";
+import { copyFile as copyFile3, mkdir as mkdir6, readFile as readFile4, stat as stat7, writeFile as writeFile5 } from "node:fs/promises";
+import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute2, join as join10, relative, resolve as resolve7 } from "node:path";
+var workingDirectoryService;
+async function workspaceRootOf(exec) {
+  const agent = exec?.agent;
+  if (workingDirectoryService && agent) {
+    try {
+      const cwd = await workingDirectoryService.ensure(agent, exec.signal);
+      if (typeof cwd === "string" && cwd.trim()) return resolve7(cwd);
+    } catch {
+    }
+  }
+  const candidates = [
+    agent?.session?.header?.cwd,
+    agent?.workspaceRoot,
+    agent?.session?.workspaceRoot,
+    agent?.session?.workspace?.path,
+    agent?.workspace?.path,
+    process.env.DSH_WORKSPACE,
+    process.env.DSH_WORKSPACE_ROOT
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return resolve7(candidate);
+  }
+  return null;
+}
+function outputDir(workspaceRoot) {
+  return join10(workspaceRoot, ".anyaudio", "out");
+}
+function scratchDir(workspaceRoot) {
+  return join10(workspaceRoot, ".anyaudio", "tmp");
+}
+function scratchPath(workspaceRoot, defaultName) {
+  return join10(scratchDir(workspaceRoot), defaultName);
+}
+function deliveryPath({ workspaceRoot, outputDir: configuredDir, requested, stagedPath }) {
+  if (typeof requested === "string" && requested.trim()) {
+    return isAbsolute2(requested) ? requested : resolve7(workspaceRoot, requested);
+  }
+  const base = configuredDir && String(configuredDir).trim() ? isAbsolute2(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve7(workspaceRoot, String(configuredDir).trim()) : null;
+  if (!base) return null;
+  return join10(base, basename6(stagedPath));
+}
+async function deliverCopy(from, to) {
+  if (!to) return null;
+  if (resolve7(from) === resolve7(to)) return to;
+  await mkdir6(dirname6(to), { recursive: true });
+  await copyFile3(from, to);
+  return to;
+}
+function requireProjectId(args, toolName) {
+  const projectId = typeof args?.projectId === "string" ? args.projectId.trim() : "";
+  if (projectId) return projectId;
+  throw new Error(
+    `${toolName} writes into a clip bay project: pass "projectId". Run anyaudio_project mode:"create" first when this task has no project yet, then pass the id it returns \u2014 the result has to be something the person can open and adjust.`
+  );
+}
+function relativeToWorkspace(workspaceRoot, path6) {
+  if (!workspaceRoot) return path6;
+  const rel = relative(workspaceRoot, path6);
+  return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : path6;
+}
+function resolveOutputPath({ workspaceRoot, outputDir: configuredDir, requested, defaultName }) {
+  if (typeof requested === "string" && requested.trim()) {
+    if (isAbsolute2(requested)) return requested;
+    if (!workspaceRoot) {
+      throw new Error(`cannot resolve relative output "${requested}" without a workspace folder; pass an absolute path`);
+    }
+    return resolve7(workspaceRoot, requested);
+  }
+  if (!workspaceRoot) {
+    throw new Error(`cannot determine this session's workspace folder; pass "output" as an absolute path (for example <project>/.anyaudio/out/${defaultName})`);
+  }
+  const base = configuredDir && String(configuredDir).trim() ? isAbsolute2(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve7(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
+  return join10(base, defaultName);
+}
+async function writeWavFile(path6, channels, sampleRate, bitDepth = 16) {
+  await mkdir6(dirname6(path6), { recursive: true });
+  const buffer = encodeWav({ sampleRate, channels, bitDepth });
+  await writeFile5(path6, buffer);
+  const info = await stat7(path6);
+  return { path: path6, bytes: info.size };
+}
+async function readJsonParam(value, what, { workspaceRoot } = {}) {
+  if (value && typeof value === "object") return value;
+  if (typeof value === "string") {
+    if (value.trim().startsWith("{") || value.trim().startsWith("[")) {
+      try {
+        return JSON.parse(value);
+      } catch (error) {
+        throw new Error(`${what} is not parseable JSON: ${error.message}`);
+      }
+    }
+    const file = isAbsolute2(value) ? value : resolve7(workspaceRoot ?? process.cwd(), value);
+    let text4;
+    try {
+      text4 = await readFile4(file, "utf8");
+    } catch (error) {
+      throw new Error(`${what} must be a JSON object or a readable .json file; could not read ${file}: ${error.message}`);
+    }
+    try {
+      return JSON.parse(text4);
+    } catch (error) {
+      throw new Error(`${what} file ${file} is not parseable JSON: ${error.message}`);
+    }
+  }
+  throw new Error(`${what} is required`);
+}
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "unknown size";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+function seconds(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+var ffmpegCache;
+function probeBinary(command) {
+  try {
+    const result = spawnSync(command, ["-hide_banner", "-version"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
+    if (result.status === 0) {
+      const version = String(result.stdout ?? "").split("\n")[0]?.trim() ?? "ffmpeg";
+      return { command, version };
+    }
+  } catch {
+  }
+  return null;
+}
+function probePythonFfmpeg() {
+  for (const python of ["python", "python3", "py"]) {
+    try {
+      const result = spawnSync(python, ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
+      if (result.status !== 0) continue;
+      const candidate = String(result.stdout ?? "").trim().split("\n")[0];
+      if (candidate && existsSync6(candidate)) {
+        const probe2 = probeBinary(candidate);
+        if (probe2) return probe2;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+function findFfmpeg() {
+  if (ffmpegCache !== void 0) return ffmpegCache;
+  const candidates = [process.env.ANYAUDIO_FFMPEG, process.env.FFMPEG_PATH, "ffmpeg"].filter(Boolean);
+  for (const command of candidates) {
+    const probe2 = probeBinary(command);
+    if (probe2) {
+      ffmpegCache = probe2;
+      return ffmpegCache;
+    }
+  }
+  ffmpegCache = probePythonFfmpeg();
+  return ffmpegCache;
+}
+function abortError() {
+  const error = new Error("the media process was cancelled");
+  error.name = "AbortError";
+  return error;
+}
+function killTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === "win32") {
+    try {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+      return;
+    } catch {
+    }
+  }
+  try {
+    child.kill("SIGKILL");
+  } catch {
+  }
+}
+function runFfmpeg(command, args, { timeoutMs = 6e5, signal } = {}) {
+  return new Promise((resolvePromise, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const child = spawn5(command, args, { windowsHide: true });
+    let stderr = "";
+    let stdout = "";
+    let settled = false;
+    const settle = (run3) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      run3();
+    };
+    const onAbort = () => {
+      killTree(child);
+      settle(() => reject(abortError()));
+    };
+    const timer = setTimeout(() => {
+      killTree(child);
+      settle(() => reject(new Error(`ffmpeg timed out after ${Math.round(timeoutMs / 1e3)}s`)));
+    }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.on("data", (chunk2) => {
+      stdout += chunk2;
+    });
+    child.stderr?.on("data", (chunk2) => {
+      stderr += chunk2;
+    });
+    child.on("error", (error) => {
+      settle(() => reject(error));
+    });
+    child.on("close", (code) => {
+      if (code === 0) settle(() => resolvePromise({ stdout, stderr }));
+      else settle(() => reject(new Error(`ffmpeg exited with code ${code}: ${stderr.trim().split("\n").slice(-3).join(" ")}`)));
+    });
+  });
+}
+function nowStamp() {
+  const now = /* @__PURE__ */ new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+var textBlocks = (text4) => [{ type: "text", text: text4 }];
+var textRenderer = (summarize) => (args, value) => textBlocks(summarize(args, value));
+function jsonSafe(value) {
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value !== null && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === void 0 || typeof item === "function") continue;
+      out[key] = jsonSafe(item);
+    }
+    return out;
+  }
+  if (typeof value === "number") return Number.isFinite(value) ? value === 0 ? 0 : value : -120;
+  if (typeof value === "bigint") return value.toString();
+  return value;
+}
+function finalizeTool(definition) {
+  const execute = definition.execute;
+  return {
+    ...definition,
+    execute: async (args, exec) => jsonSafe(await execute(args, exec))
+  };
+}
+
+// src/audio/mux.js
+import { spawn as spawn6 } from "node:child_process";
+import { mkdir as mkdir7 } from "node:fs/promises";
+import { dirname as dirname7 } from "node:path";
+function probeDuration(command, file, { signal } = {}) {
+  return new Promise((resolvePromise) => {
+    let child;
+    try {
+      const timeout = AbortSignal.timeout(15e3);
+      const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      child = spawn6(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal: combined });
+    } catch {
+      resolvePromise(null);
+      return;
+    }
+    let stderr = "";
+    child.stderr?.on("data", (chunk2) => {
+      stderr += chunk2;
+    });
+    child.on("error", () => resolvePromise(null));
+    child.on("close", () => {
+      const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+      if (!match) return resolvePromise(null);
+      const secondsValue = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+      resolvePromise(Number.isFinite(secondsValue) && secondsValue > 0 ? secondsValue : null);
+    });
+  });
+}
+async function muxVideo(videoPath, audioPath, outputPath, { audioDurationSec, videoDurationSec: probed, signal } = {}) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) return { ok: false, error: "ffmpeg not found; the WAV is ready, mux it manually with ffmpeg or set ANYAUDIO_FFMPEG" };
+  await mkdir7(dirname7(outputPath), { recursive: true });
+  const videoDurationSec = Number.isFinite(Number(probed)) && Number(probed) > 0 ? Number(probed) : await probeDuration(ffmpeg.command, videoPath, { signal });
+  const warnings = [];
+  const args = [
+    "-y",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-i",
+    videoPath,
+    "-i",
+    audioPath,
+    "-map",
+    "0:v:0",
+    "-map",
+    "1:a:0",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "192k",
+    "-ar",
+    "48000"
+  ];
+  if (videoDurationSec) {
+    args.push("-af", "apad", "-t", String(videoDurationSec));
+    const audio = Number(audioDurationSec);
+    if (Number.isFinite(audio)) {
+      if (audio < videoDurationSec - 0.05) warnings.push(`the mix is ${audio.toFixed(2)}s but the video is ${videoDurationSec.toFixed(2)}s \u2014 the tail is filled with silence, the picture is not shortened`);
+      else if (audio > videoDurationSec + 0.05) warnings.push(`the mix is ${audio.toFixed(2)}s but the video is ${videoDurationSec.toFixed(2)}s \u2014 the extra audio is cut at the end of the picture`);
+    }
+  } else {
+    warnings.push("could not read the video duration; the output keeps the longer of picture and audio instead of the video length");
+  }
+  args.push("-movflags", "+faststart", outputPath);
+  try {
+    await runFfmpeg(ffmpeg.command, args, { signal });
+  } catch (error) {
+    return { ok: false, file: outputPath, error: error.message, warnings };
+  }
+  const writtenDurationSec = await probeDuration(ffmpeg.command, outputPath, { signal });
+  if (videoDurationSec && writtenDurationSec && Math.abs(writtenDurationSec - videoDurationSec) > 0.1) {
+    warnings.push(`the muxed video is ${writtenDurationSec.toFixed(2)}s but the source video is ${videoDurationSec.toFixed(2)}s`);
+  }
+  return { ok: true, file: outputPath, videoDurationSec: videoDurationSec ?? null, durationSec: writtenDurationSec ?? null, warnings };
+}
+
+// src/project/render.js
+init_schema();
+init_paths();
+init_materials();
+init_store();
+var EXPORT_NORMALIZE_PEAK_DB = -1.5;
+var TAIL_SEC = 2;
+var RenderError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RenderError";
+  }
+};
+function cancelledError() {
+  const error = new Error("the render was cancelled");
+  error.name = "AbortError";
+  return error;
+}
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw cancelledError();
+}
+function audibleTracks(project) {
+  if (!project.tracks.some((track) => track.solo)) return project.tracks;
+  return project.tracks.filter((track) => track.solo);
+}
+async function loadMaterial(sampleRate, path6) {
+  const wav = parseWav(await readFile7(path6));
+  let channels = conformChannels(wav.channels, 2);
+  if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
+  return channels;
+}
+function sliceItem(channels, sampleRate, item) {
+  const start = Math.max(0, Math.round(item.inSec * sampleRate));
+  const length = Math.max(0, Math.round((item.outSec - item.inSec) * sampleRate));
+  const take = Math.min(length, Math.max(0, channels[0].length - start));
+  const out = [new Float32Array(length), new Float32Array(length)];
+  if (take <= 0) return out;
+  out[0].set(channels[0].subarray(start, start + take));
+  out[1].set(channels[1].subarray(start, start + take));
+  return out;
+}
+function padTail(channels, frames) {
+  if (!(frames > 0)) return channels;
+  return channels.map((channel) => {
+    const out = new Float32Array(channel.length + frames);
+    out.set(channel);
+    return out;
+  });
+}
+async function renderProject({ project, workspaceRoot, signal, onProgress } = {}) {
+  validateProject(project);
+  const sampleRate = project.sampleRate;
+  const projectId = project.id;
+  const dir = projectDir(workspaceRoot, projectId);
+  const index = await readMaterialIndex(workspaceRoot, projectId);
+  const durationSec = contentEndSec(project);
+  if (!(durationSec > 0)) throw new RenderError("this project is empty: add at least one clip before rendering");
+  const frames = Math.round(durationSec * sampleRate);
+  const acc = [new Float32Array(frames), new Float32Array(frames)];
+  const tracks = audibleTracks(project);
+  const anySolo = project.tracks.some((track) => track.solo === true);
+  const reports = [];
+  const materialCache = /* @__PURE__ */ new Map();
+  let clipCount = 0;
+  const duckEnvelopes = /* @__PURE__ */ new Map();
+  const material = async (item) => {
+    const entry = findMaterial(index, item.material);
+    if (!entry) {
+      throw new RenderError(`clip "${item.label || item.id}" refers to material "${item.material}", which is not in the project index`);
+    }
+    if (!materialCache.has(item.material)) {
+      const path6 = resolveInside(dir, entry.file, `material "${item.material}"`);
+      materialCache.set(item.material, await loadMaterial(sampleRate, path6));
+    }
+    return materialCache.get(item.material);
+  };
+  const renderClip = async (track, item, { withEffects = true } = {}) => {
+    const params = itemParams(item, track);
+    let piece = sliceItem(await material(item), sampleRate, item);
+    if (params.gainDb) piece = applyGainDb(piece, params.gainDb);
+    if (params.fadeInSec > 0 || params.fadeOutSec > 0) {
+      piece = applyFades(piece, sampleRate, params.fadeInSec, params.fadeOutSec);
+    }
+    if (!withEffects || !item.fx?.length) return piece;
+    for (const fx of item.fx) {
+      if (fx?.type === "duck" && fx.sourceTrackId) await duckEnvelopeFor(fx.sourceTrackId);
+    }
+    const padded = needsTail(item.fx) ? padTail(piece, Math.round(TAIL_SEC * sampleRate)) : piece;
+    return applyFxChain(padded, sampleRate, item.fx, { duckEnvelopes, preserveLength: true });
+  };
+  const duckEnvelopeFor = async (trackId) => {
+    if (duckEnvelopes.has(trackId)) return duckEnvelopes.get(trackId);
+    const source = project.tracks.find((track) => track.id === trackId);
+    if (!source) return null;
+    duckEnvelopes.set(trackId, null);
+    const buffer = [new Float32Array(frames), new Float32Array(frames)];
+    for (const item of source.items ?? []) {
+      if (item.muted) continue;
+      const piece = await renderClip(source, item, { withEffects: false });
+      accumulateInto(buffer, piece, Math.round(item.startSec * sampleRate), 1, 1);
+    }
+    const envelope2 = monoEnvelope(buffer);
+    duckEnvelopes.set(trackId, envelope2);
+    return envelope2;
+  };
+  const prepareDuckSources = async (chain) => {
+    for (const fx of chain ?? []) {
+      if (fx?.type === "duck" && fx.sourceTrackId) await duckEnvelopeFor(fx.sourceTrackId);
+    }
+  };
+  for (const [trackIndex, track] of tracks.entries()) {
+    throwIfAborted(signal);
+    const trackGain = resolveTrackGain(track, anySolo);
+    const report = {
+      id: track.id,
+      name: track.name,
+      category: track.category,
+      muted: track.muted === true,
+      clips: 0
+    };
+    for (const item of track.items) {
+      throwIfAborted(signal);
+      if (item.muted) continue;
+      const piece = await renderClip(track, item);
+      const params = itemParams(item, track);
+      const [panLeft, panRight] = panGains(params.pan);
+      accumulateInto(acc, piece, Math.round(item.startSec * sampleRate), trackGain * panLeft, trackGain * panRight);
+      report.clips++;
+      clipCount++;
+      onProgress?.({ phase: "render", track: trackIndex + 1, tracks: tracks.length, clips: clipCount });
+    }
+    reports.push(report);
+  }
+  throwIfAborted(signal);
+  if (clipCount === 0) throw new RenderError("this project has no audible clips to render");
+  const master = masterParams(project);
+  const appliedGainDb = master.gainDb;
+  const peakBeforeGainDb = Number(toDb(peakOf(acc)).toFixed(2));
+  if (appliedGainDb) {
+    const gain = master.gain;
+    for (let channel = 0; channel < 2; channel++) {
+      const samples = acc[channel];
+      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+    }
+  }
+  if (project.masterFx?.length) {
+    throwIfAborted(signal);
+    await prepareDuckSources(project.masterFx);
+    const processed = applyFxChain(acc, sampleRate, project.masterFx, { duckEnvelopes, preserveLength: true });
+    for (let channel = 0; channel < 2; channel++) {
+      if (processed[channel] !== acc[channel]) acc[channel].set(processed[channel]);
+    }
+  }
+  onProgress?.({ phase: "render", done: true, clips: clipCount });
+  return {
+    channels: acc,
+    sampleRate,
+    frames,
+    durationSec: Number((frames / sampleRate).toFixed(6)),
+    clipCount,
+    trackCount: tracks.length,
+    appliedGainDb: Number(appliedGainDb.toFixed(2)),
+    peakBeforeGainDb,
+    peakDb: Number(toDb(peakOf(acc)).toFixed(2)),
+    rmsDb: Number(toDb(rmsOf(acc)).toFixed(2)),
+    tracks: reports
+  };
+}
+async function writeRenderWav(rendered, outputPath, { signal } = {}) {
+  throwIfAborted(signal);
+  await mkdir8(dirname8(outputPath), { recursive: true });
+  try {
+    await writeFile7(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
+  } catch (error) {
+    await rm5(outputPath, { force: true });
+    throw error;
+  }
+  return outputPath;
+}
+async function transcodeMp3(wavPath, mp3Path, { signal } = {}) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) throw new RenderError("ffmpeg not found; cannot write MP3 (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
+  const args = ["-y", "-hide_banner", "-loglevel", "error", "-i", wavPath, "-c:a", "libmp3lame", "-b:a", "192k", mp3Path];
+  try {
+    await runFfmpeg(ffmpeg.command, args, { signal });
+  } catch (error) {
+    await rm5(mp3Path, { force: true });
+    if (error?.name === "AbortError") throw cancelledError();
+    throw error;
+  }
+  return mp3Path;
+}
+async function freezeNormalizeGain(project, workspaceRoot, rendered, signal) {
+  if (Number(project.normalizeGainDb) !== 0) return null;
+  if (!(rendered.peakBeforeGainDb > -Infinity)) return null;
+  const normalizeGainDb = Number((EXPORT_NORMALIZE_PEAK_DB - rendered.peakBeforeGainDb).toFixed(2));
+  if (!Number.isFinite(normalizeGainDb)) return null;
+  const gain = dbToGain(normalizeGainDb);
+  for (const channel of rendered.channels) {
+    for (let i = 0; i < channel.length; i++) channel[i] *= gain;
+  }
+  throwIfAborted(signal);
+  const next = { ...project, normalizeGainDb };
+  await saveProject(workspaceRoot, next, { by: "agent", note: "" });
+  return {
+    normalizeGainDb,
+    peakDb: Number(toDb(peakOf(rendered.channels)).toFixed(2)),
+    rmsDb: Number(toDb(rmsOf(rendered.channels)).toFixed(2))
+  };
+}
+async function exportProject({
+  project,
+  workspaceRoot,
+  outputPath,
+  format = "wav",
+  signal,
+  onProgress,
+  normalize: normalize3 = false,
+  freezeNormalize = false
+} = {}) {
+  const target = String(format).toLowerCase();
+  if (!["wav", "mp3", "mp4"].includes(target)) {
+    throw new RenderError(`unknown export format "${format}"; use wav, mp3 or mp4`);
+  }
+  if (target === "mp4" && !project.video?.path) {
+    throw new RenderError(
+      `this project has no video; export MP4 only for projects with a picture. Import the picture first with anyaudio_project mode:"add_material" \u2014 that sets the project's video and pulls its soundtrack onto a track, and after that mode:"render" format:"mp4" produces the finished file. Do not assemble the picture with ffmpeg yourself: the project would no longer match the file people watch.`
+    );
+  }
+  const rendered = await renderProject({ project, workspaceRoot, signal, onProgress });
+  const frozen = freezeNormalize ? await freezeNormalizeGain(project, workspaceRoot, rendered, signal) : null;
+  if (frozen) {
+    rendered.normalizeGainDb = frozen.normalizeGainDb;
+    rendered.appliedGainDb = Number((frozen.normalizeGainDb + (Number(project.masterFaderDb) || 0)).toFixed(2));
+    rendered.peakDb = frozen.peakDb;
+    rendered.rmsDb = frozen.rmsDb;
+  }
+  if (normalize3) {
+    throwIfAborted(signal);
+    const peak = peakOf(rendered.channels);
+    if (peak > 0) {
+      const gain = dbToGain(EXPORT_NORMALIZE_PEAK_DB) / peak;
+      for (const channel of rendered.channels) {
+        for (let i = 0; i < channel.length; i++) channel[i] *= gain;
+      }
+      rendered.normalizedPeakDb = EXPORT_NORMALIZE_PEAK_DB;
+      rendered.peakDb = Number(toDb(peakOf(rendered.channels)).toFixed(2));
+      rendered.rmsDb = Number(toDb(rmsOf(rendered.channels)).toFixed(2));
+    }
+  }
+  const wavPath = target === "wav" ? outputPath : `${outputPath}.render.wav`;
+  try {
+    await writeRenderWav(rendered, wavPath, { signal });
+    onProgress?.({ phase: "encode", format: target });
+    if (target === "mp3") {
+      await transcodeMp3(wavPath, outputPath, { signal });
+    } else if (target === "mp4") {
+      const videoPath = resolveInside(projectDir(workspaceRoot, project.id), project.video.path, "project.video.path");
+      const videoDurationSec = Number(project.video.durationSec) || await probeDuration(findFfmpeg()?.command ?? "ffmpeg", videoPath, { signal });
+      const muxed = await muxVideo(videoPath, wavPath, outputPath, {
+        audioDurationSec: rendered.durationSec,
+        videoDurationSec,
+        signal
+      });
+      throwIfAborted(signal);
+      if (!muxed.ok) throw new RenderError(muxed.error ?? "muxing the video failed");
+      onProgress?.({ phase: "done", format: target });
+      return { ...rendered, file: outputPath, format: target, mux: muxed };
+    }
+    onProgress?.({ phase: "done", format: target });
+    return { ...rendered, file: outputPath, format: target };
+  } catch (error) {
+    await rm5(outputPath, { force: true });
+    if (error?.name === "AbortError") throw cancelledError();
+    throw error;
+  } finally {
+    if (wavPath !== outputPath) await rm5(wavPath, { force: true });
+  }
+}
+
+// src/audio/ears-checkup.js
+init_schema();
+init_store();
+var CHECKUP_VERSION = 1;
+var MAX_ANALYZE_SEC = 15 * 60;
+var MIN_RANGE_SEC = 0.05;
+var NATIVE_FORMATS = /* @__PURE__ */ new Set([".wav"]);
+var CheckupError = class extends Error {
+  constructor(message, { code = "CHECKUP_FAILED", hint } = {}) {
+    super(message);
+    this.name = "CheckupError";
+    this.code = code;
+    this.hint = hint;
+  }
+};
+function round2(value, digits = 2) {
+  if (!Number.isFinite(value)) return null;
+  const factor = Math.pow(10, digits);
+  return Math.round(value * factor) / factor;
+}
+function sha256(text4) {
+  return createHash4("sha256").update(text4).digest("hex");
+}
+async function fileIdentity(path6) {
+  try {
+    const info = await stat9(path6);
+    return { path: path6, size: info.size, mtimeMs: Math.round(info.mtimeMs) };
+  } catch {
+    return null;
+  }
+}
+function isDirectory(path6) {
+  try {
+    return statSyncNative(path6).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function projectIdFromInput(workspaceRoot, input) {
+  const raw = String(input ?? "").trim();
+  if (!raw) return null;
+  const absolute = isAbsolute3(raw) ? raw : resolve8(workspaceRoot, raw);
+  if (basename7(absolute) === "project.json") return basename7(dirname9(absolute)) || null;
+  if (isDirectory(absolute) && existsSync8(join11(absolute, "project.json"))) return basename7(absolute) || null;
+  return null;
+}
+function selectProjectParts(project, { tracks = [], clips = [] } = {}) {
+  const wantedTracks = Array.isArray(tracks) ? tracks.map((value) => String(value).trim()).filter(Boolean) : [];
+  const wantedClips = Array.isArray(clips) ? clips.map((value) => String(value).trim()).filter(Boolean) : [];
+  const allTracks = project.tracks ?? [];
+  const chosenTrackIds = /* @__PURE__ */ new Set();
+  const unknown = [];
+  for (const wanted of wantedTracks) {
+    const found = allTracks.find((track) => track.id === wanted) ?? allTracks.find((track) => typeof track.name === "string" && track.name.trim() === wanted);
+    if (found) chosenTrackIds.add(found.id);
+    else unknown.push(wanted);
+  }
+  const chosenClipIds = /* @__PURE__ */ new Set();
+  for (const wanted of wantedClips) {
+    let found = null;
+    for (const track of allTracks) {
+      const item = (track.items ?? []).find((entry) => entry.id === wanted);
+      if (item) {
+        found = { track, item };
+        break;
+      }
+    }
+    if (found) {
+      chosenClipIds.add(found.item.id);
+      chosenTrackIds.add(found.track.id);
+    } else {
+      unknown.push(wanted);
+    }
+  }
+  if (unknown.length) {
+    const trackList = allTracks.map((track) => `${track.name}(${track.id})`).join("\u3001") || "\u65E0";
+    const clipList = allTracks.flatMap((track) => (track.items ?? []).map((item) => `${item.label || item.id}(${item.id})`)).join("\u3001") || "\u65E0";
+    throw new CheckupError(
+      `\u8FD9\u4E2A\u5DE5\u7A0B\u91CC\u627E\u4E0D\u5230\uFF1A${unknown.join("\u3001")}\u3002\u53EF\u7528\u8F68\u9053\uFF1A${trackList}\uFF1B\u53EF\u7528\u7247\u6BB5\uFF1A${clipList}\u3002`,
+      { code: "UNKNOWN_TARGET" }
+    );
+  }
+  const trackSelection = chosenTrackIds.size ? allTracks.filter((track) => chosenTrackIds.has(track.id)) : allTracks;
+  const clipMode = chosenClipIds.size > 0;
+  return {
+    tracks: trackSelection.map((track) => ({
+      ...track,
+      items: clipMode ? (track.items ?? []).filter((item) => chosenClipIds.has(item.id)) : track.items ?? []
+    })),
+    clipMode,
+    trackIds: trackSelection.map((track) => track.id),
+    clipIds: [...chosenClipIds],
+    explicitTracks: chosenTrackIds.size > 0,
+    explicitClips: clipMode
+  };
+}
+function deriveProjectForParts(project, selection) {
+  return {
+    ...project,
+    tracks: selection.tracks.map((track) => ({ ...track, items: track.items.map((item) => ({ ...item })) }))
+  };
+}
+function clampRange(range, durationSec, { originLabel }) {
+  if (!range) return { fromSec: 0, toSec: round2(durationSec, 3), clamped: false };
+  const from = Number(range.startSec ?? range.fromSec);
+  const to = Number(range.endSec ?? range.toSec);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) {
+    throw new CheckupError('range \u9700\u8981 startSec \u548C endSec \u4E24\u4E2A\u79D2\u6570\uFF0C\u4F8B\u5982 {"startSec":34,"endSec":36}\u3002', { code: "BAD_RANGE" });
+  }
+  if (from < 0) throw new CheckupError("range.startSec \u4E0D\u80FD\u662F\u8D1F\u6570\u3002", { code: "BAD_RANGE" });
+  if (to <= from) throw new CheckupError(`range \u7684\u7ED3\u675F\uFF08${to}s\uFF09\u5FC5\u987B\u665A\u4E8E\u5F00\u59CB\uFF08${from}s\uFF09\u3002`, { code: "BAD_RANGE" });
+  if (to - from < MIN_RANGE_SEC) {
+    throw new CheckupError(`\u8981\u5206\u6790\u7684\u533A\u95F4\u53EA\u6709 ${round2(to - from, 3)} \u79D2\uFF0C\u592A\u77ED\uFF1B\u81F3\u5C11 ${MIN_RANGE_SEC} \u79D2\u3002`, { code: "BAD_RANGE" });
+  }
+  if (from >= durationSec) {
+    throw new CheckupError(`range \u8D77\u70B9 ${from}s \u8D85\u51FA\u4E86${originLabel}\u7684\u957F\u5EA6 ${round2(durationSec, 2)}s\u3002`, { code: "BAD_RANGE" });
+  }
+  const clamped = to > durationSec;
+  return {
+    fromSec: round2(from, 3),
+    toSec: round2(Math.min(to, durationSec), 3),
+    clamped,
+    requestedToSec: clamped ? round2(to, 3) : null
+  };
+}
+async function readWavWindow(path6, { fromSec = 0, toSec = null } = {}) {
+  const size = statSyncNative(path6).size;
+  const headerLength = Math.min(size, 512 * 1024);
+  const header = Buffer.alloc(headerLength);
+  const fd = openSync2(path6, "r");
+  try {
+    readSync(fd, header, 0, headerLength, 0);
+    if (header.toString("ascii", 0, 4) !== "RIFF" || header.toString("ascii", 8, 12) !== "WAVE") {
+      throw new CheckupError("\u8FD9\u4E0D\u662F\u6709\u6548\u7684 WAV \u6587\u4EF6\uFF08\u7F3A\u5C11 RIFF/WAVE \u5934\uFF09\u3002", { code: "BAD_AUDIO" });
+    }
+    let offset = 12;
+    let formatChunk = null;
+    let dataChunk = null;
+    while (offset + 8 <= headerLength) {
+      const id = header.toString("ascii", offset, offset + 4);
+      const length = header.readUInt32LE(offset + 4);
+      if (id === "fmt ") formatChunk = header.subarray(offset, offset + 8 + length);
+      if (id === "data") {
+        dataChunk = { offset: offset + 8, declaredSize: length };
+        break;
+      }
+      offset += 8 + length + length % 2;
+    }
+    if (!formatChunk || !dataChunk) throw new CheckupError("WAV \u6587\u4EF6\u7F3A\u5C11 fmt \u6216 data \u6BB5\u3002", { code: "BAD_AUDIO" });
+    const channels = formatChunk.readUInt16LE(10);
+    const sampleRate = formatChunk.readUInt32LE(12);
+    const bits = formatChunk.readUInt16LE(22) || (formatChunk.length >= 22 ? formatChunk.readUInt16LE(6) * 8 : 16);
+    const frameSize = Math.max(1, Math.round(bits / 8) * channels);
+    const available = Math.max(0, Math.min(dataChunk.declaredSize, size - dataChunk.offset));
+    const totalFrames = Math.floor(available / frameSize);
+    const startFrame = Math.max(0, Math.min(totalFrames, Math.round(fromSec * sampleRate)));
+    const endFrame = toSec === null ? totalFrames : Math.max(startFrame, Math.min(totalFrames, Math.round(toSec * sampleRate)));
+    if (startFrame === 0 && endFrame === totalFrames) {
+      return { ...parseWav(await readFile8(path6)), totalFrames, totalDurationSec: totalFrames / sampleRate };
+    }
+    const byteOffset = dataChunk.offset + startFrame * frameSize;
+    const byteLength = Math.max(0, (endFrame - startFrame) * frameSize);
+    const body = Buffer.alloc(byteLength);
+    if (byteLength > 0) readSync(fd, body, 0, byteLength, byteOffset);
+    const headerOut = Buffer.alloc(12 + formatChunk.length + 8);
+    headerOut.write("RIFF", 0, "ascii");
+    headerOut.writeUInt32LE(headerOut.length - 8 + byteLength, 4);
+    headerOut.write("WAVE", 8, "ascii");
+    formatChunk.copy(headerOut, 12);
+    headerOut.write("data", 12 + formatChunk.length, "ascii");
+    headerOut.writeUInt32LE(byteLength, 12 + formatChunk.length + 4);
+    const wav = parseWav(Buffer.concat([headerOut, body]));
+    return { ...wav, totalFrames, totalDurationSec: totalFrames / sampleRate };
+  } finally {
+    closeSync2(fd);
+  }
+}
+function ffprobeFor(ffmpeg) {
+  const command = ffmpeg?.command;
+  if (!command) return null;
+  if (!isAbsolute3(command) && !command.includes("/") && !command.includes("\\")) return "ffprobe";
+  const extension = extname2(command);
+  const candidate = join11(dirname9(command), `ffprobe${extension}`);
+  return existsSync8(candidate) ? candidate : null;
+}
+async function probeDurationSec(source, ffmpeg) {
+  const probe2 = ffprobeFor(ffmpeg);
+  if (!probe2) return null;
+  try {
+    const { stdout } = await runFfmpeg(
+      probe2,
+      ["-v", "error", "-show_entries", "format=duration", "-of", "json", source],
+      { timeoutMs: 3e4 }
+    );
+    const seconds2 = Number(JSON.parse(stdout)?.format?.duration);
+    return Number.isFinite(seconds2) && seconds2 > 0 ? seconds2 : null;
+  } catch {
+    return null;
+  }
+}
+async function decodeWithFfmpeg({ source, fromSec, toSec, scratchDir: scratchDir2, ffmpeg }) {
+  const command = ffmpeg?.command ?? "ffmpeg";
+  const target = join11(scratchDir2, "decoded.wav");
+  const args = ["-y", "-hide_banner", "-loglevel", "error"];
+  if (fromSec > 0) args.push("-ss", String(round2(fromSec, 3)));
+  if (Number.isFinite(toSec)) args.push("-t", String(round2(toSec - fromSec, 3)));
+  args.push("-i", source, "-vn", "-c:a", "pcm_f32le", target);
+  try {
+    await runFfmpeg(command, args, {});
+  } catch (error) {
+    throw new CheckupError(`ffmpeg \u8BFB\u4E0D\u4E86\u8FD9\u4E2A\u6587\u4EF6\uFF1A${error.message}`, { code: "DECODE_FAILED" });
+  }
+  return parseWav(await readFile8(target));
+}
+async function describeSource({
+  workspaceRoot,
+  input,
+  project: requestedProject,
+  tracks = [],
+  clips = [],
+  materials = [],
+  role = "main",
+  ffmpeg = null
+} = {}) {
+  const projectId = requestedProject ? String(requestedProject).trim() : projectIdFromInput(workspaceRoot, input);
+  if (materials.length) {
+    if (!projectId) throw new CheckupError("\u542C\u7D20\u6750\u9700\u8981\u540C\u65F6\u7ED9\u51FA project\uFF08\u7D20\u6750\u5C5E\u4E8E\u67D0\u4E2A\u5DE5\u7A0B\uFF09\u3002", { code: "BAD_PROJECT" });
+    if (materials.length > 1) {
+      throw new CheckupError("\u4E00\u6B21\u53EA\u80FD\u542C\u4E00\u4E2A\u7D20\u6750\uFF1A\u591A\u4E2A\u7D20\u6750\u53E0\u5728\u4E00\u8D77\u5E76\u4E0D\u7B49\u4E8E\u5B83\u4EEC\u5728\u8FD9\u9996\u6B4C\u91CC\u7684\u6837\u5B50\u3002", { code: "BAD_TARGET" });
+    }
+    if (!await projectExists(workspaceRoot, projectId)) {
+      throw new CheckupError(`\u627E\u4E0D\u5230\u5DF2\u4FDD\u5B58\u7684\u5DE5\u7A0B\u300C${projectId}\u300D\u3002`, { code: "PROJECT_NOT_FOUND" });
+    }
+    const project = await readProject(workspaceRoot, projectId);
+    const index = await readMaterialIndex(workspaceRoot, projectId);
+    const wanted = String(materials[0]).trim();
+    const entry = (index.materials ?? []).find((row) => row.id === wanted) ?? (index.materials ?? []).find((row) => row.file === wanted || basename7(row.file ?? "") === wanted);
+    if (!entry) {
+      throw new CheckupError(
+        `\u8FD9\u4E2A\u5DE5\u7A0B\u91CC\u6CA1\u6709\u7D20\u6750\u300C${wanted}\u300D\u3002\u53EF\u7528\u7D20\u6750\uFF1A${(index.materials ?? []).map((row) => row.id).join("\u3001") || "\u65E0"}\u3002`,
+        { code: "UNKNOWN_TARGET" }
+      );
+    }
+    const path6 = join11(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename7(entry.file));
+    let identity2;
+    try {
+      identity2 = await stat9(path6);
+    } catch {
+      throw new CheckupError(`\u7D20\u6750 ${entry.id} \u7684\u6587\u4EF6\u4E0D\u5728\u4E86\uFF1A${entry.file}\u3002`, { code: "INPUT_NOT_FOUND" });
+    }
+    const extension2 = extname2(path6).toLowerCase();
+    const native2 = NATIVE_FORMATS.has(extension2);
+    const totalDurationSec2 = native2 ? (await readWavWindow(path6, {})).totalDurationSec : await probeDurationSec(path6, ffmpeg);
+    return {
+      role,
+      origin: "material",
+      label: `\u5DE5\u7A0B\u300A${project.name}\u300B\u7684\u7D20\u6750 ${entry.label || entry.id}\uFF08\u539F\u59CB\u6587\u4EF6\uFF09`,
+      timeOrigin: "file",
+      timeOriginLabel: "\u7D20\u6750\u79D2\uFF080 = \u8FD9\u4E2A\u7D20\u6750\u6587\u4EF6\u7684\u5F00\u5934\uFF0C\u4E0D\u662F\u5DE5\u7A0B\u65F6\u95F4\uFF09",
+      material: {
+        id: entry.id,
+        file: entry.file,
+        kind: entry.kind,
+        durationSec: entry.durationSec,
+        projectId
+      },
+      project: {
+        id: projectId,
+        name: project.name,
+        modifiedAt: project.modifiedAt,
+        hasDraft: false,
+        totalTracks: (project.tracks ?? []).length,
+        selection: { trackIds: [], clipIds: [], explicitTracks: false, explicitClips: false, clipStartSec: null, clipEndSec: null },
+        tracks: (project.tracks ?? []).map((track) => ({
+          id: track.id,
+          name: track.name,
+          category: track.category,
+          muted: track.muted === true,
+          solo: track.solo === true,
+          audible: false,
+          clips: (track.items ?? []).filter((item) => !item.muted).length
+        })),
+        soloActive: false
+      },
+      file: { name: entry.label || basename7(path6), path: path6, extension: extension2, native: native2, size: identity2.size },
+      sourceVersion: {
+        kind: "material",
+        projectId,
+        materialId: entry.id,
+        path: path6,
+        size: identity2.size,
+        mtimeMs: Math.round(identity2.mtimeMs)
+      },
+      parts: null,
+      totalDurationSec: totalDurationSec2
+    };
+  }
+  if (requestedProject || projectId) {
+    if (!projectId) throw new CheckupError("project \u9700\u8981\u4E00\u4E2A\u5DF2\u4FDD\u5B58\u5DE5\u7A0B\u7684 id\u3002", { code: "BAD_PROJECT" });
+    if (!await projectExists(workspaceRoot, projectId)) {
+      throw new CheckupError(
+        `\u627E\u4E0D\u5230\u5DF2\u4FDD\u5B58\u7684\u5DE5\u7A0B\u300C${projectId}\u300D\u3002\u5148\u7528 anyaudio_project \u7684 read \u770B\u6709\u54EA\u4E9B\u5DE5\u7A0B id\u3002`,
+        { code: "PROJECT_NOT_FOUND" }
+      );
+    }
+    const project = await readProject(workspaceRoot, projectId);
+    const selection = selectProjectParts(project, { tracks, clips });
+    const draft = await readDraft(workspaceRoot, projectId);
+    const anySolo = (selection.tracks ?? []).some((track) => track.solo === true);
+    const projectFile2 = join11(workspaceRoot, ".anyaudio", "projects", projectId, "project.json");
+    const identity2 = await fileIdentity(projectFile2);
+    const index = await readMaterialIndex(workspaceRoot, projectId);
+    const materialIds = new Set(selection.tracks.flatMap((track) => track.items.map((item) => item.material)));
+    const materials2 = [];
+    for (const entry of (index.materials ?? []).filter((row) => materialIds.has(row.id))) {
+      materials2.push({ id: entry.id, ...await fileIdentity(join11(workspaceRoot, ".anyaudio", "projects", projectId, "materials", entry.file)) });
+    }
+    const arrangementHash = sha256(JSON.stringify({
+      tracks: selection.tracks.map((track) => ({
+        id: track.id,
+        muted: track.muted === true,
+        solo: track.solo === true,
+        items: track.items.map((item) => ({
+          id: item.id,
+          material: item.material,
+          startSec: item.startSec,
+          inSec: item.inSec,
+          outSec: item.outSec,
+          gainDb: item.gainDb,
+          pan: item.pan,
+          fadeInSec: item.fadeInSec,
+          fadeOutSec: item.fadeOutSec,
+          muted: item.muted === true,
+          fx: item.fx ?? null
+        }))
+      })),
+      masterFaderDb: project.masterFaderDb,
+      normalizeGainDb: project.normalizeGainDb,
+      masterFx: project.masterFx ?? null,
+      sampleRate: project.sampleRate
+    }));
+    const clipStarts = selection.tracks.flatMap((track) => track.items.map((item) => item.startSec));
+    const clipEnds = selection.tracks.flatMap((track) => track.items.map((item) => item.startSec + (item.outSec - item.inSec)));
+    return {
+      role,
+      origin: "project",
+      label: selection.explicitClips ? `\u5DE5\u7A0B\u300A${project.name}\u300B\u7684 ${selection.clipIds.length} \u4E2A\u7247\u6BB5` : selection.explicitTracks ? `\u5DE5\u7A0B\u300A${project.name}\u300B\u9009\u4E2D\u7684 ${selection.tracks.length} \u8F68` : `\u5DE5\u7A0B\u300A${project.name}\u300B\u5168\u6DF7`,
+      timeOrigin: "project",
+      timeOriginLabel: "\u5DE5\u7A0B\u79D2\uFF080 = \u5DE5\u7A0B\u65F6\u95F4\u8F74\u5F00\u5934\uFF0C\u4E0E\u526A\u8F91\u53F0\u4E00\u81F4\uFF09",
+      project: {
+        id: project.id,
+        name: project.name,
+        modifiedAt: project.modifiedAt,
+        hasDraft: Boolean(draft),
+        draftModifiedAt: draft?.modifiedAt ?? null,
+        totalTracks: (project.tracks ?? []).length,
+        selection: {
+          trackIds: selection.trackIds,
+          clipIds: selection.clipIds,
+          explicitTracks: selection.explicitTracks,
+          explicitClips: selection.explicitClips,
+          clipStartSec: clipStarts.length ? round2(Math.min(...clipStarts), 3) : null,
+          clipEndSec: clipEnds.length ? round2(Math.max(...clipEnds), 3) : null
+        },
+        tracks: (project.tracks ?? []).map((track) => ({
+          id: track.id,
+          name: track.name,
+          category: track.category,
+          muted: track.muted === true,
+          solo: track.solo === true,
+          audible: anySolo ? track.solo === true : track.muted !== true,
+          clips: (track.items ?? []).filter((item) => !item.muted).length
+        })),
+        soloActive: anySolo
+      },
+      sourceVersion: {
+        kind: "saved-project",
+        projectId: project.id,
+        projectModifiedAt: project.modifiedAt,
+        projectFileMtimeMs: identity2?.mtimeMs ?? null,
+        arrangementHash,
+        materials: materials2
+      },
+      parts: selection,
+      // Known without rendering, so an impossible range is refused before the
+      // expensive step and before any stored answer is considered.
+      totalDurationSec: (() => {
+        const end = contentEndSec(project);
+        return end > 0 ? round2(end, 3) : null;
+      })()
+    };
+  }
+  const raw = String(input ?? "").trim();
+  if (!raw) {
+    throw new CheckupError("\u9700\u8981 input\uFF08\u97F3\u9891\u6587\u4EF6\u8DEF\u5F84\uFF09\u3001project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u6216 materials\uFF08\u5DE5\u7A0B\u7D20\u6750 id\uFF09\u4E4B\u4E00\u3002", { code: "INPUT_REQUIRED" });
+  }
+  const source = isAbsolute3(raw) ? raw : resolve8(workspaceRoot, raw);
+  let identity;
+  try {
+    identity = await stat9(source);
+  } catch {
+    throw new CheckupError(`\u627E\u4E0D\u5230\u8981\u542C\u7684\u97F3\u9891\u6587\u4EF6\uFF1A${raw}`, { code: "INPUT_NOT_FOUND" });
+  }
+  if (!identity.isFile()) throw new CheckupError(`${raw} \u4E0D\u662F\u6587\u4EF6\u3002`, { code: "INPUT_NOT_FOUND" });
+  const extension = extname2(source).toLowerCase();
+  const native = NATIVE_FORMATS.has(extension);
+  let totalDurationSec = null;
+  if (native) totalDurationSec = (await readWavWindow(source, {})).totalDurationSec;
+  else totalDurationSec = await probeDurationSec(source, ffmpeg);
+  return {
+    role,
+    origin: "file",
+    label: `\u672C\u5730\u6587\u4EF6 ${basename7(source)}`,
+    timeOrigin: "file",
+    timeOriginLabel: "\u6587\u4EF6\u79D2\uFF080 = \u8FD9\u4E2A\u6587\u4EF6\u7684\u5F00\u5934\uFF09",
+    file: {
+      name: basename7(source),
+      path: source,
+      extension,
+      native,
+      size: identity.size
+    },
+    sourceVersion: {
+      kind: "file",
+      path: source,
+      size: identity.size,
+      mtimeMs: Math.round(identity.mtimeMs)
+    },
+    parts: null,
+    totalDurationSec
+  };
+}
+async function decodeSource(described, { workspaceRoot, range = null, scratchDir: scratchDir2, ffmpeg = null, signal } = {}) {
+  if (described.origin === "project") {
+    const project = await readProject(workspaceRoot, described.project.id);
+    const derived = deriveProjectForParts(project, described.parts);
+    let rendered;
+    try {
+      rendered = await renderProject({ project: derived, workspaceRoot, signal });
+    } catch (error) {
+      if (/project is empty/i.test(error.message)) {
+        throw new CheckupError(
+          "\u8FD9\u4E2A\u5DE5\u7A0B\u7684\u65F6\u95F4\u8F74\u4E0A\u8FD8\u6CA1\u6709\u7247\u6BB5\uFF0C\u6CA1\u6709\u58F0\u97F3\u53EF\u4EE5\u4F53\u68C0\u3002\u5148\u628A\u7D20\u6750\u653E\u5230\u8F68\u9053\u4E0A\uFF0C\u6216\u76F4\u63A5\u6307\u5B9A\u7D20\u6750\u6587\u4EF6\uFF08input\uFF09\u3002",
+          { code: "EMPTY_PROJECT" }
+        );
+      }
+      if (/no audible clips/i.test(error.message)) {
+        const durationSec2 = contentEndSec(project);
+        const frames = Math.max(1, Math.round(durationSec2 * project.sampleRate));
+        const clamped3 = clampRange(range, durationSec2, { originLabel: "\u8FD9\u4E2A\u5DE5\u7A0B\u7684\u5DF2\u4FDD\u5B58\u7248\u672C" });
+        return {
+          channels: [new Float32Array(frames), new Float32Array(frames)],
+          sampleRate: project.sampleRate,
+          durationSec: durationSec2,
+          range: clamped3,
+          totalDurationSec: durationSec2,
+          // A rendered project always starts at project 0, so the buffer's first
+          // sample is project 0 and every time in it is already project time.
+          bufferStartSec: 0,
+          mutedOut: true,
+          rendered: { clipCount: 0, trackCount: derived.tracks.length, appliedGainDb: 0, peakDb: null }
+        };
+      }
+      throw new CheckupError(`\u8FD9\u4E2A\u5DE5\u7A0B\u6CA1\u6CD5\u6E32\u67D3\u51FA\u6765\u5206\u6790\uFF1A${error.message}`, { code: "RENDER_FAILED" });
+    }
+    const clamped2 = clampRange(range, rendered.durationSec, { originLabel: "\u8FD9\u4E2A\u5DE5\u7A0B\u7684\u5DF2\u4FDD\u5B58\u7248\u672C" });
+    return {
+      channels: rendered.channels,
+      sampleRate: rendered.sampleRate,
+      durationSec: rendered.durationSec,
+      range: clamped2,
+      totalDurationSec: rendered.durationSec,
+      bufferStartSec: 0,
+      rendered: {
+        clipCount: rendered.clipCount,
+        trackCount: rendered.trackCount,
+        appliedGainDb: rendered.appliedGainDb,
+        peakDb: rendered.peakDb
+      }
+    };
+  }
+  const source = described.file.path;
+  const identity = described.file;
+  if (!identity.native && !ffmpeg) {
+    throw new CheckupError(
+      `${identity.extension || "\u8FD9\u4E2A\u683C\u5F0F"} \u9700\u8981 ffmpeg \u624D\u80FD\u8BFB\u3002\u88C5 ffmpeg\uFF08\u6216\u8BBE\u7F6E ANYAUDIO_FFMPEG\uFF09\uFF0C\u6216\u5148\u8F6C\u6210 WAV\u3002`,
+      { code: "FFMPEG_MISSING" }
+    );
+  }
+  const knownDuration = described.totalDurationSec;
+  if (knownDuration !== null && knownDuration > MAX_ANALYZE_SEC && !range) {
+    throw new CheckupError(
+      `\u8FD9\u4E2A\u6587\u4EF6\u6709 ${round2(knownDuration / 60, 1)} \u5206\u949F\uFF0C\u8D85\u8FC7\u5355\u6B21\u4F53\u68C0\u4E0A\u9650 ${MAX_ANALYZE_SEC / 60} \u5206\u949F\u3002\u8BF7\u7528 range \u6307\u5B9A\u8981\u542C\u7684\u79D2\u6570\uFF08\u4F8B\u5982 {"startSec":0,"endSec":120}\uFF09\uFF0C\u6216\u5148\u5728\u526A\u8F91\u53F0\u5207\u6210\u7247\u6BB5\u518D\u5206\u6790\u3002`,
+      { code: "TOO_LONG" }
+    );
+  }
+  if (identity.native) {
+    const clamped2 = clampRange(range, knownDuration ?? MAX_ANALYZE_SEC, { originLabel: `\u8FD9\u4E2A\u6587\u4EF6\uFF08${round2(knownDuration ?? 0, 2)}s\uFF09` });
+    const decoded2 = await readWavWindow(source, { fromSec: clamped2.fromSec, toSec: clamped2.toSec });
+    return {
+      channels: decoded2.channels,
+      sampleRate: decoded2.sampleRate,
+      durationSec: decoded2.frames / decoded2.sampleRate,
+      range: clamped2,
+      totalDurationSec: decoded2.totalDurationSec,
+      // The window read starts at `fromSec`, so the buffer's first sample is at
+      // that file time. Measuring has to know this or it would skip the window.
+      bufferStartSec: clamped2.fromSec,
+      file: {
+        sampleRate: decoded2.sampleRate,
+        channels: decoded2.channels.length,
+        downmixed: false
+      },
+      truncated: false
+    };
+  }
+  const clamped = knownDuration !== null ? clampRange(range, knownDuration, { originLabel: `\u8FD9\u4E2A\u6587\u4EF6\uFF08${round2(knownDuration, 2)}s\uFF09` }) : { fromSec: round2(Number(range?.startSec ?? 0), 3), toSec: range ? round2(Number(range.endSec), 3) : MAX_ANALYZE_SEC, clamped: false };
+  const decoded = await decodeWithFfmpeg({
+    source,
+    fromSec: clamped.fromSec,
+    toSec: range ? clamped.toSec : null,
+    scratchDir: scratchDir2,
+    ffmpeg
+  });
+  const channels = decoded.channels.length > 2 ? downmixToStereo(decoded.channels) : decoded.channels;
+  const durationSec = decoded.frames / decoded.sampleRate;
+  const truncated = range ? false : durationSec >= MAX_ANALYZE_SEC - 0.5;
+  return {
+    channels,
+    sampleRate: decoded.sampleRate,
+    durationSec,
+    range: { ...clamped, toSec: round2(clamped.fromSec + durationSec, 3) },
+    totalDurationSec: knownDuration ?? (truncated ? null : round2(clamped.fromSec + durationSec, 3)),
+    bufferStartSec: clamped.fromSec,
+    file: {
+      sampleRate: decoded.sampleRate,
+      channels: decoded.channels.length,
+      downmixed: decoded.channels.length > 2
+    },
+    truncated
+  };
+}
+function downmixToStereo(channels) {
+  const frames = channels[0].length;
+  const left = new Float32Array(frames);
+  const right = new Float32Array(frames);
+  channels.forEach((channel, index) => {
+    const target = index % 2 === 0 ? left : right;
+    const scale = channels.length === 1 ? 1 : 0.5;
+    for (let i = 0; i < frames; i++) target[i] += channel[i] * scale;
+  });
+  return [left, right];
+}
+function analyzeSignal(described, decoded) {
+  const { fromSec, toSec } = decoded.range;
+  const bufferStartSec = decoded.bufferStartSec ?? 0;
+  const bufferEndSec = bufferStartSec + (decoded.channels[0]?.length ?? 0) / decoded.sampleRate;
+  const relFrom = Math.max(0, fromSec - bufferStartSec);
+  const relTo = Math.max(relFrom, Math.min(bufferEndSec - bufferStartSec, toSec - bufferStartSec));
+  const measured = measureChannels(decoded.channels, decoded.sampleRate, { fromSec: relFrom, toSec: relTo });
+  const truePeak = estimateTruePeak(decoded.channels, decoded.sampleRate, { samplePeak: measured.samplePeak });
+  const winFrom = round2(bufferStartSec + relFrom, 3);
+  const winTo = round2(bufferStartSec + relTo, 3);
+  const silence = findSilenceRuns(measured.envelope, { thresholdDb: -60, minSec: 0.5 }).map((run3) => ({ ...run3, startSec: round2(run3.startSec + winFrom, 2), endSec: round2(run3.endSec + winFrom, 2) }));
+  const transients = findTransients(measured.envelope).map((item) => ({ ...item, atSec: round2(item.atSec + winFrom, 3) }));
+  const balance = describeChannels(measured);
+  const channelPowers = (measured.channels ?? []).map((channel) => Math.pow(10, (channel.rmsDb ?? -120) / 10));
+  const metrics = {
+    fromSec: winFrom,
+    toSec: winTo,
+    durationSec: round2(winTo - winFrom, 3),
+    sampleRate: measured.sampleRate,
+    channelCount: measured.channelCount,
+    integratedLufs: measured.integratedLufs,
+    ungatedLufs: measured.ungatedLufs,
+    relativeGateLufs: measured.relativeGateLufs,
+    blocks: measured.blocks,
+    blocksKept: measured.blocksKept,
+    shortTermMaxLufs: measured.shortTermMaxLufs,
+    shortTermMaxAtSec: round2((measured.shortTermMaxAtSec ?? 0) + winFrom, 2),
+    samplePeakDb: measured.samplePeakDb,
+    samplePeakAtSec: round2((measured.samplePeakAtSec ?? 0) + winFrom, 3),
+    truePeakDb: truePeak.truePeakDb,
+    truePeakMethod: truePeak.method,
+    rmsDb: channelPowers.length ? round2(10 * Math.log10(channelPowers.reduce((sum2, power) => sum2 + power, 0) / channelPowers.length), 2) : null,
+    channels: (measured.channels ?? []).map((channel) => ({
+      ...channel,
+      peakAtSec: round2((channel.peakAtSec ?? 0) + winFrom, 3)
+    })),
+    balance,
+    clipRuns: measured.clipRuns.slice(0, 40).map((run3) => ({ ...run3, startSec: round2(run3.startSec + winFrom, 3) })),
+    clipRunTotal: measured.clipRuns.length,
+    silence: silence.slice(0, 40),
+    silenceTotal: silence.length,
+    transients,
+    series: {
+      hopSec: measured.hopSec,
+      fromSec: winFrom,
+      momentaryLufs: measured.momentaryLufs,
+      channelRmsDb: measured.channelRmsDb,
+      blockEnergy: measured.blockEnergy
+    }
+  };
+  return { metrics, findings: findingsFor(described, metrics, { mutedOut: Boolean(decoded.mutedOut) }) };
+}
+function findingsFor(described, metrics, { mutedOut = false } = {}) {
+  const findings = [];
+  const rangeNote = `${metrics.fromSec}\u2013${metrics.toSec}s`;
+  const push = (finding) => findings.push({ id: `f${findings.length + 1}`, range: rangeNote, ...finding });
+  if (mutedOut) {
+    push({
+      kind: "muted",
+      severity: "concern",
+      atSec: metrics.fromSec,
+      fact: "\u8FD9\u6B21\u8981\u542C\u7684\u8F68\u9053\u5168\u90E8\u9759\u97F3\u4E86\uFF08\u6216\u6709\u522B\u7684\u8F68\u9053\u5728\u72EC\u594F\uFF09\uFF0C\u6E32\u67D3\u51FA\u6765\u662F\u65E0\u58F0\u7684\u3002",
+      doubt: "\u5982\u679C\u672C\u6765\u53EA\u60F3\u542C\u67D0\u4E00\u8F68\uFF0C\u5148\u5173\u6389\u5B83\u7684\u9759\u97F3\u6216\u6253\u5F00\u72EC\u594F\uFF0C\u518D\u91CD\u65B0\u4F53\u68C0\u3002"
+    });
+  }
+  if (metrics.integratedLufs === null) {
+    push({
+      kind: "silent",
+      severity: "doubt",
+      atSec: metrics.fromSec,
+      fact: `\u6574\u6BB5\uFF08${rangeNote}\uFF09\u6CA1\u6709\u53EF\u6D4B\u7684\u58F0\u97F3\uFF0C\u79EF\u5206\u54CD\u5EA6\u4F4E\u4E8E -70 LUFS \u95E8\u9650\u3002`,
+      doubt: "\u8FD9\u53EF\u80FD\u662F\u4E00\u6BB5\u7A7A\u767D\u3001\u4E00\u6761\u5B8C\u5168\u9759\u97F3\u7684\u8F68\u9053\uFF0C\u4E5F\u53EF\u80FD\u7D20\u6750\u6CA1\u88AB\u6B63\u5E38\u653E\u4E0A\u65F6\u95F4\u8F74\u3002"
+    });
+    return findings;
+  }
+  if (metrics.truePeakDb !== null && metrics.truePeakDb > 0.1) {
+    push({
+      kind: "clipping",
+      severity: "concern",
+      atSec: metrics.samplePeakAtSec,
+      fact: `\u5CF0\u503C\u5230 ${metrics.truePeakDb} dBTP\uFF08${metrics.truePeakMethod === "4x-oversampled" ? "4 \u500D\u8FC7\u91C7\u6837\u4F30\u7B97" : "\u6309\u91C7\u6837\u5CF0\u503C"}\uFF09\uFF0C\u8D85\u8FC7 0 dBFS\u3002`,
+      doubt: "\u8D85\u8FC7 0 dBFS \u901A\u5E38\u610F\u5473\u7740\u5BFC\u51FA\u4F1A\u524A\u9876\u6216\u5728\u64AD\u653E\u7AEF\u5931\u771F\uFF1B\u4E5F\u53EF\u80FD\u662F\u6709\u610F\u7684\u5931\u771F\u97F3\u8272\uFF0C\u9700\u8981\u590D\u542C\u786E\u8BA4\u3002",
+      replay: { fromSec: Math.max(metrics.fromSec, round2(metrics.samplePeakAtSec - 1, 2)), toSec: Math.min(metrics.toSec, round2(metrics.samplePeakAtSec + 1, 2)) }
+    });
+  } else if (metrics.clipRunTotal > 0) {
+    const first = metrics.clipRuns[0];
+    push({
+      kind: "clipping",
+      severity: "concern",
+      atSec: first.startSec,
+      fact: `${metrics.clipRunTotal} \u5904\u6837\u672C\u8D34\u9876\uFF08\u7B2C\u4E00\u6B21\u5728 ${first.startSec}s\uFF0C${first.channel} \u58F0\u9053\uFF0C\u8FDE\u7EED ${first.samples} \u4E2A\u6837\u672C\uFF09\u3002`,
+      doubt: "\u8D34\u9876\u53EF\u80FD\u662F\u771F\u524A\u6CE2\uFF0C\u4E5F\u53EF\u80FD\u662F\u6709\u610F\u505A\u6EE1\u3002\u770B\u6CE2\u5F62\u662F\u5426\u88AB\u524A\u5E73\uFF0C\u5E76\u590D\u542C\u662F\u5426\u53D1\u786C\u3001\u6709\u7834\u97F3\u3002",
+      replay: { fromSec: Math.max(metrics.fromSec, round2(first.startSec - 0.5, 2)), toSec: Math.min(metrics.toSec, round2(first.startSec + 1.5, 2)) }
+    });
+  } else if (metrics.samplePeakDb !== null && metrics.samplePeakDb > -0.5) {
+    push({
+      kind: "peak-headroom",
+      severity: "doubt",
+      atSec: metrics.samplePeakAtSec,
+      fact: `\u91C7\u6837\u5CF0\u503C ${metrics.samplePeakDb} dBFS\uFF0C\u79BB\u6EE1\u523B\u5EA6\u4E0D\u8DB3 0.5 dB\u3002`,
+      doubt: "\u6CA1\u53D1\u73B0\u8D34\u9876\uFF0C\u4F46\u518D\u5347\u4E00\u70B9\u5C31\u4F1A\u524A\u6CE2\uFF1B\u8981\u4E0D\u8981\u7559\u4F59\u91CF\u53D6\u51B3\u4E8E\u7528\u9014\u3002",
+      replay: { fromSec: Math.max(metrics.fromSec, round2(metrics.samplePeakAtSec - 1, 2)), toSec: Math.min(metrics.toSec, round2(metrics.samplePeakAtSec + 1, 2)) }
+    });
+  }
+  if (metrics.silenceTotal > 0) {
+    const longest = [...metrics.silence].sort((left, right) => right.seconds - left.seconds)[0];
+    const total = metrics.silence.reduce((sum2, run3) => sum2 + run3.seconds, 0);
+    push({
+      kind: "silence",
+      severity: "info",
+      atSec: longest.startSec,
+      endSec: longest.endSec,
+      fact: `${metrics.silenceTotal} \u6BB5\u9759\u97F3\uFF0C\u5408\u8BA1 ${round2(total, 2)} \u79D2\uFF0C\u6700\u957F\u4E00\u6BB5\u5728 ${longest.startSec}\u2013${longest.endSec}s\u3002`,
+      doubt: "\u9759\u97F3\u53EF\u80FD\u662F\u6B63\u5E38\u7684\u95F4\u594F\u6216\u6362\u6C14\uFF0C\u4E5F\u53EF\u80FD\u662F\u8F68\u9053\u6CA1\u6392\u4E0A\u3001\u7D20\u6750\u88AB\u9759\u97F3\u3002\u770B\u4F4D\u7F6E\u662F\u5426\u4E0E\u7F16\u6392\u4E00\u81F4\u3002",
+      replay: { fromSec: Math.max(metrics.fromSec, round2(longest.startSec - 0.5, 2)), toSec: Math.min(metrics.toSec, round2(longest.endSec + 0.5, 2)) }
+    });
+  }
+  for (const transient of metrics.transients.slice(0, 4)) {
+    push({
+      kind: "transient",
+      severity: "doubt",
+      atSec: transient.atSec,
+      fact: `${transient.atSec}s \u6709\u4E00\u4E2A\u5B64\u7ACB\u5C16\u5CF0\uFF0C\u6BD4\u5468\u56F4\u54CD ${transient.riseDb} dB\u3002`,
+      doubt: "\u53EF\u80FD\u662F\u5494\u55D2\u58F0\u3001\u7206\u97F3\uFF0C\u4E5F\u53EF\u80FD\u662F\u6709\u610F\u7684\u6253\u51FB\u70B9\u6216\u9F7F\u97F3\uFF1B\u9700\u8981\u590D\u542C\u5224\u65AD\u3002",
+      replay: { fromSec: Math.max(metrics.fromSec, round2(transient.atSec - 0.5, 2)), toSec: Math.min(metrics.toSec, round2(transient.atSec + 0.5, 2)) }
+    });
+  }
+  if (metrics.balance?.silentChannel) {
+    push({
+      kind: "channel",
+      severity: "concern",
+      atSec: metrics.fromSec,
+      fact: `${metrics.balance.silentChannel} \u58F0\u9053\u51E0\u4E4E\u6CA1\u6709\u58F0\u97F3\uFF0C\u53E6\u4E00\u4FA7\u6B63\u5E38\u3002`,
+      doubt: "\u53EF\u80FD\u662F\u5355\u58F0\u9053\u7D20\u6750\u653E\u5728\u7ACB\u4F53\u58F0\u5DE5\u7A0B\u91CC\u3001\u58F0\u50CF\u88AB\u63A8\u5230\u4E00\u4FA7\uFF0C\u4E5F\u53EF\u80FD\u662F\u63A5\u7EBF\u6216\u5BFC\u51FA\u8BBE\u7F6E\u7684\u95EE\u9898\u3002"
+    });
+  } else if (metrics.balance && Math.abs(metrics.balance.balanceDb) >= 3) {
+    push({
+      kind: "channel",
+      severity: "doubt",
+      atSec: metrics.fromSec,
+      fact: `\u5DE6\u53F3\u7535\u5E73\u5DEE ${Math.abs(metrics.balance.balanceDb)} dB\uFF08${metrics.balance.louder} \u58F0\u9053\u66F4\u54CD\uFF09\u3002`,
+      doubt: "\u58F0\u50CF\u504F\u7F6E\u53EF\u80FD\u662F\u6709\u610F\u8BBE\u8BA1\uFF1B\u5982\u679C\u8FD9\u6BB5\u672C\u8BE5\u5C45\u4E2D\uFF0C\u5C31\u503C\u5F97\u68C0\u67E5\u58F0\u50CF\u548C\u7D20\u6750\u672C\u8EAB\u3002"
+    });
+  }
+  if (metrics.balance?.correlation !== null && (metrics.balance?.correlation ?? 0) < -0.1) {
+    push({
+      kind: "phase",
+      severity: "doubt",
+      atSec: metrics.fromSec,
+      fact: `\u5DE6\u53F3\u58F0\u9053\u76F8\u5173\u7CFB\u6570 ${metrics.balance.correlation}\uFF0C\u4E3A\u8D1F\u3002`,
+      doubt: "\u8D1F\u76F8\u5173\u5728\u5408\u6210\u4E3A\u5355\u58F0\u9053\u65F6\u53EF\u80FD\u62B5\u6D88\u4E00\u90E8\u5206\u58F0\u97F3\uFF1B\u662F\u5426\u662F\u95EE\u9898\u53D6\u51B3\u4E8E\u64AD\u653E\u73AF\u5883\u3002"
+    });
+  }
+  const dc = (metrics.channels ?? []).find((channel) => Math.abs(channel.dcOffset ?? 0) > 2e-3);
+  if (dc) {
+    push({
+      kind: "dc-offset",
+      severity: "doubt",
+      atSec: metrics.fromSec,
+      fact: `${dc.name} \u58F0\u9053\u6709 ${dc.dcOffset} \u7684\u76F4\u6D41\u504F\u79FB\u3002`,
+      doubt: "\u76F4\u6D41\u504F\u79FB\u4F1A\u5360\u6389\u52A8\u6001\u4F59\u91CF\uFF0C\u901A\u5E38\u662F\u5F55\u97F3\u6216\u6548\u679C\u94FE\u5F15\u5165\u7684\uFF1B\u542C\u4E0D\u51FA\u6765\uFF0C\u4F46\u4F1A\u8BA9\u5CF0\u503C\u66F4\u65E9\u89E6\u9876\u3002"
+    });
+  }
+  return findings;
+}
+function compareSignals(main, other, { window: window2, alignment }) {
+  const a = main.metrics;
+  const b = other.metrics;
+  const differences = [];
+  const add = (name, unit, left, right, note2) => {
+    if (left === null || right === null || left === void 0 || right === void 0) return;
+    differences.push({ name, unit, a: left, b: right, delta: round2(right - left, 2), note: note2 });
+  };
+  add("\u79EF\u5206\u54CD\u5EA6", "LUFS", a.integratedLufs, b.integratedLufs, "\u54CD\u5EA6\u5DEE\u672C\u8EAB\u4E0D\u662F\u9519\uFF0C\u9664\u975E\u4E24\u7248\u672C\u672C\u5E94\u5B8C\u5168\u76F8\u540C\u3002");
+  add("\u6700\u54CD 100 \u6BEB\u79D2", "LUFS", a.shortTermMaxLufs, b.shortTermMaxLufs, "\u7528\u6765\u5224\u65AD\u5CF0\u503C\u6BB5\u843D\u662F\u5426\u88AB\u6539\u52A8\u3002");
+  add("\u91C7\u6837\u5CF0\u503C", "dBFS", a.samplePeakDb, b.samplePeakDb, "\u5CF0\u503C\u53D8\u5316\u5E38\u6765\u81EA\u97F3\u91CF\u3001\u9650\u5E45\u6216\u6548\u679C\u94FE\u3002");
+  add("\u771F\u5CF0\u503C\u4F30\u7B97", "dBTP", a.truePeakDb, b.truePeakDb, "\u8D85\u8FC7 0 \u5C31\u8981\u7559\u610F\u5BFC\u51FA\u524A\u9876\u3002");
+  add("\u5DE6\u53F3\u7535\u5E73\u5DEE", "dB", a.balance?.balanceDb ?? null, b.balance?.balanceDb ?? null, "\u58F0\u50CF\u6216\u5355\u58F0\u9053\u72B6\u6001\u662F\u5426\u6539\u53D8\u3002");
+  const silenceA = round2(a.silence.reduce((sum2, run3) => sum2 + run3.seconds, 0), 2);
+  const silenceB = round2(b.silence.reduce((sum2, run3) => sum2 + run3.seconds, 0), 2);
+  differences.push({
+    name: "\u9759\u97F3\u603B\u957F",
+    unit: "s",
+    a: silenceA,
+    b: silenceB,
+    delta: round2(silenceB - silenceA, 2),
+    note: "\u9759\u97F3\u53D8\u591A\u901A\u5E38\u610F\u5473\u7740\u7D20\u6750\u6CA1\u6392\u4E0A\u6216\u88AB\u9759\u97F3\u3002"
+  });
+  differences.push({
+    name: "\u8D34\u9876\u5904",
+    unit: "\u5904",
+    a: a.clipRunTotal,
+    b: b.clipRunTotal,
+    delta: b.clipRunTotal - a.clipRunTotal,
+    note: "\u65B0\u589E\u8D34\u9876\u5F80\u5F80\u8BF4\u660E\u63D0\u5347\u97F3\u91CF\u540E\u8FC7\u4E86\u5934\u3002"
+  });
+  differences.push({
+    name: "\u5B64\u7ACB\u5C16\u5CF0",
+    unit: "\u5904",
+    a: a.transients.length,
+    b: b.transients.length,
+    delta: b.transients.length - a.transients.length,
+    note: "\u5C16\u5CF0\u589E\u51CF\u53EF\u80FD\u6765\u81EA\u65B0\u52A0\u7684\u7D20\u6750\u3001\u6548\u679C\u6216\u7F16\u8F91\u70B9\u3002"
+  });
+  const conditions = [
+    {
+      condition: "\u65F6\u95F4\u5BF9\u9F50",
+      a: `${main.described.timeOriginLabel} ${window2.main.fromSec}s \u8D77`,
+      b: `${other.described.timeOriginLabel} ${window2.other.fromSec}s \u8D77`,
+      same: alignment.sameOrigin
+    },
+    { condition: "\u5BF9\u7167\u7A97\u53E3", a: `${window2.seconds}s`, b: `${window2.seconds}s`, same: true },
+    { condition: "\u91C7\u6837\u7387", a: a.sampleRate, b: b.sampleRate, same: a.sampleRate === b.sampleRate },
+    { condition: "\u58F0\u9053\u6570", a: a.channelCount, b: b.channelCount, same: a.channelCount === b.channelCount }
+  ];
+  if (main.described.origin === "project" && other.described.origin === "project") {
+    const mainProject = main.described.project;
+    const otherProject = other.described.project;
+    conditions.push({ condition: "\u5DE5\u7A0B", a: mainProject.id, b: otherProject.id, same: mainProject.id === otherProject.id });
+    conditions.push({
+      condition: "\u53C2\u4E0E\u8F68\u9053",
+      a: (mainProject.selection.trackIds ?? []).join(",") || "\u5168\u90E8",
+      b: (otherProject.selection.trackIds ?? []).join(",") || "\u5168\u90E8",
+      same: (mainProject.selection.trackIds ?? []).join(",") === (otherProject.selection.trackIds ?? []).join(",")
+    });
+  }
+  const limits = [
+    `\u53EA\u5BF9\u7167\u5BF9\u9F50\u7A97\u53E3\u5185\u7684 ${window2.seconds} \u79D2\uFF08\u4E3B\u7248\u672C ${window2.main.fromSec}\u2013${window2.main.toSec}s\uFF0C\u5BF9\u7167\u7248\u672C ${window2.other.fromSec}\u2013${window2.other.toSec}s\uFF09\uFF1B\u8FD9\u4E00\u7A97\u53E3\u4E4B\u5916\u7684\u5DEE\u5F02\u6CA1\u6709\u7B97\u8FDB\u6765\u3002`
+  ];
+  if (!alignment.sameOrigin) limits.push(alignment.note);
+  if (a.sampleRate !== b.sampleRate) limits.push("\u4E24\u4E2A\u7248\u672C\u91C7\u6837\u7387\u4E0D\u540C\uFF0C\u7535\u5E73\u6307\u6807\u4ECD\u53EF\u6BD4\uFF0C\u9891\u7387\u54CD\u5E94\u7EC6\u8282\u4E0D\u53EF\u76F4\u63A5\u5BF9\u7167\u3002");
+  if (main.described.origin !== other.described.origin) {
+    limits.push("\u4E24\u8FB9\u7684\u6765\u6E90\u4E0D\u540C\uFF08\u5DE5\u7A0B/\u7D20\u6750/\u6587\u4EF6\uFF09\uFF0C\u5176\u4E2D\u4E00\u4E2A\u53EF\u80FD\u662F\u5BFC\u51FA\u540E\u53C8\u5904\u7406\u8FC7\u7684\u526F\u672C\uFF0C\u672A\u5FC5\u4E0E\u53E6\u4E00\u4E2A\u4E00\u81F4\u3002");
+  }
+  if (main.described.project?.soloActive || other.described.project?.soloActive) {
+    limits.push("\u6E32\u67D3\u65F6\u6709\u8F68\u9053\u5904\u4E8E\u72EC\u594F\u72B6\u6001\uFF0C\u542C\u5230\u7684\u4E0D\u662F\u5B8C\u6574\u6DF7\u97F3\u3002");
+  }
+  limits.push('\u54CD\u5EA6\u3001\u5CF0\u503C\u3001\u9759\u97F3\u7684\u53D8\u5316\u8BF4\u660E"\u58F0\u97F3\u53D8\u4E86"\uFF0C\u4E0D\u80FD\u8BF4\u660E"\u53D8\u5F97\u66F4\u597D"\uFF1B\u597D\u4E0D\u597D\u8981\u4EBA\u8033\u5224\u65AD\u3002');
+  return {
+    comparable: true,
+    window: window2,
+    alignment,
+    differences,
+    conditions,
+    limits,
+    findings: compareFindings(main, differences)
+  };
+}
+function compareFindings(main, differences) {
+  const findings = [];
+  const atSec = main.metrics.fromSec;
+  const loudness = differences.find((item) => item.name === "\u79EF\u5206\u54CD\u5EA6");
+  if (loudness && loudness.delta !== null && Math.abs(loudness.delta) >= 1) {
+    findings.push({
+      kind: "loudness-change",
+      severity: "info",
+      atSec,
+      fact: loudness.delta > 0 ? `\u5728\u8FD9\u4E2A\u5BF9\u7167\u7A97\u53E3\u91CC\uFF0C\u5BF9\u7167\u7248\u672C\u6BD4\u4E3B\u7248\u672C\u54CD ${loudness.delta} LU\uFF08${loudness.a} \u2192 ${loudness.b} LUFS\uFF09\u3002` : `\u5728\u8FD9\u4E2A\u5BF9\u7167\u7A97\u53E3\u91CC\uFF0C\u5BF9\u7167\u7248\u672C\u6BD4\u4E3B\u7248\u672C\u8F7B ${Math.abs(loudness.delta)} LU\uFF08${loudness.a} \u2192 ${loudness.b} LUFS\uFF09\u3002`,
+      doubt: "\u5982\u679C\u8FD9\u6B21\u53EA\u60F3\u6539\u5185\u5BB9\uFF0C\u54CD\u5EA6\u53D8\u4E86\u8BF4\u660E\u97F3\u91CF\u4E5F\u88AB\u5E26\u52A8\u4E86\uFF1B\u5982\u679C\u662F\u523B\u610F\u8C03\u6BCD\u5E26\uFF0C\u8FD9\u5C5E\u4E8E\u9884\u671F\u3002"
+    });
+  }
+  const clip2 = differences.find((item) => item.name === "\u8D34\u9876\u5904");
+  if (clip2 && clip2.delta > 0) {
+    findings.push({
+      kind: "clipping-change",
+      severity: "concern",
+      atSec,
+      fact: `\u5BF9\u7167\u7A97\u53E3\u91CC\uFF0C\u5BF9\u7167\u7248\u672C\u65B0\u589E ${clip2.delta} \u5904\u8D34\u9876\uFF08${clip2.a} \u2192 ${clip2.b}\uFF09\u3002`,
+      doubt: "\u5E38\u89C1\u4E8E\u63D0\u9AD8\u97F3\u91CF\u6216\u52A0\u9650\u5E45\u4E4B\u540E\uFF1B\u4E5F\u53EF\u80FD\u662F\u6709\u610F\u505A\u6EE1\u3002\u590D\u542C\u5CF0\u503C\u6BB5\u843D\u786E\u8BA4\u662F\u5426\u53D1\u786C\u3002"
+    });
+  }
+  const silence = differences.find((item) => item.name === "\u9759\u97F3\u603B\u957F");
+  if (silence && Math.abs(silence.delta ?? 0) >= 0.5) {
+    findings.push({
+      kind: "silence-change",
+      severity: "doubt",
+      atSec,
+      fact: silence.delta > 0 ? `\u5BF9\u7167\u7A97\u53E3\u91CC\uFF0C\u5BF9\u7167\u7248\u672C\u9759\u97F3\u603B\u957F\u589E\u52A0 ${silence.delta} \u79D2\uFF08${silence.a}s \u2192 ${silence.b}s\uFF09\u3002` : `\u5BF9\u7167\u7A97\u53E3\u91CC\uFF0C\u5BF9\u7167\u7248\u672C\u9759\u97F3\u603B\u957F\u51CF\u5C11 ${Math.abs(silence.delta)} \u79D2\uFF08${silence.a}s \u2192 ${silence.b}s\uFF09\u3002`,
+      doubt: "\u53EF\u80FD\u662F\u7F16\u6392\u53D8\u77ED\uFF0C\u4E5F\u53EF\u80FD\u662F\u7D20\u6750\u6CA1\u6392\u4E0A\u6216\u88AB\u9759\u97F3\uFF1B\u8981\u770B\u5177\u4F53\u4F4D\u7F6E\u3002"
+    });
+  }
+  return findings;
+}
+function fingerprintOf(sides) {
+  const parts = sides.map((side) => ({
+    origin: side.origin,
+    timeOrigin: side.timeOrigin,
+    projectId: side.project?.id ?? null,
+    arrangementHash: side.sourceVersion?.arrangementHash ?? null,
+    projectFileMtimeMs: side.project?.id ? side.sourceVersion?.projectFileMtimeMs ?? null : null,
+    materials: side.sourceVersion?.materials ?? null,
+    file: side.sourceVersion?.kind === "file" ? { path: side.sourceVersion.path, size: side.sourceVersion.size, mtimeMs: side.sourceVersion.mtimeMs } : null,
+    materialId: side.sourceVersion?.materialId ?? null,
+    material: side.sourceVersion?.kind === "material" ? { path: side.sourceVersion.path, size: side.sourceVersion.size, mtimeMs: side.sourceVersion.mtimeMs } : null,
+    selection: side.project?.selection ?? null,
+    // A draft appearing or disappearing changes what the person thinks they are
+    // looking at, so it is part of the identity even though the audio is the
+    // saved version either way.
+    draft: side.project ? { hasDraft: side.project.hasDraft === true, modifiedAt: side.project.modifiedAt ?? null } : null,
+    sampleRate: side.sampleRate ?? null
+  }));
+  return sha256(JSON.stringify({ version: CHECKUP_VERSION, sides: parts }));
+}
+function renderReportMarkdown(payload) {
+  const { analysis, comparison } = payload;
+  const lines = [];
+  lines.push(`# \u58F0\u97F3\u4F53\u68C0\uFF1A${analysis.label}`);
+  lines.push("");
+  lines.push(`\u751F\u6210\u65F6\u95F4\uFF1A${payload.createdAt}\u3000\u68C0\u67E5\u9879\u7248\u672C ${payload.version}`);
+  lines.push("");
+  lines.push("## \u7ED3\u8BBA\uFF08\u5148\u8BF4\u6700\u503C\u5F97\u590D\u542C\u7684\u4F4D\u7F6E\uFF09");
+  lines.push("");
+  if (!analysis.findings.length) {
+    lines.push('- \u6CA1\u6709\u53D1\u73B0\u9700\u8981\u590D\u542C\u7684\u95EE\u9898\u3002\u8FD9\u662F"\u6CA1\u6D4B\u5230\u5DF2\u77E5\u5F02\u5E38"\uFF0C\u4E0D\u7B49\u4E8E"\u8FD9\u4E00\u6BB5\u97F3\u4E50\u597D\u542C"\u3002');
+  } else {
+    for (const finding of analysis.findings.slice(0, 10)) {
+      lines.push(`- [${finding.kind}] ${round2(finding.atSec, 2)}s\u3000${finding.fact}`);
+      if (finding.doubt) lines.push(`  - \u7591\u70B9\uFF1A${finding.doubt}`);
+      if (finding.replay) lines.push(`  - \u53EF\u590D\u542C\uFF1A${finding.replay.fromSec}s \u2013 ${finding.replay.toSec}s`);
+    }
+  }
+  lines.push("");
+  lines.push("## \u5206\u6790\u7684\u662F\u54EA\u4E2A\u7248\u672C");
+  lines.push("");
+  lines.push(`- \u6765\u6E90\uFF1A${analysis.label}`);
+  lines.push(`- \u65F6\u95F4\u539F\u70B9\uFF1A${analysis.timeOriginLabel}`);
+  lines.push(`- \u5206\u6790\u8303\u56F4\uFF1A${analysis.metrics.fromSec}s \u2013 ${analysis.metrics.toSec}s\uFF08\u5171 ${analysis.metrics.durationSec} \u79D2\uFF09`);
+  if (analysis.material) {
+    lines.push(`- \u7D20\u6750\uFF1A${analysis.material.id}\uFF08\u5DE5\u7A0B ${analysis.material.projectId}\uFF09\uFF0C**\u539F\u59CB\u6587\u4EF6**\uFF1A\u6CA1\u6709\u5E94\u7528\u7247\u6BB5\u4E0A\u7684\u88C1\u526A\u3001\u589E\u76CA\u3001\u6DE1\u5165\u6DE1\u51FA\u548C\u6548\u679C\u3002`);
+    lines.push(`- \u5DE5\u7A0B\uFF1A${analysis.project?.name ?? analysis.material.projectId}\uFF08id ${analysis.project?.id ?? analysis.material.projectId}\uFF09\uFF1B\u8FD9\u6B21\u6309\u7D20\u6750\u539F\u6587\u4EF6\u542C\uFF0C\u6CA1\u6709\u6E32\u67D3\u5DE5\u7A0B\u7684\u4EFB\u4F55\u8F68\u9053\u3002`);
+  } else if (analysis.project) {
+    lines.push(`- \u5DE5\u7A0B\uFF1A${analysis.project.name}\uFF08id ${analysis.project.id}\uFF09\uFF0C\u5DF2\u4FDD\u5B58\u7248\u672C\u4FEE\u6539\u4E8E ${analysis.project.modifiedAt}`);
+    const audible = analysis.project.tracks.filter((track) => track.audible);
+    const muted = analysis.project.tracks.filter((track) => !track.audible);
+    lines.push(`- \u53C2\u4E0E\u6E32\u67D3\uFF1A${audible.map((track) => track.name).join("\u3001") || "\u65E0"}`);
+    if (muted.length) lines.push(`- \u6CA1\u6709\u53C2\u4E0E\uFF08\u9759\u97F3\u6216\u88AB\u72EC\u594F\u6392\u9664\uFF09\uFF1A${muted.map((track) => track.name).join("\u3001")}`);
+    if (analysis.project.soloActive) lines.push("- \u6CE8\u610F\uFF1A\u6E32\u67D3\u65F6\u6709\u8F68\u9053\u5904\u4E8E\u72EC\u594F\u72B6\u6001\uFF0C\u542C\u5230\u7684\u4E0D\u662F\u5B8C\u6574\u6DF7\u97F3\u3002");
+    if (analysis.project.hasDraft) {
+      lines.push("- \u6CE8\u610F\uFF1A\u526A\u8F91\u53F0\u91CC\u6709\u672A\u4FDD\u5B58\u8349\u7A3F\u3002\u672C\u6B21\u5206\u6790\u7684\u662F**\u5DF2\u4FDD\u5B58\u7248\u672C**\uFF0C\u8349\u7A3F\u91CC\u7684\u6539\u52A8\u6CA1\u6709\u88AB\u5206\u6790\u3002");
+    }
+    if (analysis.project.selection.explicitClips) {
+      lines.push(`- \u7247\u6BB5\uFF1A\u5DE5\u7A0B\u65F6\u95F4 ${analysis.project.selection.clipStartSec}s \u8D77\uFF0C\u6309\u7247\u6BB5\u81EA\u5DF1\u7684\u88C1\u526A\u3001\u504F\u79FB\u3001\u6548\u679C\u548C\u53D8\u901F\u5904\u7406`);
+    }
+  } else if (analysis.file) {
+    lines.push(`- \u6587\u4EF6\uFF1A${analysis.file.name}\uFF0C${analysis.file.sampleRate} Hz\uFF0C${analysis.file.channels} \u58F0\u9053${analysis.file.downmixed ? "\uFF08\u591A\u58F0\u9053\u5DF2\u4E0B\u6DF7\u6210\u7ACB\u4F53\u58F0\uFF09" : ""}`);
+  }
+  lines.push("");
+  lines.push("## \u6D4B\u91CF\u4E8B\u5B9E");
+  lines.push("");
+  const m = analysis.metrics;
+  lines.push("| \u6307\u6807 | \u6570\u503C | \u8BF4\u660E |");
+  lines.push("|---|---|---|");
+  lines.push(`| \u79EF\u5206\u54CD\u5EA6 | ${m.integratedLufs ?? "\u2014"} LUFS | ITU-R BS.1770-4\uFF0C400 ms \u5757\u3001\u7EDD\u5BF9\u95E8\u9650 -70 LUFS\u3001\u76F8\u5BF9\u95E8\u9650 -10 LU |`);
+  lines.push(`| \u672A\u95E8\u9650\u54CD\u5EA6 | ${m.ungatedLufs ?? "\u2014"} LUFS | \u4E0D\u505A\u76F8\u5BF9\u95E8\u9650\u7684\u7ED3\u679C\uFF0C\u53EA\u7528\u6765\u770B\u7D20\u6750\u672C\u8EAB\u7684\u52A8\u6001 |`);
+  lines.push(`| \u6700\u54CD 100 \u6BEB\u79D2 | ${m.shortTermMaxLufs ?? "\u2014"} LUFS @ ${m.shortTermMaxAtSec}s | \u77ED\u65F6\u5CF0\u503C\uFF0C\u4FBF\u4E8E\u627E\u6700\u54CD\u7684\u4E00\u6BB5 |`);
+  lines.push(`| \u91C7\u6837\u5CF0\u503C | ${m.samplePeakDb ?? "\u2014"} dBFS @ ${m.samplePeakAtSec}s | \u9010\u4E2A\u6837\u672C\u7684\u6700\u5927\u7EDD\u5BF9\u503C |`);
+  lines.push(`| \u771F\u5CF0\u503C\u4F30\u7B97 | ${m.truePeakDb ?? "\u2014"} dBTP | ${m.truePeakMethod === "4x-oversampled" ? "4 \u500D\u8FC7\u91C7\u6837\uFF0C\u53EA\u7B97\u5CF0\u503C\u9644\u8FD1" : m.truePeakMethod === "sample-peak-only" ? "\u5CF0\u503C\u4F4E\u4E8E -6 dBFS\uFF0C\u4E0D\u505A\u8FC7\u91C7\u6837" : "\u65E0\u4FE1\u53F7"} |`);
+  lines.push(`| RMS \u7535\u5E73\u53C2\u8003 | ${m.rmsDb ?? "\u2014"} dBFS | \u4EC5\u4F5C\u7535\u5E73\u53C2\u8003\uFF0C**\u4E0D\u662F** LUFS |`);
+  for (const channel of m.channels ?? []) {
+    lines.push(`| ${channel.name} \u58F0\u9053 | \u5CF0\u503C ${channel.peakDb} dBFS / RMS ${channel.rmsDb} dBFS | \u76F4\u6D41\u504F\u79FB ${channel.dcOffset} |`);
+  }
+  if (m.balance) {
+    lines.push(`| \u5DE6\u53F3\u5E73\u8861 | ${m.balance.balanceDb} dB | ${m.balance.silentChannel ? `${m.balance.silentChannel} \u58F0\u9053\u51E0\u4E4E\u65E0\u58F0` : m.balance.louder === "balanced" ? "\u57FA\u672C\u5E73\u8861" : `${m.balance.louder} \u4FA7\u66F4\u54CD`}\uFF1B\u76F8\u5173\u7CFB\u6570 ${m.balance.correlation ?? "\u2014"} |`);
+  }
+  lines.push(`| \u8D34\u9876 | ${m.clipRunTotal} \u5904 | \u8FDE\u7EED\u6837\u672C \u2265 -0.02 dBFS |`);
+  lines.push(`| \u9759\u97F3 | ${m.silenceTotal} \u6BB5 | \u95E8\u9650 -60 dBFS\uFF0C\u81F3\u5C11 0.5 \u79D2 |`);
+  lines.push(`| \u5B64\u7ACB\u5C16\u5CF0 | ${m.transients.length} \u5904 | \u6BD4\u5468\u56F4\u9AD8 20 dB \u4EE5\u4E0A\u4E14\u77ED\u4E8E 30 ms \u7684\u5019\u9009 |`);
+  lines.push("");
+  if (m.clipRuns.length) {
+    lines.push("\u8D34\u9876\u4F4D\u7F6E\uFF1A" + m.clipRuns.slice(0, 12).map((run3) => `${run3.startSec}s(${run3.channel}, ${run3.samples} \u6837\u672C)`).join("\uFF1B"));
+    lines.push("");
+  }
+  if (m.silence.length) {
+    lines.push("\u9759\u97F3\u533A\u95F4\uFF1A" + m.silence.slice(0, 12).map((run3) => `${run3.startSec}\u2013${run3.endSec}s`).join("\uFF1B"));
+    lines.push("");
+  }
+  if (comparison) {
+    lines.push("## \u7248\u672C\u5BF9\u7167");
+    lines.push("");
+    lines.push(`- \u5BF9\u7167\u5BF9\u8C61\uFF1A${comparison.otherLabel}`);
+    if (!comparison.comparable) {
+      lines.push(`- \u65E0\u6CD5\u5BF9\u7167\uFF1A${comparison.reason}`);
+      if (comparison.limits?.length) {
+        lines.push("");
+        lines.push("\u5C40\u9650\uFF1A");
+        for (const limit of comparison.limits) lines.push(`- ${limit}`);
+      }
+    } else {
+      lines.push(`- \u5BF9\u7167\u7A97\u53E3\uFF1A${comparison.window.seconds} \u79D2\uFF1B\u4E3B\u7248\u672C ${comparison.window.main.fromSec}\u2013${comparison.window.main.toSec}s\uFF0C\u5BF9\u7167\u7248\u672C ${comparison.window.other.fromSec}\u2013${comparison.window.other.toSec}s\u3002\u4E24\u8FB9\u90FD**\u53EA\u6D4B\u8FD9\u4E00\u6BB5**\uFF0C\u7A97\u53E3\u4E4B\u5916\u7684\u5CF0\u503C\u548C\u9759\u97F3\u6CA1\u6709\u7B97\u8FDB\u6765\u3002`);
+      lines.push(`- \u5BF9\u9F50\u65B9\u5F0F\uFF1A${comparison.alignment.note}`);
+      lines.push("");
+      lines.push("| \u6307\u6807 | \u4E3B\u7248\u672C | \u5BF9\u7167\u7248\u672C | \u5DEE | \u8BF4\u660E |");
+      lines.push("|---|---|---|---|---|");
+      for (const difference of comparison.differences) {
+        lines.push(`| ${difference.name} | ${difference.a}${difference.unit} | ${difference.b}${difference.unit} | ${difference.delta ?? "\u2014"} | ${difference.note} |`);
+      }
+      lines.push("");
+      lines.push("\u53EF\u6BD4\u6761\u4EF6\uFF1A");
+      for (const condition of comparison.conditions) {
+        lines.push(`- ${condition.same ? "\u4E00\u81F4" : "\u4E0D\u4E00\u81F4"}\uFF1A${condition.condition}\uFF08${condition.a} / ${condition.b}\uFF09`);
+      }
+      lines.push("");
+      if (comparison.findings.length) {
+        lines.push("\u5BF9\u7167\u4E2D\u7684\u5DEE\u5F02\uFF1A");
+        for (const finding of comparison.findings) lines.push(`- [${finding.kind}] ${finding.fact}`);
+        lines.push("");
+      }
+      if (comparison.limits.length) {
+        lines.push("\u5C40\u9650\uFF1A");
+        for (const limit of comparison.limits) lines.push(`- ${limit}`);
+        lines.push("");
+      }
+    }
+  }
+  lines.push("## \u5C40\u9650");
+  lines.push("");
+  lines.push('- \u8FD9\u91CC\u62A5\u544A\u7684\u662F\u6D4B\u91CF\u503C\u548C\u636E\u6B64\u63D0\u51FA\u7684\u7591\u70B9\uFF0C\u4E0D\u662F"\u597D\u4E0D\u597D\u542C"\u7684\u7ED3\u8BBA\u3002');
+  lines.push("- \u9759\u97F3\u3001\u5C16\u5CF0\u3001\u58F0\u9053\u5DEE\u90FD\u6709\u6B63\u5E38\u89E3\u91CA\uFF1B\u62A5\u544A\u53EA\u6807\u51FA\u503C\u5F97\u590D\u542C\u7684\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u66FF\u4EBA\u8033\u5224\u65AD\u3002");
+  lines.push("- \u5DE5\u7A0B\u7684\u5206\u6790\u5BF9\u8C61\u662F**\u5DF2\u4FDD\u5B58\u7248\u672C**\uFF1B\u526A\u8F91\u53F0\u91CC\u6CA1\u4FDD\u5B58\u7684\u6539\u52A8\u4E0D\u5728\u5176\u4E2D\u3002");
+  lines.push("");
+  return lines.join("\n");
+}
+function displayPathOf(workspaceRoot, path6) {
+  if (!path6) return null;
+  const root2 = workspaceRoot.replace(/\\/g, "/");
+  const normalized = path6.replace(/\\/g, "/");
+  return normalized.startsWith(`${root2}/`) ? normalized.slice(root2.length + 1) : path6;
+}
+async function runCheckup({
+  workspaceRoot,
+  input,
+  project,
+  compareWith = null,
+  range = null,
+  tracks = [],
+  clips = [],
+  materials = [],
+  ffmpeg = findFfmpeg(),
+  jobDir = null,
+  reuseDir = null,
+  signal
+} = {}) {
+  const started = Date.now();
+  const mainDescribed = await describeSource({ workspaceRoot, input, project, tracks, clips, materials, role: "main", ffmpeg });
+  const mainRange = validateRangeEarly(range, mainDescribed.totalDurationSec);
+  let otherDescribed = null;
+  let otherRange = null;
+  if (compareWith && (compareWith.input || compareWith.project)) {
+    otherDescribed = await describeSource({
+      workspaceRoot,
+      input: compareWith.input,
+      project: compareWith.project,
+      tracks: compareWith.tracks ?? tracks,
+      clips: compareWith.clips ?? [],
+      materials: compareWith.materials ?? [],
+      role: "compare"
+    });
+    if (compareWith.label) otherDescribed.label = String(compareWith.label).slice(0, 120);
+    otherRange = validateRangeEarly(compareWith.range ?? null, otherDescribed.totalDurationSec);
+  }
+  const fingerprint = fingerprintOf([mainDescribed, ...otherDescribed ? [otherDescribed] : []]);
+  const requestKey = requestKeyOf({
+    fingerprint,
+    mainRange,
+    otherRange,
+    compare: otherDescribed ? {
+      origin: otherDescribed.origin,
+      projectId: otherDescribed.project?.id ?? null,
+      materialId: otherDescribed.material?.id ?? null,
+      path: otherDescribed.sourceVersion?.path ?? null,
+      label: otherDescribed.label
+    } : null
+  });
+  let staleNote = null;
+  if (reuseDir) {
+    const stored = await readStoredCheckup(reuseDir, { fingerprint, requestKey });
+    if (stored && !stored.stale) {
+      return {
+        ...stored.payload,
+        outDir: reuseDir,
+        reportPath: join11(reuseDir, "checkup.md"),
+        dataPath: join11(reuseDir, "checkup.json"),
+        report: displayPathOf(workspaceRoot, join11(reuseDir, "checkup.md")),
+        data: displayPathOf(workspaceRoot, join11(reuseDir, "checkup.json")),
+        reused: true,
+        seconds: round2((Date.now() - started) / 1e3, 1)
+      };
+    }
+    if (stored?.reason === "source") {
+      staleNote = "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u7684\u4F53\u68C0\u5BF9\u5E94\u7684\u662F\u6539\u52A8\u524D\u7684\u7248\u672C\uFF08\u5DE5\u7A0B\u3001\u7D20\u6750\u3001\u9009\u62E9\u6216\u8349\u7A3F\u72B6\u6001\u53D8\u8FC7\uFF09\uFF0C\u672C\u6B21\u91CD\u65B0\u6D4B\u91CF\u3002";
+    } else if (stored?.reason === "request") {
+      staleNote = "\u8FD9\u6B21\u7684\u65F6\u95F4\u8303\u56F4\u6216\u5BF9\u7167\u4E0E\u8FD9\u4E2A\u76EE\u5F55\u91CC\u5DF2\u6709\u7684\u4F53\u68C0\u4E0D\u540C\uFF0C\u6240\u4EE5\u91CD\u65B0\u6D4B\u91CF\uFF1A\u4E0A\u4E00\u6BB5\u7684\u5CF0\u503C\u3001\u9759\u97F3\u548C\u5BF9\u7167\u4E0D\u80FD\u632A\u7528\u5230\u8FD9\u4E00\u6BB5\u3002";
+    } else if (stored?.reason === "version") {
+      staleNote = "\u8FD9\u4E2A\u76EE\u5F55\u91CC\u7684\u4F53\u68C0\u662F\u65E7\u7248\u68C0\u67E5\u9879\u505A\u7684\uFF0C\u4E0D\u518D\u590D\u7528\uFF0C\u672C\u6B21\u91CD\u65B0\u6D4B\u91CF\u3002";
+    }
+  }
+  const targetDir = jobDir ?? reuseDir ?? join11(workspaceRoot, ".anyaudio", "ears", `check-${basename7(String(input ?? project ?? "job")).replace(/\.[^.]+$/, "")}-${Date.now()}`);
+  assertInsideWorkspace(workspaceRoot, targetDir);
+  await mkdir9(targetDir, { recursive: true });
+  return withJobLock(targetDir, async () => {
+    const scratchDir2 = await mkdtemp3(join11(tmpdir4(), "anyaudio-check-"));
+    try {
+      const mainDecoded = await decodeSource(mainDescribed, {
+        workspaceRoot,
+        range: mainRange?.range ?? null,
+        scratchDir: scratchDir2,
+        ffmpeg,
+        signal
+      });
+      mainDescribed.sampleRate = mainDecoded.sampleRate;
+      mainDescribed.channelCount = mainDecoded.channels.length;
+      const mainAnalysis = analyzeSignal(mainDescribed, mainDecoded);
+      let comparison = null;
+      if (otherDescribed) {
+        const otherDecoded = await decodeSource(otherDescribed, {
+          workspaceRoot,
+          range: otherRange?.range ?? mainRange?.range ?? null,
+          scratchDir: scratchDir2,
+          ffmpeg,
+          signal
+        });
+        otherDescribed.sampleRate = otherDecoded.sampleRate;
+        otherDescribed.channelCount = otherDecoded.channels.length;
+        comparison = compareOverSameWindow({
+          main: { described: mainDescribed, decoded: mainDecoded, metrics: mainAnalysis.metrics },
+          other: { described: otherDescribed, decoded: otherDecoded }
+        });
+      }
+      const payload = {
+        version: CHECKUP_VERSION,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+        fingerprint,
+        requestKey,
+        request: {
+          range: mainRange?.range ?? null,
+          compareRange: otherRange?.range ?? null,
+          tracks: listOf(tracks),
+          clips: listOf(clips),
+          materials: listOf(materials)
+        },
+        label: mainDescribed.label,
+        analysis: {
+          label: mainDescribed.label,
+          origin: mainDescribed.origin,
+          timeOrigin: mainDescribed.timeOrigin,
+          timeOriginLabel: mainDescribed.timeOriginLabel,
+          project: mainDescribed.project ?? null,
+          file: mainDescribed.file ? { ...mainDescribed.file, ...mainDecoded.file ?? {} } : null,
+          sourceVersion: mainDescribed.sourceVersion,
+          material: mainDescribed.material ?? null,
+          truncated: Boolean(mainDecoded.truncated),
+          rendered: mainDecoded.rendered ?? null,
+          metrics: mainAnalysis.metrics,
+          findings: mainAnalysis.findings
+        },
+        comparison,
+        warnings: [],
+        seconds: null
+      };
+      if (mainDecoded.range.clamped) {
+        payload.warnings.push(`\u8981\u5206\u6790\u7684\u7ED3\u675F\u65F6\u95F4\u8D85\u51FA\u4E86\u957F\u5EA6\uFF0C\u5DF2\u6309\u5230 ${mainDecoded.range.toSec}s \u622A\u6B62\u3002`);
+      }
+      if (mainDecoded.truncated) {
+        payload.warnings.push(`\u6587\u4EF6\u53EF\u80FD\u8D85\u8FC7 ${MAX_ANALYZE_SEC / 60} \u5206\u949F\uFF0C\u53EA\u6D4B\u4E86\u524D ${MAX_ANALYZE_SEC / 60} \u5206\u949F\uFF1B\u8981\u542C\u522B\u5904\u8BF7\u7528 range\u3002`);
+      }
+      if (staleNote) payload.warnings.push(staleNote);
+      if (mainDescribed.project?.hasDraft) {
+        payload.warnings.push("\u526A\u8F91\u53F0\u91CC\u6709\u672A\u4FDD\u5B58\u8349\u7A3F\uFF1B\u8FD9\u6B21\u5206\u6790\u7684\u662F\u5DF2\u4FDD\u5B58\u7248\u672C\uFF0C\u8349\u7A3F\u91CC\u7684\u6539\u52A8\u6CA1\u6709\u88AB\u5206\u6790\u3002");
+      }
+      if (mainDescribed.project?.soloActive) {
+        payload.warnings.push("\u6E32\u67D3\u65F6\u6709\u8F68\u9053\u5904\u4E8E\u72EC\u594F\u72B6\u6001\uFF0C\u542C\u5230\u7684\u4E0D\u662F\u5B8C\u6574\u6DF7\u97F3\u3002");
+      }
+      if (mainDescribed.origin === "material") {
+        payload.warnings.push("\u8FD9\u662F\u7D20\u6750\u539F\u59CB\u6587\u4EF6\uFF1A\u7247\u6BB5\u4E0A\u7684\u88C1\u526A\u3001\u589E\u76CA\u3001\u6DE1\u5165\u6DE1\u51FA\u548C\u6548\u679C\u90FD\u6CA1\u6709\u5E94\u7528\u3002\u8981\u542C\u5904\u7406\u540E\u7684\u58F0\u97F3\uFF0C\u7528 clips \u6307\u5B9A\u7247\u6BB5\u3002");
+      }
+      payload.seconds = round2((Date.now() - started) / 1e3, 1);
+      const reportPath = join11(targetDir, "checkup.md");
+      const dataPath = join11(targetDir, "checkup.json");
+      await writeAtomic(dataPath, `${JSON.stringify(payload, null, 2)}
+`);
+      await writeAtomic(reportPath, `${renderReportMarkdown(payload)}
+`);
+      return {
+        ...payload,
+        outDir: targetDir,
+        reportPath,
+        dataPath,
+        report: displayPathOf(workspaceRoot, reportPath),
+        data: displayPathOf(workspaceRoot, dataPath),
+        reused: false,
+        seconds: payload.seconds
+      };
+    } finally {
+      await rm6(scratchDir2, { recursive: true, force: true }).catch(() => {
+      });
+    }
+  });
+}
+function listOf(value) {
+  return Array.isArray(value) ? value.map((item) => String(item)) : [];
+}
+function validateRangeEarly(range, durationSec) {
+  if (!range) return null;
+  if (durationSec !== null && Number.isFinite(durationSec)) {
+    return { range: clampRange(range, durationSec, { originLabel: "\u8FD9\u6BB5\u97F3\u9891" }) };
+  }
+  const from = Number(range.startSec ?? range.fromSec);
+  const to = Number(range.endSec ?? range.toSec);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) {
+    throw new CheckupError('range \u9700\u8981 startSec \u548C endSec \u4E24\u4E2A\u79D2\u6570\uFF0C\u4F8B\u5982 {"startSec":34,"endSec":36}\u3002', { code: "BAD_RANGE" });
+  }
+  if (from < 0) throw new CheckupError("range.startSec \u4E0D\u80FD\u662F\u8D1F\u6570\u3002", { code: "BAD_RANGE" });
+  if (to <= from) throw new CheckupError(`range \u7684\u7ED3\u675F\uFF08${to}s\uFF09\u5FC5\u987B\u665A\u4E8E\u5F00\u59CB\uFF08${from}s\uFF09\u3002`, { code: "BAD_RANGE" });
+  if (to - from < MIN_RANGE_SEC) {
+    throw new CheckupError(`\u8981\u5206\u6790\u7684\u533A\u95F4\u53EA\u6709 ${round2(to - from, 3)} \u79D2\uFF0C\u592A\u77ED\uFF1B\u81F3\u5C11 ${MIN_RANGE_SEC} \u79D2\u3002`, { code: "BAD_RANGE" });
+  }
+  return { range: { fromSec: round2(from, 3), toSec: round2(to, 3), clamped: false } };
+}
+function requestKeyOf({ fingerprint, mainRange, otherRange = null, compare = null }) {
+  return sha256(JSON.stringify({
+    fingerprint,
+    range: mainRange?.range ?? null,
+    compareRange: otherRange?.range ?? null,
+    compare
+  }));
+}
+function compareOverSameWindow({ main, other }) {
+  const mainFrom = main.metrics.fromSec;
+  const mainTo = main.metrics.toSec;
+  const otherFrom = other.decoded.range.fromSec;
+  const otherTo = other.decoded.range.toSec;
+  const windowSec = round2(Math.min(mainTo - mainFrom, otherTo - otherFrom), 3);
+  if (!(windowSec >= MIN_RANGE_SEC)) {
+    return {
+      comparable: false,
+      reason: `\u4E24\u8FB9\u6CA1\u6709\u8DB3\u591F\u957F\u7684\u91CD\u53E0\u5185\u5BB9\u53EF\u6BD4\uFF08\u4E3B\u7248\u672C ${round2(mainTo - mainFrom, 2)} \u79D2\uFF0C\u5BF9\u7167\u7248\u672C ${round2(otherTo - otherFrom, 2)} \u79D2\uFF09\u3002`,
+      window: null,
+      alignment: null,
+      differences: [],
+      conditions: [],
+      limits: ["\u4E24\u8FB9\u65F6\u957F\u592A\u77ED\uFF0C\u65E0\u6CD5\u6309\u540C\u4E00\u7A97\u53E3\u5BF9\u7167\u3002"],
+      findings: [],
+      otherLabel: other.described.label
+    };
+  }
+  const mainWindow = { fromSec: round2(mainFrom, 3), toSec: round2(mainFrom + windowSec, 3) };
+  const otherWindow = { fromSec: round2(otherFrom, 3), toSec: round2(otherFrom + windowSec, 3) };
+  const mainWindowMetrics = analyzeSignal(main.described, { ...main.decoded, range: mainWindow }).metrics;
+  const otherWindowMetrics = analyzeSignal(other.described, { ...other.decoded, range: otherWindow }).metrics;
+  const sameOriginKind = main.described.timeOrigin === other.described.timeOrigin;
+  const alignment = {
+    mode: "start-aligned",
+    sameOrigin: sameOriginKind,
+    note: sameOriginKind ? `\u4E24\u8FB9\u6309\u540C\u4E00\u65F6\u95F4\u539F\u70B9\u53D6\u540C\u4E00\u6BB5\uFF08${main.described.timeOrigin === "project" ? "\u5DE5\u7A0B" : "\u6587\u4EF6"} ${mainWindow.fromSec}\u2013${mainWindow.toSec} \u79D2\uFF09\u3002` : `\u4E24\u8FB9\u65F6\u95F4\u539F\u70B9\u4E0D\u540C\uFF1A\u4E3B\u7248\u672C\u4ECE\u300C${main.described.timeOrigin === "project" ? "\u5DE5\u7A0B" : "\u6587\u4EF6"} ${mainWindow.fromSec} \u79D2\u300D\u8D77\uFF0C\u5BF9\u7167\u7248\u672C\u4ECE\u300C${other.described.timeOrigin === "project" ? "\u5DE5\u7A0B" : "\u6587\u4EF6"} ${otherWindow.fromSec} \u79D2\u300D\u8D77\uFF0C\u6309\u5404\u81EA\u7A97\u53E3\u8D77\u70B9\u5BF9\u9F50\u53D6 ${windowSec} \u79D2\uFF1B\u5BF9\u9F50\u540E\u7684\u540C\u4E00\u5E8F\u53F7\u4E0D\u7B49\u4E8E\u540C\u4E00\u6761\u65F6\u95F4\u8F74\u4E0A\u7684\u540C\u4E00\u523B\u3002`
+  };
+  const comparison = compareSignals(
+    { described: main.described, metrics: mainWindowMetrics, label: main.described.label },
+    { described: other.described, metrics: otherWindowMetrics, label: other.described.label },
+    { window: { seconds: windowSec, main: mainWindow, other: otherWindow }, alignment }
+  );
+  comparison.otherLabel = other.described.label;
+  comparison.other = {
+    label: other.described.label,
+    timeOriginLabel: other.described.timeOriginLabel,
+    window: otherWindow,
+    projectId: other.described.project?.id ?? null,
+    file: other.described.file ?? null,
+    material: other.described.material ?? null,
+    metrics: {
+      integratedLufs: otherWindowMetrics.integratedLufs,
+      samplePeakDb: otherWindowMetrics.samplePeakDb,
+      truePeakDb: otherWindowMetrics.truePeakDb
+    }
+  };
+  return comparison;
+}
+function assertInsideWorkspace(workspaceRoot, dir) {
+  const root2 = resolve8(workspaceRoot);
+  const target = resolve8(dir);
+  const relative5 = relativeFrom(root2, target);
+  if (!relative5 || relative5.startsWith("..") || isAbsolutePath(relative5)) {
+    throw new CheckupError(
+      `\u4F53\u68C0\u7ED3\u679C\u53EA\u80FD\u5199\u5728\u5DE5\u4F5C\u533A\u91CC\u9762\uFF0C\u4E0D\u80FD\u5199\u5230 ${dir}\u3002\u8981\u6362\u4F4D\u7F6E\u8BF7\u628A outDir \u6307\u5230\u5DE5\u4F5C\u533A\u5185\u3002`,
+      { code: "OUTSIDE_WORKSPACE" }
+    );
+  }
+}
+function relativeFrom(root2, target) {
+  const a = root2.replace(/\\/g, "/").toLowerCase();
+  const b = target.replace(/\\/g, "/").toLowerCase();
+  if (a === b) return "";
+  if (b.startsWith(`${a}/`)) return b.slice(a.length + 1);
+  return "..";
+}
+function isAbsolutePath(value) {
+  return value.startsWith("/") || /^[a-zA-Z]:/.test(value);
+}
+var jobLocks = /* @__PURE__ */ new Map();
+function withJobLock(dir, task) {
+  const key = resolve8(dir);
+  const previous = jobLocks.get(key) ?? Promise.resolve();
+  const run3 = previous.then(task, task);
+  const settled = run3.then(() => {
+  }, () => {
+  });
+  jobLocks.set(key, settled);
+  settled.then(() => {
+    if (jobLocks.get(key) === settled) jobLocks.delete(key);
+  });
+  return run3;
+}
+async function writeAtomic(path6, text4) {
+  const temporary = `${path6}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  await writeFile8(temporary, text4, "utf8");
+  await rename6(temporary, path6);
+}
+async function readStoredCheckup(jobDir, { fingerprint, requestKey } = {}) {
+  let raw;
+  try {
+    raw = JSON.parse(await readFile8(join11(jobDir, "checkup.json"), "utf8"));
+  } catch {
+    return null;
+  }
+  if (!raw || raw.version !== CHECKUP_VERSION) return { stale: true, reason: "version", payload: raw ?? null };
+  if (fingerprint && raw.fingerprint !== fingerprint) return { stale: true, reason: "source", payload: raw };
+  if (requestKey && raw.requestKey !== requestKey) return { stale: true, reason: "request", payload: raw };
+  return { stale: false, payload: raw };
+}
+
+// src/audio/ears-score-coord-project.js
+init_paths();
+init_store();
+import { createHash as createHash6 } from "node:crypto";
+import { readFile as readFile9 } from "node:fs/promises";
+import { isAbsolute as isAbsolute4, relative as relative2, resolve as resolve9 } from "node:path";
+
+// src/audio/vst3-catalog.js
+import { createHash as createHash5 } from "node:crypto";
+import { basename as basename8, dirname as dirname10 } from "node:path";
+
+// src/audio/scoring.js
+var CATEGORY_LABELS = {
+  piano: "piano",
+  chromatic: "bells and mallets",
+  organ: "organ and accordion",
+  guitar: "guitar",
+  bass: "bass",
+  strings: "solo strings",
+  ensemble: "string ensembles and choir",
+  brass: "brass",
+  reed: "reed (sax, oboe, clarinet)",
+  pipe: "flutes and pipes",
+  synthLead: "synth leads",
+  synthPad: "synth pads",
+  ethnic: "ethnic and Chinese instruments",
+  percussive: "mallet and melodic percussion",
+  drums: "drum kits"
+};
+var RANGES = [
+  ["piano", 0, 7],
+  ["chromatic", 8, 15],
+  ["organ", 16, 23],
+  ["guitar", 24, 31],
+  ["bass", 32, 39],
+  ["strings", 40, 47],
+  ["ensemble", 48, 55],
+  ["brass", 56, 63],
+  ["reed", 64, 71],
+  ["pipe", 72, 79],
+  ["synthLead", 80, 87],
+  ["synthPad", 88, 95],
+  ["ethnic", 104, 111],
+  ["percussive", 112, 119]
+];
+function categoryOfProgram(program) {
+  const value = Number(program);
+  if (!Number.isInteger(value) || value < 0 || value > 127) return "synthPad";
+  for (const [category, min, max] of RANGES) if (value >= min && value <= max) return category;
+  return "synthPad";
+}
+function fontScore(font, category, program) {
+  if (!font) return 0;
+  const overrides = Array.isArray(font.presetScores) ? font.presetScores : [];
+  if (Number.isInteger(program)) {
+    const override = overrides.find((entry) => entry.program === program && (entry.bank ?? 0) === 0);
+    if (override && Number.isFinite(override.score)) return clampScore(override.score);
+  }
+  const scores = font.scores ?? {};
+  if (Number.isFinite(scores[category])) return clampScore(scores[category]);
+  if (Number.isFinite(scores.default)) return clampScore(scores.default);
+  return 5;
+}
+function clampScore(value) {
+  return Math.max(1, Math.min(10, Math.round(value)));
+}
+function rankFonts(fonts, category, program) {
+  return [...fonts].map((font, index) => ({ font, index, score: fontScore(font, category, program) })).sort((a, b) => b.score - a.score || a.index - b.index).map((entry) => ({ ...entry.font, score: entry.score, category }));
+}
+function scoreTable(fonts) {
+  return fonts.map((font) => ({
+    id: font.id,
+    scores: Object.fromEntries(Object.keys(CATEGORY_LABELS).map((category) => [category, fontScore(font, category)]))
+  }));
+}
+
+// src/audio/vst3-known.js
+var VST3_KNOWN = [
+  // 音源：先列具体产品名，再列厂商/系列兜底。
+  { match: "fabfilter twin", kind: "instrument" },
+  { match: "fabfilter one", kind: "instrument" },
+  { match: "kontakt", kind: "instrument" },
+  { match: "serum", kind: "instrument" },
+  { match: "vital", kind: "instrument" },
+  { match: "omnisphere", kind: "instrument" },
+  { match: "keyscape", kind: "instrument" },
+  { match: "trilian", kind: "instrument" },
+  { match: "pianoteq", kind: "instrument" },
+  { match: "ezdrummer", kind: "instrument" },
+  { match: "ezbass", kind: "instrument" },
+  { match: "ezkeys", kind: "instrument" },
+  { match: "superior drummer", kind: "instrument" },
+  { match: "addictive drums", kind: "instrument" },
+  { match: "addictive keys", kind: "instrument" },
+  { match: "halion", kind: "instrument" },
+  { match: "groove agent", kind: "instrument" },
+  { match: "sampletank", kind: "instrument" },
+  { match: "ample", kind: "instrument" },
+  { match: "abpl", kind: "instrument" },
+  { match: "agml", kind: "instrument" },
+  // 效果器：fabfilter 兜底必须排在 twin/one 之后。
+  { match: "fabfilter", kind: "effect" },
+  { match: "waveshell", kind: "effect" },
+  { match: "waves", kind: "effect" },
+  { match: "valhalla", kind: "effect" },
+  { match: "izotope", kind: "effect" },
+  { match: "ozone", kind: "effect" },
+  { match: "neutron", kind: "effect" },
+  { match: "nectar", kind: "effect" },
+  { match: "oeksound", kind: "effect" },
+  { match: "soothe", kind: "effect" },
+  { match: "soundtoys", kind: "effect" },
+  { match: "solid state logic", kind: "effect" },
+  { match: "maag", kind: "effect" },
+  { match: "noiseash", kind: "effect" },
+  { match: "audified", kind: "effect" },
+  { match: "brainworx", kind: "effect" },
+  { match: "plugin alliance", kind: "effect" },
+  { match: "slate digital", kind: "effect" }
+];
+function recognizeVst3(name) {
+  const wanted = String(name ?? "").trim().toLowerCase();
+  if (!wanted) return null;
+  for (const rule of VST3_KNOWN) {
+    if (wanted.includes(rule.match)) return rule.kind;
+  }
+  return null;
+}
+
+// src/audio/vst3-techniques.js
+var KEYSWITCH_LEAD_SEC = 0.02;
+var KEYSWITCH_HOLD_SEC = 0.02;
+var ARTICULATIONS = [
+  { id: "sus", keyswitch: 24, name: "\u957F\u97F3 / \u91CD\u97F3\uFF08Sus\uFF09" },
+  { id: "pm", keyswitch: 26, name: "\u624B\u638C\u95F7\u97F3\uFF08PM\uFF09" },
+  { id: "ls", keyswitch: 28, name: "\u6ED1\u97F3\u8FDE\u594F\uFF08LS\uFF09" },
+  { id: "hp", keyswitch: 30, name: "\u51FB\u52FE\u8FDE\u594F\uFF08HP\uFF09" }
+];
+var GUITAR_FX_SOUNDS = [
+  { id: "scratch", keyswitch: 77, name: "\u6ED1\u5F26\u566A\u97F3\uFF08Scratch\uFF09" },
+  { id: "slap", keyswitch: 78, name: "\u6253\u5F26\u566A\u97F3\uFF08Slap\uFF09" },
+  { id: "muting", keyswitch: 79, name: "\u62A4\u5F26\u5236\u97F3\uFF08Muting\uFF09" },
+  { id: "strum-mute", keyswitch: 80, name: "\u626B\u5F26\u5236\u97F3\uFF08Strum Mute\uFF09" },
+  { id: "downstroke-1", keyswitch: 81, name: "\u4E0B\u626B\u566A\u97F3 1" },
+  { id: "upstroke-1", keyswitch: 82, name: "\u4E0A\u626B\u566A\u97F3 1" },
+  { id: "downstroke-2", keyswitch: 83, name: "\u4E0B\u626B\u566A\u97F3 2" },
+  { id: "upstroke-2", keyswitch: 84, name: "\u4E0A\u626B\u566A\u97F3 2" },
+  { id: "body-open", keyswitch: 89, name: "\u62CD\u4E0A\u9762\u677F\uFF08\u5F00\u653E\uFF09" },
+  { id: "body-muted", keyswitch: 90, name: "\u62CD\u4E0A\u9762\u677F\uFF08\u95F7\u97F3\uFF09" },
+  { id: "body-side", keyswitch: 91, name: "\u62CD\u4FA7\u9762\u677F" }
+];
+
+// src/audio/vst3-catalog.js
+var CATALOG_VERSION = 1;
+var VST3_DIR = "C:\\Program Files\\Common Files\\VST3";
+function copyArticulations() {
+  return ARTICULATIONS.map((item) => ({ ...item }));
+}
+function builtInCatalog() {
+  return {
+    version: CATALOG_VERSION,
+    plugins: [
+      {
+        id: "ample-bass-p-lite",
+        name: "Ample Bass P Lite 4 (ABPL)",
+        vendor: "Ample Sound",
+        plugin: `${VST3_DIR}\\ABPL.vst3`,
+        format: "vst3",
+        instrument: true,
+        range: { low: 40, high: 72 },
+        families: { bass: 9 },
+        articulations: copyArticulations(),
+        fxSounds: [],
+        // 厂商预设由 vst3-presets.js 扫描后写进机器配置，mergedCatalog 再挂上来；
+        // 内置档案本身不带音色，所以这里是空数组。
+        timbres: [],
+        notes: "\u4F4E\u97F3\u533A\u4E0D\u51FA\u58F0\uFF08\u5B9E\u6D4B MIDI 40 \u4EE5\u4E0B\u9759\u97F3\uFF09\uFF1B52 \u4EE5\u4E0A\u97F3\u9AD8\u53EF\u80FD\u4E0D\u51C6\u3002"
+      },
+      {
+        id: "ample-guitar-m-lite",
+        name: "Ample Guitar M Lite (AGML)",
+        vendor: "Ample Sound",
+        plugin: `${VST3_DIR}\\AGML.vst3`,
+        format: "vst3",
+        instrument: true,
+        range: { low: 42, high: 84 },
+        families: { guitar: 9 },
+        articulations: copyArticulations(),
+        fxSounds: GUITAR_FX_SOUNDS.map((item) => ({ ...item })),
+        timbres: [],
+        notes: "\u4F4E\u97F3 E \u5F26\u4E0D\u51FA\u58F0\uFF08\u5B9E\u6D4B MIDI 42 \u8D77\uFF09\uFF1B\u6548\u679C\u97F3\u76F4\u63A5\u5F53\u97F3\u7B26\u5F39\u3002"
+      },
+      {
+        id: "dexed",
+        name: "Dexed",
+        vendor: "Digital Suburban",
+        plugin: `${VST3_DIR}\\Dexed.vst3`,
+        // 下载入口：官方地址；网盘位先留空，等用户把链接做好再填。
+        links: [
+          { label: "\u5B98\u65B9\u4E0B\u8F7D", url: "https://asb2m10.github.io/dexed/" },
+          { label: "\u767E\u5EA6\u7F51\u76D8", url: "https://pan.baidu.com/s/1Iv4VC1aI9ylYW7k7ly7-Uw?pwd=6666" },
+          { label: "\u5938\u514B\u7F51\u76D8", url: "https://pan.quark.cn/s/dada53d8cb9c" }
+        ],
+        format: "vst3",
+        instrument: true,
+        range: { low: 21, high: 108 },
+        families: { synthLead: 8, synthPad: 8 },
+        articulations: [],
+        fxSounds: [],
+        // 参数型预设：probe 把 program 参数的 32 个具名取值写进机器配置，
+        // mergedCatalog 再按插件路径挂上来，所以内置档案本身不带音色。
+        timbres: [],
+        notes: "FM \u5408\u6210\u5668\uFF1B\u9884\u8BBE\u7531 program \u53C2\u6570\u63D0\u4F9B\uFF08\u53C2\u6570\u578B\uFF09"
+      },
+      {
+        id: "grand-piano",
+        name: "Grand Piano (Audiolatry)",
+        vendor: "Audiolatry",
+        plugin: `${VST3_DIR}\\Grand Piano Windows VST3\\Grand Piano.vst3`,
+        links: [
+          { label: "\u5B98\u65B9\u4E0B\u8F7D", url: "https://audiolatry.com/products/grand-piano" }
+        ],
+        format: "vst3",
+        instrument: true,
+        range: { low: 21, high: 108 },
+        families: { piano: 9 },
+        articulations: [],
+        fxSounds: [],
+        timbres: [],
+        notes: "\u5355\u97F3\u8272 ROMpler\uFF08\u4E00\u6863\uFF09\uFF1B\u65E0\u9884\u8BBE\u53EF\u5207\u6362"
+      }
+    ]
+  };
+}
+function scannedId(path6) {
+  return `scanned-${createHash5("sha1").update(String(path6).toLowerCase()).digest("hex").slice(0, 10)}`;
+}
+function timbresByPath(config) {
+  const map = /* @__PURE__ */ new Map();
+  for (const entry of config.vst3?.timbres ?? []) {
+    map.set(entry.path.toLowerCase(), entry.timbres);
+  }
+  return map;
+}
+async function mergedCatalog() {
+  const builtIn = builtInCatalog();
+  const { config } = await readConfig();
+  const timbres = timbresByPath(config);
+  const hidden = new Set((config.vst3?.hidden ?? []).map((path6) => String(path6).toLowerCase()));
+  const seen = new Set(builtIn.plugins.map((entry) => entry.plugin.toLowerCase()));
+  const scanned = [];
+  for (const plugin of config.vst3?.plugins ?? []) {
+    const path6 = String(plugin.path ?? "").trim();
+    if (!path6 || seen.has(path6.toLowerCase()) || hidden.has(path6.toLowerCase())) continue;
+    seen.add(path6.toLowerCase());
+    const name = plugin.name || basename8(path6).replace(/\.vst3$/i, "") || path6;
+    scanned.push({
+      id: scannedId(path6),
+      name,
+      vendor: plugin.vendor || "\u672A\u77E5",
+      plugin: path6,
+      format: "vst3",
+      instrument: true,
+      range: null,
+      families: { default: 5 },
+      articulations: [],
+      fxSounds: [],
+      timbres: timbres.get(path6.toLowerCase()) ?? [],
+      notes: "\u626B\u63CF\u6761\u76EE\uFF1A\u97F3\u57DF\u4E0E\u6F14\u594F\u6CD5\u672A\u5B9E\u6D4B\uFF0C\u53EA\u80FD\u663E\u5F0F source \u5F15\u7528\u3002",
+      kind: "scanned",
+      // A suggestion only: the official metadata often says nothing about the
+      // class, and a single-file plugin has no metadata at all.
+      recognized: recognizeVst3(name)
+    });
+  }
+  return {
+    version: builtIn.version,
+    plugins: [
+      ...builtIn.plugins.filter((entry) => !hidden.has(entry.plugin.toLowerCase())).map((entry) => ({
+        ...entry,
+        kind: "builtin",
+        timbres: timbres.get(entry.plugin.toLowerCase()) ?? []
+      })),
+      ...scanned
+    ]
+  };
+}
+
+// src/audio/score.js
+var NOTE_BASE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+var ACCIDENTAL = { "#": 1, s: 1, "\u266F": 1, b: -1, "\u266D": -1 };
+var INSTRUMENTS = {
+  piano: 0,
+  "grand-piano": 0,
+  "bright-piano": 1,
+  epiano: 4,
+  "electric-piano": 4,
+  harpsichord: 6,
+  celesta: 8,
+  glockenspiel: 9,
+  musicbox: 10,
+  "music-box": 10,
+  vibraphone: 11,
+  marimba: 12,
+  xylophone: 13,
+  "tubular-bells": 14,
+  dulcimer: 15,
+  organ: 16,
+  accordion: 21,
+  harmonica: 22,
+  "nylon-guitar": 24,
+  guitar: 25,
+  "steel-guitar": 25,
+  "jazz-guitar": 26,
+  "clean-guitar": 27,
+  "muted-guitar": 28,
+  overdrive: 29,
+  distortion: 30,
+  "bass": 33,
+  "finger-bass": 33,
+  "pick-bass": 34,
+  "fretless-bass": 35,
+  "slap-bass": 36,
+  violin: 40,
+  viola: 41,
+  cello: 42,
+  contrabass: 43,
+  "tremolo-strings": 44,
+  pizzicato: 45,
+  harp: 46,
+  timpani: 47,
+  strings: 48,
+  "slow-strings": 49,
+  "synth-strings": 50,
+  choir: 52,
+  "voice-ooh": 53,
+  "synth-voice": 54,
+  trumpet: 56,
+  trombone: 57,
+  tuba: 58,
+  "muted-trumpet": 59,
+  horn: 60,
+  "brass-section": 61,
+  "synth-brass": 62,
+  sax: 65,
+  "soprano-sax": 64,
+  "tenor-sax": 66,
+  oboe: 68,
+  englishhorn: 69,
+  bassoon: 70,
+  clarinet: 71,
+  piccolo: 72,
+  flute: 73,
+  recorder: 74,
+  "pan-flute": 75,
+  "bottle-blow": 76,
+  shakuhachi: 77,
+  whistle: 78,
+  ocarina: 79,
+  "square-lead": 80,
+  "saw-lead": 81,
+  "calliope-lead": 82,
+  "charang": 84,
+  "voice-lead": 85,
+  "fifth-lead": 86,
+  "bass-lead": 87,
+  "new-age-pad": 88,
+  "warm-pad": 89,
+  "polysynth-pad": 90,
+  "choir-pad": 91,
+  "bowed-pad": 92,
+  "metal-pad": 93,
+  "halo-pad": 94,
+  "sweep-pad": 95,
+  "rain-fx": 96,
+  soundtrack: 97,
+  crystal: 98,
+  atmosphere: 99,
+  brightness: 100,
+  "goblins": 101,
+  echoes: 102,
+  "sci-fi": 103,
+  sitar: 104,
+  banjo: 105,
+  shamisen: 106,
+  koto: 107,
+  kalimba: 108,
+  bagpipes: 109,
+  fiddle: 110,
+  shenai: 111,
+  "tinkle-bell": 112,
+  agogo: 113,
+  "steel-drums": 114,
+  woodblock: 115,
+  taiko: 116,
+  "melodic-tom": 117,
+  "synth-drum": 118,
+  "reverse-cymbal": 119,
+  "guitar-fret": 120,
+  "breath-noise": 121,
+  seashore: 122,
+  birds: 123,
+  telephone: 124,
+  helicopter: 125,
+  applause: 126,
+  gunshot: 127,
+  // Chinese instruments: closest GM timbre, documented here so the model does
+  // not have to guess program numbers.
+  guzheng: 107,
+  guqin: 107,
+  pipa: 105,
+  yangqin: 15,
+  erhu: 110,
+  dizi: 73,
+  xiao: 77,
+  sheng: 22,
+  suona: 111,
+  bianzhong: 112,
+  "chinese-drums": 116,
+  drums: 0,
+  kit: 0
+};
+var DRUM_MAP = {
+  kick: 36,
+  "kick-soft": 35,
+  snare: 38,
+  "snare-rim": 37,
+  "clap": 39,
+  "hat-closed": 42,
+  "hat-pedal": 44,
+  "hat-open": 46,
+  crash: 49,
+  ride: 51,
+  "tom-low": 41,
+  "tom-mid": 45,
+  "tom-high": 48,
+  "tom-floor": 43,
+  cowbell: 56,
+  tambourine: 54,
+  shaker: 70,
+  "taiko": 41,
+  "low-drum": 36,
+  gong: 52,
+  "chinese-cymbal": 52,
+  "ride-bell": 53,
+  "triangle": 81
+};
+var AUTOMATION = {
+  volume: 7,
+  pan: 10,
+  expression: 11,
+  modulation: 1,
+  breath: 2,
+  sustain: 64,
+  "reverb-send": 91,
+  "chorus-send": 93,
+  brightness: 74,
+  cutoff: 74,
+  resonance: 71,
+  vibrato: 1
+};
+var DEFAULT_VELOCITY = 88;
+var STRUM_ARTS = /* @__PURE__ */ new Set(["strum-down", "strum-up"]);
+var STRUM_SPREAD_SEC = 0.018;
+var EVENT_PRIORITY = { bank: 0, program: 1, cc: 2, off: 3, on: 4 };
+var ScoreError = class extends Error {
+  constructor(issues) {
+    super(Array.isArray(issues) ? issues.join("\n") : String(issues));
+    this.name = "ScoreError";
+    this.issues = Array.isArray(issues) ? issues : [String(issues)];
+  }
+};
+function parsePitch(value) {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error(`invalid pitch: ${value}`);
+    const rounded = Math.round(value);
+    if (rounded < 0 || rounded > 127) throw new Error(`pitch out of MIDI range: ${value}`);
+    return rounded;
+  }
+  if (typeof value === "string") {
+    const match = /^([a-gA-G])([#bs♯♭]?)(-?\d+)$/.exec(value.trim());
+    if (!match) throw new Error(`invalid pitch name "${value}" (use MIDI numbers or names like D3, F#4, Bb2)`);
+    const semitone = NOTE_BASE[match[1].toLowerCase()] + (ACCIDENTAL[match[2]] ?? 0);
+    const midi = (Number(match[3]) + 1) * 12 + semitone;
+    if (midi < 0 || midi > 127) throw new Error(`pitch out of MIDI range: ${value}`);
+    return midi;
+  }
+  throw new Error(`invalid pitch: ${String(value)}`);
+}
+function suggestInstruments(key, limit = 4) {
+  const wanted = String(key ?? "").toLowerCase();
+  if (!wanted) return [];
+  const distance = (a, b) => {
+    const rows = a.length + 1;
+    const cols = b.length + 1;
+    let previous = Array.from({ length: cols }, (_, index) => index);
+    for (let i = 1; i < rows; i++) {
+      const current = [i];
+      for (let j = 1; j < cols; j++) {
+        current[j] = Math.min(
+          previous[j] + 1,
+          current[j - 1] + 1,
+          previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+      previous = current;
+    }
+    return previous[cols - 1];
+  };
+  const longestShared = (a, b) => {
+    let best = 0;
+    const row = new Array(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+      let diagonal = 0;
+      for (let j = 1; j <= b.length; j++) {
+        const previous = row[j];
+        row[j] = a[i - 1] === b[j - 1] ? diagonal + 1 : 0;
+        if (row[j] > best) best = row[j];
+        diagonal = previous;
+      }
+    }
+    return best;
+  };
+  const scored = Object.keys(INSTRUMENTS).map((name) => ({
+    name,
+    edits: distance(wanted, name),
+    shared: longestShared(wanted, name)
+  }));
+  const close = scored.filter((entry) => entry.shared >= 3 || entry.edits <= 2);
+  close.sort((a, b) => b.shared - a.shared || a.edits - b.edits || a.name.localeCompare(b.name));
+  return close.slice(0, limit).map((entry) => entry.name);
+}
+function resolveInstrument(spec) {
+  if (spec === void 0 || spec === null || spec === "") return { program: 0, bank: 0, label: "piano" };
+  if (typeof spec === "number") {
+    if (!Number.isInteger(spec) || spec < 0 || spec > 127) throw new Error(`invalid program number: ${spec}`);
+    return { program: spec, bank: 0, label: `program ${spec}` };
+  }
+  if (typeof spec === "string") {
+    const key = spec.trim().toLowerCase().replace(/[\s_]+/g, "-");
+    if (key in INSTRUMENTS) return { program: INSTRUMENTS[key], bank: 0, label: key };
+    const asNumber = Number(key);
+    if (Number.isInteger(asNumber) && asNumber >= 0 && asNumber <= 127) return { program: asNumber, bank: 0, label: `program ${asNumber}` };
+    const nearby = suggestInstruments(key);
+    throw new Error(
+      `unknown instrument "${spec}"; ${nearby.length > 0 ? `closest names: ${nearby.join(", ")}. ` : "there is nothing close to that name. "}Use anyaudio_sources action "instruments" for GM aliases, or pass a GM program number.`
+    );
+  }
+  if (typeof spec === "object") {
+    const base = resolveInstrument(spec.program ?? spec.presetName ?? 0);
+    return { program: base.program, bank: Number.isFinite(spec.bank) ? spec.bank : 0, label: spec.name ?? base.label };
+  }
+  throw new Error(`invalid instrument: ${String(spec)}`);
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function number2(value, what) {
+  const parsed = typeof value === "string" ? Number(value) : value;
+  if (!Number.isFinite(parsed)) throw new Error(`${what} must be a number, got ${JSON.stringify(value)}`);
+  return parsed;
+}
+function collectNotes(track, warn, drums = false) {
+  const notes = [];
+  if (!Array.isArray(track.notes)) throw new Error(`track "${track.name}" needs a notes array`);
+  const parseOne = (value) => {
+    if (drums && typeof value === "string") {
+      const key = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+      if (key in DRUM_MAP) return DRUM_MAP[key];
+    }
+    return parsePitch(value);
+  };
+  track.notes.forEach((entry, index) => {
+    let start, duration, pitch, velocity, art, expr;
+    if (Array.isArray(entry)) {
+      ;
+      [start, duration, pitch, velocity, art] = entry;
+    } else if (entry && typeof entry === "object") {
+      start = entry.t ?? entry.start ?? entry.time;
+      duration = entry.d ?? entry.dur ?? entry.duration;
+      pitch = entry.p ?? entry.pitch ?? entry.n ?? entry.note;
+      velocity = entry.v ?? entry.velocity;
+      art = entry.art ?? entry.articulation;
+      expr = entry.expr ?? entry.expression;
+    } else {
+      throw new Error(`track "${track.name}" note #${index} must be an array or object`);
+    }
+    start = number2(start, `note #${index} start`);
+    duration = number2(duration, `note #${index} duration`);
+    if (start < 0) throw new Error(`track "${track.name}" note #${index} starts before 0`);
+    if (duration <= 0) throw new Error(`track "${track.name}" note #${index} duration must be > 0`);
+    if (art !== void 0 && art !== null && art !== "") {
+      if (typeof art !== "string") throw new Error(`track "${track.name}" note #${index} art must be a string`);
+      art = art.trim() || void 0;
+    } else {
+      art = void 0;
+    }
+    if (expr !== void 0 && expr !== null && expr !== "") {
+      const value = number2(expr, `note #${index} expr`);
+      if (value < 0 || value > 127) warn(`track "${track.name}" note #${index} expr clamped to 0..127`);
+      expr = Math.max(0, Math.min(127, value));
+    } else {
+      expr = void 0;
+    }
+    const pitches = Array.isArray(pitch) ? pitch : [pitch];
+    if (!pitches.length) throw new Error(`track "${track.name}" note #${index} has no pitch`);
+    const strum = art !== void 0 && STRUM_ARTS.has(art);
+    if (strum && pitches.length < 2) {
+      throw new Error(`track "${track.name}" note #${index}: art "${art}" needs a chord (an array of pitches)`);
+    }
+    const ordered = strum ? [...pitches].sort((a, b) => parseOne(a) - parseOne(b)) : pitches;
+    if (strum && art === "strum-up") ordered.reverse();
+    const vel = velocity === void 0 ? DEFAULT_VELOCITY : Math.round(number2(velocity, `note #${index} velocity`));
+    if (vel < 1 || vel > 127) warn(`track "${track.name}" note #${index} velocity clamped to 1..127`);
+    for (const [position, p] of ordered.entries()) {
+      notes.push({
+        start: start + (strum ? position * STRUM_SPREAD_SEC : 0),
+        duration,
+        midi: parseOne(p),
+        velocity: Math.max(1, Math.min(127, vel)),
+        ...art ? { art } : {},
+        ...expr !== void 0 ? { expr } : {}
+      });
+    }
+  });
+  return notes;
+}
+function applyHumanize(notes, humanize, seed) {
+  if (!humanize) return notes;
+  const timing = Math.max(0, Number(humanize.timingMs ?? 0)) / 1e3;
+  const velocitySpread = Math.max(0, Number(humanize.velocity ?? 0));
+  if (!timing && !velocitySpread) return notes;
+  const random = mulberry32(seed);
+  return notes.map((note2) => {
+    const shift = timing ? (random() * 2 - 1) * timing : 0;
+    const velocityJitter = velocitySpread ? Math.round((random() * 2 - 1) * velocitySpread) : 0;
+    return {
+      ...note2,
+      start: Math.max(0, note2.start + shift),
+      velocity: Math.max(1, Math.min(127, note2.velocity + velocityJitter))
+    };
+  });
+}
+function sampleCurve(points, controller) {
+  const events = [];
+  const step = 1 / 20;
+  for (let i = 0; i < points.length; i++) {
+    const current = points[i];
+    events.push({ t: current.t, type: "cc", controller, value: Math.round(current.value) });
+    const next = points[i + 1];
+    if (!next) continue;
+    const span = next.t - current.t;
+    if (span <= step) continue;
+    for (let t = current.t + step; t < next.t - 1e-6; t += step) {
+      const ratio = (t - current.t) / span;
+      events.push({ t, type: "cc", controller, value: Math.round(current.value + (next.value - current.value) * ratio) });
+    }
+  }
+  return events;
+}
+function automationEvents(automation, warn) {
+  const trackName = automation.track ?? automation.name;
+  if (!trackName) throw new Error("automation entry needs a track name");
+  const controller = automation.controller ?? automation.cc;
+  const cc = typeof controller === "number" ? controller : AUTOMATION[String(controller ?? "expression").toLowerCase()];
+  if (cc === void 0) throw new Error(`unknown automation controller "${controller}"`);
+  const points = automation.points;
+  if (!Array.isArray(points) || points.length === 0) throw new Error(`automation for "${trackName}" needs points`);
+  const clamped = [];
+  const parsed = points.map((point, index) => {
+    const [t, raw] = Array.isArray(point) ? point : [point.t, point.v ?? point.value];
+    const value = number2(raw, `automation point #${index} value`);
+    if (value < 0 || value > 127) {
+      clamped.push({ index, value, to: Math.max(0, Math.min(127, value)) });
+    }
+    return { t: Math.max(0, number2(t, `automation point #${index} time`)), value: Math.max(0, Math.min(127, value)) };
+  });
+  if (clamped.length > 0) {
+    const worst = clamped[0];
+    warn(
+      `automation for "${trackName}": ${clamped.length} point(s) fall outside 0..127 and were clamped \u2014 point #${worst.index} is ${worst.value}, clamped to ${worst.to}${clamped.some((entry) => entry.to === 0) ? ", and 0 silences the controller for its whole span" : ""}. CC values are 0..127, not dB: use 127 for the loudest, 0 for silence, and roughly 100 for a -12 dB part.`
+    );
+  }
+  parsed.sort((a, b) => a.t - b.t);
+  return { trackName, events: sampleCurve(parsed, cc) };
+}
+function expressionEvents(notes) {
+  const marks = /* @__PURE__ */ new Map();
+  for (const note2 of notes) {
+    if (note2.expr === void 0) continue;
+    const t = note2.start + note2.duration;
+    const previous = marks.get(t);
+    if (previous === void 0 || note2.expr < previous) marks.set(t, note2.expr);
+  }
+  if (marks.size === 0) return [];
+  const points = [{ t: 0, value: 127 }, ...[...marks].map(([t, value]) => ({ t, value }))];
+  points.sort((a, b) => a.t - b.t);
+  return sampleCurve(points, 11);
+}
+function cc7For(gainDb) {
+  return Math.max(1, Math.min(127, Math.round(127 * Math.pow(10, gainDb / 40))));
+}
+function checkVst3Notes(trackName, entry, notes) {
+  const { low, high } = entry.range;
+  const outside = notes.filter((note2) => note2.midi < low || note2.midi > high);
+  if (outside.length > 0) {
+    const first = outside[0];
+    throw new ScoreError(
+      `track "${trackName}" uses VST3 source "${entry.id}" (${entry.name}), whose measured range is MIDI ${low}-${high}; note at ${first.start.toFixed(2)}s (pitch ${first.midi}) is outside it and would be silent. Move the pitch into range.`
+    );
+  }
+  const artIds = new Set((entry.articulations ?? []).map((item) => item.id));
+  for (const note2 of notes) {
+    if (note2.art && !STRUM_ARTS.has(note2.art) && !artIds.has(note2.art)) {
+      throw new ScoreError(
+        `track "${trackName}" note at ${note2.start.toFixed(2)}s: art "${note2.art}" is not one of ${entry.id}'s articulations (${[...artIds].join(", ")})`
+      );
+    }
+  }
+}
+function compileScore(score, { sampleRate = 48e3 } = {}) {
+  if (!score || typeof score !== "object") throw new ScoreError("score must be a JSON object");
+  if (!Array.isArray(score.tracks) || score.tracks.length === 0) throw new ScoreError("score.tracks must be a non-empty array");
+  if (score.tracks.length > 16) throw new ScoreError("a score can use at most 16 tracks (one MIDI channel each)");
+  const warnings = [];
+  const warn = (message) => {
+    if (!warnings.includes(message)) warnings.push(message);
+  };
+  const usedChannels = /* @__PURE__ */ new Set();
+  const gainCeiling = score.tracks.reduce((max, raw) => {
+    const value = Number(raw?.gainDb);
+    return Number.isFinite(value) ? Math.max(max, value) : max;
+  }, 0);
+  const tracks = score.tracks.map((raw, index) => {
+    const track = raw ?? {};
+    const name = String(track.name ?? `track-${index + 1}`);
+    const drums = track.drums === true || track.kit === true;
+    let channel = Number.isInteger(track.channel) ? track.channel : drums ? 9 : void 0;
+    if (channel === void 0) {
+      channel = [...Array(16).keys()].find((candidate) => !usedChannels.has(candidate) && candidate !== 9);
+    }
+    if (channel === void 0) throw new ScoreError("ran out of free MIDI channels; merge some tracks");
+    if (channel < 0 || channel > 15) throw new ScoreError(`track "${name}": channel must be 0..15`);
+    if (usedChannels.has(channel)) throw new ScoreError(`track "${name}": channel ${channel} is already used by another track`);
+    usedChannels.add(channel);
+    const instrument = resolveInstrument(track.instrument ?? track.program ?? (drums ? "drums" : "piano"));
+    const instrumentExplicit = track.instrument !== void 0 && track.instrument !== null && track.instrument !== "" || Number.isFinite(track.program);
+    const source = typeof track.source === "string" && track.source.trim() ? track.source.trim() : void 0;
+    const preset = typeof track.preset === "string" && track.preset.trim() ? track.preset.trim() : void 0;
+    if (track.preset !== void 0 && track.preset !== null && track.preset !== "" && !preset) {
+      throw new ScoreError(`track "${name}": preset must be a non-empty string (the timbre name anyaudio_sources lists for that source)`);
+    }
+    if (preset && !source) {
+      throw new ScoreError(
+        `track "${name}": preset "${preset}" needs a source \u2014 preset only applies to a VST3 source, so write source as well (anyaudio_sources action "list" gives both).`
+      );
+    }
+    const vst3 = source ? builtInCatalog().plugins.find((entry) => entry.id === source) ?? null : null;
+    const gainDb = Number.isFinite(Number(track.gainDb)) ? Number(track.gainDb) : 0;
+    const pan = Number.isFinite(Number(track.pan)) ? Math.max(-1, Math.min(1, Number(track.pan))) : 0;
+    const reverb = Number.isFinite(Number(track.reverb)) ? Math.max(0, Math.min(1, Number(track.reverb))) : 0.35;
+    const chorus = Number.isFinite(Number(track.chorus)) ? Math.max(0, Math.min(1, Number(track.chorus))) : 0;
+    let notes = collectNotes(track, warn, drums);
+    notes = applyHumanize(notes, track.humanize, index * 7919 + (Number(track.humanize?.seed) || 0));
+    if (vst3 && !drums) checkVst3Notes(name, vst3, notes);
+    const events = [];
+    const program = drums ? 0 : instrument.program;
+    events.push({ t: 0, type: "bank", channel, bank: instrument.bank });
+    events.push({ t: 0, type: "program", channel, program });
+    events.push({ t: 0, type: "cc", channel, controller: 7, value: cc7For(gainDb - gainCeiling) });
+    events.push({ t: 0, type: "cc", channel, controller: 10, value: Math.round((pan + 1) * 63.5) });
+    events.push({ t: 0, type: "cc", channel, controller: 91, value: Math.round(reverb * 127) });
+    if (chorus > 0) events.push({ t: 0, type: "cc", channel, controller: 93, value: Math.round(chorus * 127) });
+    for (const event of expressionEvents(notes)) events.push({ ...event, channel });
+    for (const note2 of notes) {
+      events.push({ t: note2.start, type: "on", channel, note: note2.midi, velocity: note2.velocity });
+      events.push({ t: note2.start + note2.duration, type: "off", channel, note: note2.midi });
+    }
+    events.sort((a, b) => a.t - b.t || EVENT_PRIORITY[a.type] - EVENT_PRIORITY[b.type]);
+    const end = notes.reduce((max, note2) => Math.max(max, note2.start + note2.duration), 0);
+    return {
+      name,
+      channel,
+      program,
+      bank: instrument.bank,
+      instrument: instrument.label,
+      instrumentExplicit,
+      source,
+      preset,
+      vst3,
+      drums,
+      gainDb,
+      pan,
+      reverb,
+      chorus,
+      notes,
+      events,
+      endSec: end
+    };
+  });
+  const byName = new Map(tracks.map((track) => [track.name, track]));
+  for (const automation of score.automation ?? []) {
+    const { trackName, events } = automationEvents(automation, warn);
+    const target = byName.get(trackName);
+    if (!target) {
+      const available = tracks.map((track, index) => `#${index} "${track.name}"`).join(", ");
+      throw new ScoreError(
+        `automation references unknown track "${trackName}". This score has: ${available || "(none)"}. automation.track takes the track name, not its index or MIDI channel.`
+      );
+    }
+    if (events[0]?.controller === 11 && target.notes.some((note2) => note2.expr !== void 0)) {
+      warn(`track "${trackName}": "expr" marks and an "expression" automation curve both drive CC11 \u2014 use one of them, since the last event at each moment wins`);
+    }
+    for (const event of events) target.events.push({ ...event, channel: target.channel });
+    target.events.sort((a, b) => a.t - b.t || EVENT_PRIORITY[a.type] - EVENT_PRIORITY[b.type]);
+  }
+  const endSec = tracks.reduce((max, track) => Math.max(max, track.endSec), 0);
+  const declared = Number(score.durationSec);
+  const durationSec = Number.isFinite(declared) && declared > 0 ? Math.max(declared, endSec) : endSec;
+  return {
+    sampleRate,
+    title: score.title ?? "untitled",
+    tracks,
+    endSec,
+    durationSec,
+    effects: {
+      reverb: Number.isFinite(Number(score.effects?.reverb)) ? Number(score.effects.reverb) : 1,
+      chorus: Number.isFinite(Number(score.effects?.chorus)) ? Number(score.effects.chorus) : 0,
+      delay: Number.isFinite(Number(score.effects?.delay)) ? Number(score.effects.delay) : 0
+    },
+    warnings
+  };
+}
+
+// src/audio/ears-score-coord.js
+var SCORE_COORD_SCHEMA = "anyaudio-score-coord-v1";
+var SCORE_COORD_TUNING = Object.freeze({
+  semitoneMinSec: 0.5,
+  sustainedMinSec: 0.5,
+  shortTensionMinSec: 0.08,
+  shortTensionMaxSec: 0.34,
+  repeatMaxGapSec: 0.72,
+  repeatMinGapSec: 0.03,
+  repeatSeriesSpanSec: 2.6,
+  repeatMinOccurrences: 2,
+  longNoteMinSec: 2.5,
+  harmonyNoteMinSec: 0.5,
+  harmonyRegionMinSec: 0.25,
+  harmonyBridgeMaxSec: 0.12,
+  onsetTightSec: 0.015,
+  onsetMinDeviationSec: 0.025,
+  onsetMaxDeviationSec: 0.12,
+  onsetAmbiguitySec: 0.035
+});
+var T = SCORE_COORD_TUNING;
+var EPS = 1e-9;
+var STRUM_SPREAD_SEC2 = 0.018;
+var MAX_EVENTS = 5e4;
+var MAX_ISSUES = 240;
+var MAX_STORED_ISSUES = 360;
+var MAX_NOTES_PER_ISSUE = 24;
+var MAX_OCCURRENCES = 24;
+var MAX_INVALID_DETAILS = 80;
+var SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+var ISSUE_KINDS = [
+  "cross-track-semitone-overlap",
+  "sustained-tension",
+  "repeated-short-tension",
+  "long-note-harmony-change",
+  "onset-deviation",
+  "invalid-event",
+  "missing-track"
+];
+function round3(value, digits = 3) {
+  if (!Number.isFinite(value)) return 0;
+  const factor = 10 ** digits;
+  const rounded = Math.round(value * factor) / factor;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+function sec(value) {
+  return round3(value, 3);
+}
+function finiteNumber(value) {
+  const parsed = typeof value === "string" ? Number(value) : value;
+  return typeof parsed === "number" && Number.isFinite(parsed) ? parsed : null;
+}
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+function pitchName(midi) {
+  return `${SHARP_NAMES[(midi % 12 + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+function pitchClassName(pc) {
+  return SHARP_NAMES[(pc % 12 + 12) % 12];
+}
+function intervalName(semitones) {
+  if (semitones === 1) return "minor-second";
+  if (semitones === 11) return "major-seventh";
+  if (semitones === 6) return "tritone";
+  if (semitones % 12 === 1) return semitones > 12 ? "compound-minor-second" : "minor-second";
+  if (semitones % 12 === 11) return semitones > 11 ? "compound-major-seventh" : "major-seventh";
+  if (semitones % 12 === 6) return semitones > 6 ? "compound-tritone" : "tritone";
+  return `${semitones}-semitone`;
+}
+function readEntry(entry, drums) {
+  let start;
+  let duration;
+  let pitch;
+  let art;
+  if (Array.isArray(entry)) {
+    start = entry[0];
+    duration = entry[1];
+    pitch = entry[2];
+    art = entry[4];
+  } else if (entry && typeof entry === "object") {
+    start = entry.t ?? entry.start ?? entry.time;
+    duration = entry.d ?? entry.dur ?? entry.duration;
+    pitch = entry.p ?? entry.pitch ?? entry.n ?? entry.note ?? entry.midi;
+    art = entry.art ?? entry.articulation;
+  } else {
+    return { ok: false, code: "entry-not-array-or-object" };
+  }
+  const startValue = finiteNumber(start);
+  if (startValue === null) return { ok: false, code: "invalid-start", startValue };
+  if (startValue < 0) return { ok: false, code: "negative-start", startValue };
+  const durationValue = finiteNumber(duration);
+  if (durationValue === null) return { ok: false, code: "invalid-duration", startValue };
+  if (durationValue <= 0) return { ok: false, code: "nonpositive-duration", startValue, durationValue };
+  if (art !== void 0 && art !== null && art !== "") {
+    if (typeof art !== "string") return { ok: false, code: "invalid-articulation", startValue, durationValue };
+    art = art.trim() || void 0;
+  } else {
+    art = void 0;
+  }
+  const rawPitches = Array.isArray(pitch) ? pitch : [pitch];
+  if (rawPitches.length === 0) return { ok: false, code: "empty-chord", startValue, durationValue };
+  const parsed = [];
+  for (let pitchIndex = 0; pitchIndex < rawPitches.length; pitchIndex++) {
+    const raw = rawPitches[pitchIndex];
+    try {
+      if (drums && typeof raw === "string") {
+        const key = raw.trim().toLowerCase().replace(/[\s_]+/g, "-");
+        if (hasOwn(DRUM_MAP, key)) {
+          parsed.push({ midi: DRUM_MAP[key], drumPiece: key, pitchIndex });
+          continue;
+        }
+      }
+      parsed.push({ midi: parsePitch(raw), ...drums ? { drumPiece: String(raw).trim() } : {}, pitchIndex });
+    } catch (error) {
+      return {
+        ok: false,
+        code: "invalid-pitch",
+        detail: String(error?.message ?? error),
+        startValue,
+        durationValue,
+        pitchIndex
+      };
+    }
+  }
+  const strum = art !== void 0 && STRUM_ARTS.has(art);
+  if (strum && rawPitches.length < 2) {
+    return { ok: false, code: "strum-needs-chord", startValue, durationValue };
+  }
+  const ordered = strum ? [...parsed].sort((a, b) => a.midi - b.midi || a.pitchIndex - b.pitchIndex) : parsed;
+  if (strum && art === "strum-up") ordered.reverse();
+  const events = ordered.map((item, position) => ({
+    start: startValue + (strum ? position * STRUM_SPREAD_SEC2 : 0),
+    baseStart: startValue,
+    duration: durationValue,
+    end: startValue + (strum ? position * STRUM_SPREAD_SEC2 : 0) + durationValue,
+    midi: item.midi,
+    ...item.drumPiece !== void 0 ? { drumPiece: item.drumPiece } : {},
+    chordPosition: position,
+    ...art ? { art } : {}
+  }));
+  return { ok: true, events, baseStart: startValue, duration: durationValue };
+}
+function describeEvent(event, role) {
+  const base = {
+    track: event.trackName,
+    trackIndex: event.trackIndex,
+    entryIndex: event.entryIndex,
+    midi: event.midi,
+    startSec: sec(event.start),
+    endSec: sec(event.end),
+    durationSec: sec(event.end - event.start)
+  };
+  if (event.isDrum) {
+    base.percussion = true;
+    base.piece = event.drumPiece ?? String(event.midi);
+  } else {
+    base.pitch = pitchName(event.midi);
+  }
+  if (role) base.role = role;
+  return base;
+}
+function capNotes(notes) {
+  return notes.slice(0, MAX_NOTES_PER_ISSUE);
+}
+function normalizeTrackFilter(scoreTracks) {
+  if (scoreTracks === void 0 || scoreTracks === null) return { active: false, requested: [] };
+  const list = Array.isArray(scoreTracks) ? scoreTracks : [scoreTracks];
+  const requested = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const value of list) {
+    if (value === void 0 || value === null) continue;
+    const name = String(value);
+    if (!seen.has(name)) {
+      seen.add(name);
+      requested.push(name);
+    }
+  }
+  return { active: requested.length > 0, requested };
+}
+function normalizeRange(range, defaultEnd) {
+  let rawStart = 0;
+  let rawEnd;
+  if (Array.isArray(range)) {
+    rawStart = range[0];
+    rawEnd = range[1];
+  } else if (range && typeof range === "object") {
+    rawStart = range.startSec ?? range.fromSec ?? range.start ?? 0;
+    rawEnd = range.endSec ?? range.toSec ?? range.end;
+  }
+  const startValue = finiteNumber(rawStart);
+  if (startValue === null) throw new RangeError("range.startSec must be a finite number of seconds");
+  const startSec = Math.max(0, startValue);
+  if (rawEnd === void 0 || rawEnd === null) {
+    return { startSec, endSec: Math.max(startSec, defaultEnd), explicitEnd: false };
+  }
+  const endValue = finiteNumber(rawEnd);
+  if (endValue === null) throw new RangeError("range.endSec must be a finite number of seconds");
+  if (endValue <= startSec) throw new RangeError("range.endSec must be greater than range.startSec");
+  return { startSec, endSec: endValue, explicitEnd: true };
+}
+function collectChordEvents(events) {
+  const maps = /* @__PURE__ */ new Map();
+  for (const event of events) {
+    if (event.isDrum) continue;
+    if (!maps.has(event.trackIndex)) maps.set(event.trackIndex, /* @__PURE__ */ new Map());
+    const marker = Math.round(event.baseStart * 1e6);
+    const trackMap = maps.get(event.trackIndex);
+    if (!trackMap.has(marker)) trackMap.set(marker, { time: event.baseStart, pcs: /* @__PURE__ */ new Set(), midis: /* @__PURE__ */ new Set() });
+    const group = trackMap.get(marker);
+    group.pcs.add((event.midi % 12 + 12) % 12);
+    group.midis.add(event.midi);
+  }
+  const result = /* @__PURE__ */ new Map();
+  for (const [trackIndex, trackMap] of maps) {
+    const chords = [...trackMap.values()].filter((group) => group.midis.size >= 2).map((group) => ({ time: group.time, pcs: [...group.pcs].sort((a, b) => a - b) })).sort((a, b) => a.time - b.time);
+    if (chords.length > 0) result.set(trackIndex, chords);
+  }
+  return result;
+}
+function buildHarmonyChanges(events, excludeTrack, range, trackNames, chordEventsByTrack) {
+  const carriers = [...chordEventsByTrack.keys()].filter((trackIndex) => trackIndex !== excludeTrack);
+  if (carriers.length === 0) return buildSustainedHarmonyChanges(events, excludeTrack, range);
+  const chordEvents = carriers.flatMap((trackIndex) => chordEventsByTrack.get(trackIndex).map((chord) => ({ ...chord, trackIndex }))).sort((a, b) => a.time - b.time || a.trackIndex - b.trackIndex);
+  const current = /* @__PURE__ */ new Map();
+  const snapshot = () => {
+    let mask = 0;
+    const set = /* @__PURE__ */ new Set();
+    const providers = /* @__PURE__ */ new Set();
+    for (const [trackIndex, pcs] of current) {
+      if (pcs.size === 0) continue;
+      providers.add(trackIndex);
+      for (const pc of pcs) {
+        mask |= 1 << pc;
+        set.add(pc);
+      }
+    }
+    return { mask, pcs: [...set].sort((a, b) => a - b), providers: [...providers].sort((a, b) => a - b) };
+  };
+  const changes = [];
+  let index = 0;
+  while (index < chordEvents.length) {
+    const at = chordEvents[index].time;
+    if (at >= range.endSec - EPS) break;
+    const before = snapshot();
+    while (index < chordEvents.length && Math.abs(chordEvents[index].time - at) <= 1e-7) {
+      const chord = chordEvents[index];
+      const existing = current.get(chord.trackIndex);
+      if (existing && chord.pcs.every((pc) => existing.has(pc))) {
+        index++;
+        continue;
+      }
+      current.set(chord.trackIndex, new Set(chord.pcs));
+      index++;
+    }
+    const after = snapshot();
+    if (at < range.startSec - EPS || before.mask === 0 || after.mask === 0 || before.mask === after.mask) continue;
+    const added = after.pcs.filter((pc) => !before.pcs.includes(pc));
+    const removed = before.pcs.filter((pc) => !after.pcs.includes(pc));
+    changes.push({
+      timeSec: at,
+      beforePcs: before.pcs,
+      afterPcs: after.pcs,
+      addedPcs: added,
+      removedPcs: removed,
+      beforeProviders: before.providers,
+      afterProviders: after.providers,
+      beforeMask: before.mask,
+      afterMask: after.mask
+    });
+  }
+  return {
+    method: "polyphonic-chord-onsets",
+    changes,
+    chordCarriers: carriers.filter((trackIndex) => current.has(trackIndex)).map((trackIndex) => trackNames[trackIndex])
+  };
+}
+function buildSustainedHarmonyChanges(events, excludeTrack, range) {
+  const deltas = [];
+  const eligible = [];
+  for (const event of events) {
+    if (event.isDrum || event.trackIndex === excludeTrack) continue;
+    if (event.duration < T.harmonyNoteMinSec - EPS) continue;
+    if (event.end <= range.startSec + EPS || event.start >= range.endSec - EPS) continue;
+    const from = Math.max(event.start, range.startSec);
+    const to = Math.min(event.end, range.endSec);
+    if (to - from <= EPS) continue;
+    eligible.push(event);
+    deltas.push({ at: from, pc: (event.midi % 12 + 12) % 12, trackIndex: event.trackIndex, delta: 1 });
+    deltas.push({ at: to, pc: (event.midi % 12 + 12) % 12, trackIndex: event.trackIndex, delta: -1 });
+  }
+  if (deltas.length === 0) return { method: "sustained-pitch-class-sets", changes: [], regions: 0, eligibleNotes: 0 };
+  deltas.sort((a, b) => a.at - b.at || a.delta - b.delta || a.pc - b.pc || a.trackIndex - b.trackIndex);
+  const counts = new Array(12).fill(0);
+  const carriers = Array.from({ length: 12 }, () => /* @__PURE__ */ new Map());
+  const snapshot = (from, to) => {
+    let mask = 0;
+    const pcs = [];
+    const providers = /* @__PURE__ */ new Set();
+    for (let pc = 0; pc < 12; pc++) {
+      if (counts[pc] <= 0) continue;
+      mask |= 1 << pc;
+      pcs.push(pc);
+      for (const [trackIndex, count] of carriers[pc]) if (count > 0) providers.add(trackIndex);
+    }
+    return { start: from, end: to, mask, pcs, providers: [...providers].sort((a, b) => a - b) };
+  };
+  const raw = [];
+  let cursor = range.startSec;
+  let index = 0;
+  while (index < deltas.length) {
+    const at = deltas[index].at;
+    if (at > cursor + EPS) {
+      const state = snapshot(cursor, at);
+      if (state.mask !== 0) raw.push(state);
+    }
+    while (index < deltas.length && Math.abs(deltas[index].at - at) <= 1e-7) {
+      const item = deltas[index];
+      counts[item.pc] += item.delta;
+      const map = carriers[item.pc];
+      map.set(item.trackIndex, (map.get(item.trackIndex) ?? 0) + item.delta);
+      index++;
+    }
+    if (at > cursor) cursor = at;
+  }
+  if (range.endSec > cursor + EPS) {
+    const state = snapshot(cursor, range.endSec);
+    if (state.mask !== 0) raw.push(state);
+  }
+  const stable = [];
+  for (const region of raw) {
+    if (region.end - region.start < T.harmonyRegionMinSec - EPS) continue;
+    const last = stable[stable.length - 1];
+    if (last && last.mask === region.mask && region.start - last.end <= T.harmonyBridgeMaxSec + EPS) {
+      last.end = region.end;
+      continue;
+    }
+    stable.push({ ...region, providers: [...region.providers] });
+  }
+  const changes = [];
+  for (let i = 1; i < stable.length; i++) {
+    const before = stable[i - 1];
+    const after = stable[i];
+    if (after.mask === before.mask) continue;
+    if (after.start - before.end > T.harmonyBridgeMaxSec + EPS) continue;
+    const added = after.pcs.filter((pc) => !before.pcs.includes(pc));
+    const removed = before.pcs.filter((pc) => !after.pcs.includes(pc));
+    changes.push({
+      timeSec: after.start,
+      beforePcs: before.pcs,
+      afterPcs: after.pcs,
+      addedPcs: added,
+      removedPcs: removed,
+      beforeProviders: before.providers,
+      afterProviders: after.providers,
+      beforeMask: before.mask,
+      afterMask: after.mask
+    });
+  }
+  return { method: "sustained-pitch-class-sets", changes, regions: stable.length, eligibleNotes: eligible.length };
+}
+function isPitchClassSounding(events, trackIndex, pc, from, to) {
+  for (const event of events) {
+    if (event.trackIndex !== trackIndex) continue;
+    if ((event.midi % 12 + 12) % 12 !== pc) continue;
+    if (event.clipStart < to - EPS && event.clipEnd > from + EPS) return true;
+  }
+  return false;
+}
+function analyzeScoreCoord(score, { scoreTracks, range, maxIssues } = {}) {
+  if (!score || typeof score !== "object" || Array.isArray(score)) {
+    throw new TypeError("score must be an object with a tracks array");
+  }
+  if (!Array.isArray(score.tracks)) throw new TypeError("score.tracks must be an array");
+  const filter = normalizeTrackFilter(scoreTracks);
+  const requestedSet = new Set(filter.requested);
+  const names = score.tracks.map((track, index) => String(track?.name ?? `track-${index + 1}`));
+  const presentNames = new Set(names);
+  const unmatched = filter.requested.filter((name) => !presentNames.has(name));
+  const selectedIndexes = [];
+  for (let index = 0; index < score.tracks.length; index++) {
+    if (!filter.active || requestedSet.has(names[index])) selectedIndexes.push(index);
+  }
+  const events = [];
+  const trackCoverage = [];
+  const invalidRecords = [];
+  const invalidByTrack = /* @__PURE__ */ new Map();
+  let rawEntries = 0;
+  let coveredEntries = 0;
+  let invalidEntries = 0;
+  let naturalEnd = 0;
+  for (const trackIndex of selectedIndexes) {
+    const rawTrack = score.tracks[trackIndex];
+    const trackName = names[trackIndex];
+    const drums = rawTrack?.drums === true || rawTrack?.kit === true || rawTrack?.kind === "drums";
+    const coverage = {
+      index: trackIndex,
+      name: trackName,
+      kind: drums ? "drums" : "melodic",
+      rawEntries: 0,
+      coveredEntries: 0,
+      invalidEntries: 0,
+      events: 0,
+      unsupportedReasons: {}
+    };
+    trackCoverage.push(coverage);
+    if (!rawTrack || typeof rawTrack !== "object" || Array.isArray(rawTrack) || !Array.isArray(rawTrack.notes)) {
+      const reason = !rawTrack || typeof rawTrack !== "object" || Array.isArray(rawTrack) ? "invalid-track" : "notes-not-array";
+      coverage.invalidEntries += 1;
+      coverage.unsupportedReasons[reason] = 1;
+      invalidEntries += 1;
+      invalidRecords.push({ track: trackName, trackIndex, entryIndex: null, code: reason });
+      continue;
+    }
+    coverage.rawEntries = rawTrack.notes.length;
+    rawEntries += rawTrack.notes.length;
+    for (let entryIndex = 0; entryIndex < rawTrack.notes.length; entryIndex++) {
+      const parsed = readEntry(rawTrack.notes[entryIndex], drums);
+      if (!parsed.ok) {
+        coverage.invalidEntries += 1;
+        coverage.unsupportedReasons[parsed.code] = (coverage.unsupportedReasons[parsed.code] ?? 0) + 1;
+        invalidEntries += 1;
+        const record = {
+          track: trackName,
+          trackIndex,
+          entryIndex,
+          code: parsed.code,
+          ...parsed.detail ? { detail: parsed.detail } : {},
+          ...Number.isFinite(parsed.startValue) ? { atSec: parsed.startValue } : {},
+          ...parsed.pitchIndex !== void 0 ? { pitchIndex: parsed.pitchIndex } : {}
+        };
+        invalidRecords.push(record);
+        if (!invalidByTrack.has(trackIndex)) invalidByTrack.set(trackIndex, []);
+        invalidByTrack.get(trackIndex).push(record);
+        continue;
+      }
+      coverage.coveredEntries += 1;
+      coveredEntries += 1;
+      for (let eventIndex = 0; eventIndex < parsed.events.length; eventIndex++) {
+        const item = parsed.events[eventIndex];
+        const event = {
+          ...item,
+          trackIndex,
+          trackName,
+          isDrum: drums,
+          entryIndex,
+          eventIndex,
+          clipStart: NaN,
+          clipEnd: NaN,
+          inRange: false
+        };
+        events.push(event);
+        coverage.events += 1;
+        if (event.end > naturalEnd) naturalEnd = event.end;
+        if (events.length > MAX_EVENTS) {
+          throw new RangeError(`score expands to more than ${MAX_EVENTS} note events; split it with scoreTracks or range`);
+        }
+      }
+    }
+  }
+  const declared = finiteNumber(score.durationSec ?? score.endSec);
+  const defaultEnd = Math.max(naturalEnd, declared !== null && declared > 0 ? declared : 0);
+  const bounds = normalizeRange(range, defaultEnd);
+  const interval = { startSec: bounds.startSec, endSec: bounds.endSec };
+  const inRange = [];
+  let inRangeMelodic = 0;
+  let inRangeDrums = 0;
+  for (const event of events) {
+    if (event.end <= bounds.startSec + EPS || event.start >= bounds.endSec - EPS) continue;
+    event.clipStart = Math.max(event.start, bounds.startSec);
+    event.clipEnd = Math.min(event.end, bounds.endSec);
+    if (event.clipEnd - event.clipStart <= EPS) continue;
+    event.inRange = true;
+    inRange.push(event);
+    if (event.isDrum) inRangeDrums += 1;
+    else inRangeMelodic += 1;
+  }
+  for (const coverage of trackCoverage) {
+    const trackIndex = coverage.index;
+    coverage.inRangeEvents = inRange.reduce((sum2, event) => sum2 + (event.trackIndex === trackIndex ? 1 : 0), 0);
+  }
+  const gaps = [];
+  if (score.tracks.length === 0) gaps.push({ code: "no-tracks", detail: "score.tracks is empty" });
+  if (filter.active && selectedIndexes.length === 0) gaps.push({ code: "no-selected-tracks", detail: "scoreTracks matched no track" });
+  if (filter.active && unmatched.length > 0) gaps.push({ code: "unmatched-scoreTracks", tracks: [...unmatched] });
+  if (inRange.length === 0) gaps.push({ code: "no-events-in-range", detail: "no valid note overlaps the requested range" });
+  for (const record of invalidRecords) {
+    if (record.code === "notes-not-array" || record.code === "invalid-track") {
+      gaps.push({ code: record.code, track: record.track });
+      continue;
+    }
+    if (bounds.explicitEnd && typeof record.atSec === "number" && record.atSec >= 0) {
+      if (record.atSec < bounds.startSec - EPS || record.atSec >= bounds.endSec - EPS) continue;
+    }
+    gaps.push({ code: "invalid-event", track: record.track, entryIndex: record.entryIndex, reason: record.code });
+  }
+  const requestedLimit = maxIssues === void 0 || maxIssues === null || maxIssues === "" ? null : Number(maxIssues);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(MAX_STORED_ISSUES, Math.floor(requestedLimit))) : MAX_ISSUES;
+  const allIssues = [];
+  const kindCounts = {};
+  const emit = (kind, start, end, tracks, notes, evidence, extra = {}) => {
+    const row = {
+      kind,
+      startSec: sec(start),
+      endSec: sec(Math.max(start, end)),
+      tracks: [...new Set(tracks.map(String))],
+      notes: capNotes(notes),
+      ...extra,
+      evidence
+    };
+    allIssues.push(row);
+    kindCounts[kind] = (kindCounts[kind] ?? 0) + 1;
+  };
+  for (const name of unmatched) {
+    emit("missing-track", bounds.startSec, bounds.endSec, [name], [], {
+      reason: "scoreTracks requested a track name that is absent from score.tracks",
+      requestedTrack: name,
+      availableTracks: names
+    });
+  }
+  for (const record of invalidRecords) {
+    if (record.code !== "notes-not-array" && record.code !== "invalid-track") continue;
+    emit("invalid-event", bounds.startSec, bounds.startSec, [record.track], [], {
+      reason: record.code,
+      entryIndex: record.entryIndex,
+      action: "excluded from all note calculations"
+    });
+  }
+  for (const record of invalidRecords) {
+    if (record.code === "notes-not-array" || record.code === "invalid-track") continue;
+    const knownNonNegative = Number.isFinite(record.atSec) && record.atSec >= 0;
+    if (bounds.explicitEnd && knownNonNegative && (record.atSec < bounds.startSec - EPS || record.atSec >= bounds.endSec - EPS)) continue;
+    const at = knownNonNegative ? record.atSec : bounds.startSec;
+    emit("invalid-event", at, at, [record.track], [], {
+      reason: record.code,
+      ...record.detail ? { detail: record.detail } : {},
+      entryIndex: record.entryIndex,
+      ...record.pitchIndex !== void 0 ? { pitchIndex: record.pitchIndex } : {},
+      action: "excluded from all note calculations"
+    });
+  }
+  const melodicInRange = inRange.filter((event) => !event.isDrum);
+  let actualSemitonePairs = 0;
+  let reportedSemitonePairs = 0;
+  let sustainedSemitonePairs = 0;
+  let shortSemitonePairs = 0;
+  let sustainedTritonePairs = 0;
+  let sharedTritonePairsExcluded = 0;
+  const shortCandidates = [];
+  const sortedMelodic = [...melodicInRange].sort((a, b) => a.clipStart - b.clipStart || a.clipEnd - b.clipEnd || a.midi - b.midi || a.trackIndex - b.trackIndex || a.entryIndex - b.entryIndex || a.chordPosition - b.chordPosition);
+  let active = [];
+  for (const event of sortedMelodic) {
+    active = active.filter((candidate) => candidate.clipEnd > event.clipStart + EPS);
+    for (const other of active) {
+      if (other.trackIndex === event.trackIndex) continue;
+      const from = Math.max(other.clipStart, event.clipStart);
+      const to = Math.min(other.clipEnd, event.clipEnd);
+      const overlap2 = to - from;
+      if (overlap2 <= EPS) continue;
+      const distance = Math.abs(other.midi - event.midi);
+      const mod = distance % 12;
+      const intervalClass = Math.min(mod, 12 - mod);
+      const isSemitone = distance === 1;
+      const isTritone = mod === 6;
+      if (!isSemitone && !isTritone) continue;
+      if (isSemitone) actualSemitonePairs += 1;
+      const sustained = overlap2 >= T.sustainedMinSec - EPS;
+      const otherPc = (other.midi % 12 + 12) % 12;
+      const eventPc = (event.midi % 12 + 12) % 12;
+      const sharedCounterpartPitchClass = isPitchClassSounding(melodicInRange, other.trackIndex, eventPc, from, to) || isPitchClassSounding(melodicInRange, event.trackIndex, otherPc, from, to);
+      const baseEvidence = {
+        overlapSec: sec(overlap2),
+        actualIntervalSemitones: distance,
+        intervalClass,
+        intervalName: intervalName(distance),
+        sustained,
+        sharedCounterpartPitchClass,
+        clipping: "overlap clipped to requested range; source note durations stay unchanged"
+      };
+      if (isSemitone && overlap2 >= T.semitoneMinSec - EPS) {
+        reportedSemitonePairs += 1;
+        if (sustained) sustainedSemitonePairs += 1;
+        emit(
+          "cross-track-semitone-overlap",
+          from,
+          to,
+          [other.trackName, event.trackName],
+          [describeEvent(other, "overlap-tone"), describeEvent(event, "overlap-tone")],
+          baseEvidence,
+          { categories: sustained ? ["semitone-overlap", "sustained-tension"] : ["semitone-overlap"] }
+        );
+      } else if (isSemitone) {
+        shortSemitonePairs += 1;
+      }
+      if (isTritone && sustained) {
+        if (sharedCounterpartPitchClass) {
+          sharedTritonePairsExcluded += 1;
+        } else {
+          sustainedTritonePairs += 1;
+          emit(
+            "sustained-tension",
+            from,
+            to,
+            [other.trackName, event.trackName],
+            [describeEvent(other, "sustained-tritone-tone"), describeEvent(event, "sustained-tritone-tone")],
+            baseEvidence,
+            { categories: ["sustained-tension", "tritone"] }
+          );
+        }
+      }
+      if ((isSemitone || isTritone) && overlap2 >= T.shortTensionMinSec - EPS && overlap2 <= T.shortTensionMaxSec + EPS) {
+        const otherIsLow = other.trackIndex < event.trackIndex;
+        const lowTrackEvent = otherIsLow ? other : event;
+        const highTrackEvent = otherIsLow ? event : other;
+        const pcLow = (lowTrackEvent.midi % 12 + 12) % 12;
+        const pcHigh = (highTrackEvent.midi % 12 + 12) % 12;
+        const sharedTone = isPitchClassSounding(melodicInRange, lowTrackEvent.trackIndex, pcHigh, from, to) || isPitchClassSounding(melodicInRange, highTrackEvent.trackIndex, pcLow, from, to);
+        if (!sharedTone) {
+          shortCandidates.push({
+            key: `${lowTrackEvent.trackIndex}|${highTrackEvent.trackIndex}|${pcLow}|${pcHigh}`,
+            intervalClass,
+            distance,
+            start: from,
+            end: to,
+            duration: overlap2,
+            pcLow,
+            pcHigh,
+            lowTrackEvent,
+            highTrackEvent
+          });
+        }
+      }
+    }
+    active.push(event);
+  }
+  shortCandidates.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) || a.start - b.start || b.duration - a.duration || a.lowTrackEvent.midi - b.lowTrackEvent.midi || a.highTrackEvent.midi - b.highTrackEvent.midi);
+  const dedupedShort = [];
+  for (const candidate of shortCandidates) {
+    const previous = dedupedShort[dedupedShort.length - 1];
+    if (previous && previous.key === candidate.key && Math.abs(previous.start - candidate.start) <= 2e-3) continue;
+    dedupedShort.push(candidate);
+  }
+  const shortGroupsByKey = /* @__PURE__ */ new Map();
+  for (const candidate of dedupedShort) {
+    if (!shortGroupsByKey.has(candidate.key)) shortGroupsByKey.set(candidate.key, []);
+    const groups = shortGroupsByKey.get(candidate.key);
+    let placed = false;
+    for (const group of groups) {
+      const last = group[group.length - 1];
+      const gap = candidate.start - last.start;
+      if (gap >= T.repeatMinGapSec - EPS && gap <= T.repeatMaxGapSec + EPS && candidate.start - group[0].start <= T.repeatSeriesSpanSec + EPS) {
+        group.push(candidate);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) groups.push([candidate]);
+  }
+  let repeatedShortSeries = 0;
+  let repeatedShortOccurrences = 0;
+  const repeatedCandidates = [];
+  for (const groups of shortGroupsByKey.values()) {
+    for (const group of groups) {
+      if (group.length < T.repeatMinOccurrences) continue;
+      repeatedCandidates.push(group);
+    }
+  }
+  repeatedCandidates.sort((a, b) => a[0].start - b[0].start || a[0].lowTrackEvent.trackIndex - b[0].lowTrackEvent.trackIndex || a[0].start - b[0].start);
+  for (const group of repeatedCandidates) {
+    repeatedShortSeries += 1;
+    repeatedShortOccurrences += group.length;
+    const first = group[0];
+    const last = group[group.length - 1];
+    const notes = [];
+    for (const item of group) {
+      notes.push(describeEvent(item.lowTrackEvent, "tension-tone"), describeEvent(item.highTrackEvent, "tension-tone"));
+    }
+    const stored = group.slice(0, MAX_OCCURRENCES);
+    const occurrences = stored.map((item) => ({
+      startSec: sec(item.start),
+      endSec: sec(item.end),
+      durationSec: sec(item.duration),
+      intervalClass: item.intervalClass,
+      intervalName: intervalName(item.distance),
+      pitches: [pitchName(item.lowTrackEvent.midi), pitchName(item.highTrackEvent.midi)]
+    }));
+    const gapsMs = [];
+    for (let i = 1; i < stored.length; i++) gapsMs.push(Math.round((stored[i].start - stored[i - 1].start) * 1e3));
+    emit(
+      "repeated-short-tension",
+      group[0].start,
+      last.end,
+      [first.lowTrackEvent.trackName, first.highTrackEvent.trackName],
+      notes,
+      {
+        pattern: "short-repetition",
+        repeatKey: {
+          tracks: [first.lowTrackEvent.trackName, first.highTrackEvent.trackName],
+          pitchClasses: [pitchClassName(first.pcLow), pitchClassName(first.pcHigh)]
+        },
+        intervalClasses: [...new Set(group.map((item) => item.intervalClass))].sort((a, b) => a - b),
+        intervalNames: [...new Set(group.map((item) => intervalName(item.distance)))],
+        occurrences,
+        occurrenceCount: group.length,
+        occurrencesTruncated: group.length > stored.length,
+        onsetGapsMs: gapsMs,
+        totalOverlapSec: sec(group.reduce((sum2, item) => sum2 + item.duration, 0)),
+        originalSpanSec: sec(last.start - first.start),
+        sharedConcurrentPitchClassExcluded: true
+      },
+      { categories: ["repeated-short-tension", "tension"] }
+    );
+  }
+  const longGroupsMap = /* @__PURE__ */ new Map();
+  for (const event of inRange) {
+    if (event.isDrum || event.duration < T.longNoteMinSec - EPS) continue;
+    const key = `${event.trackIndex}|${event.entryIndex}|${event.baseStart}|${event.duration}`;
+    if (!longGroupsMap.has(key)) longGroupsMap.set(key, []);
+    longGroupsMap.get(key).push(event);
+  }
+  const harmonyCache = /* @__PURE__ */ new Map();
+  const chordEventsByTrack = collectChordEvents(events);
+  let longNoteCrossingGroups = 0;
+  let longNotesCrossing = 0;
+  let harmonyChangesCrossed = 0;
+  const longGroups = [...longGroupsMap.values()].sort((a, b) => a[0].start - b[0].start || a[0].trackIndex - b[0].trackIndex || a[0].midi - b[0].midi);
+  for (const group of longGroups) {
+    const trackIndex = group[0].trackIndex;
+    if (!harmonyCache.has(trackIndex)) harmonyCache.set(trackIndex, buildHarmonyChanges(events, trackIndex, bounds, names, chordEventsByTrack));
+    const harmony = harmonyCache.get(trackIndex);
+    const crossed = harmony.changes.filter((change) => group.some((note2) => note2.start < change.timeSec - EPS && note2.end > change.timeSec + EPS));
+    if (crossed.length === 0) continue;
+    const heldNotes = group.filter((note2) => crossed.some((change) => note2.start < change.timeSec - EPS && note2.end > change.timeSec + EPS));
+    const providerIndexes = /* @__PURE__ */ new Set();
+    for (const change of crossed) {
+      for (const provider of [...change.beforeProviders, ...change.afterProviders]) providerIndexes.add(provider);
+    }
+    providerIndexes.delete(trackIndex);
+    const issueTracks = [group[0].trackName, ...[...providerIndexes].sort((a, b) => a - b).map((index) => names[index])];
+    const issueStart = Math.max(bounds.startSec, Math.min(...heldNotes.map((note2) => note2.start)));
+    const issueEnd = Math.min(bounds.endSec, Math.max(...heldNotes.map((note2) => note2.end)));
+    longNoteCrossingGroups += 1;
+    longNotesCrossing += heldNotes.length;
+    harmonyChangesCrossed += crossed.length;
+    emit(
+      "long-note-harmony-change",
+      issueStart,
+      issueEnd,
+      issueTracks,
+      heldNotes.map((note2) => describeEvent(note2, "held-note")),
+      {
+        pattern: "held-through-harmony-change",
+        heldDurationSec: sec(heldNotes[0].end - heldNotes[0].start),
+        crossedChangeCount: crossed.length,
+        changes: crossed.slice(0, 12).map((change) => ({
+          timeSec: sec(change.timeSec),
+          beforePitchClasses: change.beforePcs.map(pitchClassName),
+          afterPitchClasses: change.afterPcs.map(pitchClassName),
+          addedPitchClasses: change.addedPcs.map(pitchClassName),
+          removedPitchClasses: change.removedPcs.map(pitchClassName),
+          beforeTracks: change.beforeProviders.map((index) => names[index]),
+          afterTracks: change.afterProviders.map((index) => names[index])
+        })),
+        changesTruncated: crossed.length > 12,
+        harmonyBasis: harmony.method === "polyphonic-chord-onsets" ? {
+          method: harmony.method,
+          chordCarriers: harmony.chordCarriers,
+          ignoresSubsetRearticulation: true,
+          excludesOwnTrack: true,
+          drumsExcluded: true
+        } : {
+          method: harmony.method,
+          minSustainedHarmonyNoteSec: T.harmonyNoteMinSec,
+          minStableRegionSec: T.harmonyRegionMinSec,
+          excludesOwnTrack: true,
+          drumsExcluded: true
+        }
+      },
+      { categories: ["long-note-harmony-change", "harmony"] }
+    );
+  }
+  const onsetMaps = /* @__PURE__ */ new Map();
+  for (const event of inRange) {
+    if (event.start < bounds.startSec - EPS || event.start >= bounds.endSec - EPS) continue;
+    if (!onsetMaps.has(event.trackIndex)) onsetMaps.set(event.trackIndex, /* @__PURE__ */ new Map());
+    const marker = Math.round(event.baseStart * 1e6);
+    const trackMap = onsetMaps.get(event.trackIndex);
+    if (!trackMap.has(marker)) trackMap.set(marker, {
+      trackIndex: event.trackIndex,
+      trackName: event.trackName,
+      isDrum: event.isDrum,
+      time: event.baseStart,
+      events: []
+    });
+    trackMap.get(marker).events.push(event);
+  }
+  const onsetGroupsByTrack = /* @__PURE__ */ new Map();
+  for (const [trackIndex, map] of onsetMaps) {
+    onsetGroupsByTrack.set(trackIndex, [...map.values()].sort((a, b) => a.time - b.time || a.trackIndex - b.trackIndex));
+  }
+  const allOnsetGroups = [...onsetGroupsByTrack.values()].flat().sort((a, b) => a.time - b.time || a.trackIndex - b.trackIndex);
+  const tracksWithOnsets = [...onsetGroupsByTrack.keys()].sort((a, b) => a - b);
+  let onsetDeviations = 0;
+  let ambiguousSyncopationOnsets = 0;
+  const deviations = [];
+  if (tracksWithOnsets.length >= 3) {
+    for (const candidate of allOnsetGroups) {
+      const nearby = allOnsetGroups.filter((group) => group.trackIndex !== candidate.trackIndex && Math.abs(group.time - candidate.time) <= T.onsetMaxDeviationSec + EPS);
+      if (nearby.length < 2) continue;
+      const clusters = [];
+      for (const group of nearby) {
+        const current = clusters[clusters.length - 1];
+        if (!current || group.time - current.leader > T.onsetTightSec + EPS) {
+          clusters.push({ leader: group.time, groups: [group], tracks: /* @__PURE__ */ new Set([group.trackIndex]) });
+        } else {
+          current.groups.push(group);
+          current.tracks.add(group.trackIndex);
+        }
+      }
+      const strong = clusters.filter((cluster) => cluster.tracks.size >= 2).map((cluster) => {
+        const sortedTimes = cluster.groups.map((group) => group.time).sort((a, b) => a - b);
+        const mid = Math.floor(sortedTimes.length / 2);
+        const median = sortedTimes.length % 2 ? sortedTimes[mid] : (sortedTimes[mid - 1] + sortedTimes[mid]) / 2;
+        return { ...cluster, median, spread: sortedTimes[sortedTimes.length - 1] - sortedTimes[0] };
+      });
+      if (strong.length === 0) continue;
+      strong.sort((a, b) => Math.abs(a.median - candidate.time) - Math.abs(b.median - candidate.time));
+      const nearest = strong[0];
+      const delta = candidate.time - nearest.median;
+      const distance = Math.abs(delta);
+      if (distance < T.onsetMinDeviationSec - EPS) continue;
+      if (distance > T.onsetMaxDeviationSec + EPS) continue;
+      const ownNearReference = onsetGroupsByTrack.get(candidate.trackIndex).some((group) => group !== candidate && Math.abs(group.time - nearest.median) <= T.onsetMinDeviationSec + EPS);
+      if (ownNearReference) continue;
+      const nearestOtherSide = strong.find((cluster) => Math.sign(cluster.median - candidate.time) === Math.sign(delta));
+      if (nearestOtherSide && Math.abs(Math.abs(nearestOtherSide.median - candidate.time) - distance) <= T.onsetAmbiguitySec + EPS) {
+        ambiguousSyncopationOnsets += 1;
+        continue;
+      }
+      const supportByTrack = /* @__PURE__ */ new Map();
+      for (const group of nearest.groups) {
+        const existing = supportByTrack.get(group.trackIndex);
+        if (!existing || Math.abs(group.time - nearest.median) < Math.abs(existing.time - nearest.median)) supportByTrack.set(group.trackIndex, group);
+      }
+      const support = [...supportByTrack.values()].sort((a, b) => a.time - b.time || a.trackIndex - b.trackIndex);
+      deviations.push({ candidate, reference: nearest.median, delta, support, spread: nearest.spread, method: "ensemble-onsets" });
+    }
+  } else if (tracksWithOnsets.length === 2) {
+    const duetPairs = /* @__PURE__ */ new Map();
+    for (const candidateIndex of tracksWithOnsets) {
+      const otherIndex = tracksWithOnsets.find((index) => index !== candidateIndex);
+      const candidateGroups = onsetGroupsByTrack.get(candidateIndex);
+      const otherGroups = onsetGroupsByTrack.get(otherIndex);
+      const matches = [];
+      for (const candidate of candidateGroups) {
+        let best = otherGroups[0];
+        for (const other of otherGroups) {
+          if (Math.abs(other.time - candidate.time) < Math.abs(best.time - candidate.time)) best = other;
+        }
+        matches.push({ candidate, other: best, delta: candidate.time - best.time });
+      }
+      const tight = matches.filter((item) => Math.abs(item.delta) <= T.onsetTightSec + EPS);
+      const near = matches.filter((item) => Math.abs(item.delta) >= T.onsetMinDeviationSec - EPS && Math.abs(item.delta) <= T.onsetMaxDeviationSec + EPS);
+      if (tight.length < 2 || near.length >= tight.length) continue;
+      for (const item of near) {
+        const ownNearReference = candidateGroups.some((group) => group !== item.candidate && Math.abs(group.time - item.other.time) <= T.onsetMinDeviationSec + EPS);
+        if (ownNearReference) continue;
+        const earlier = item.delta > 0 ? item.other : item.candidate;
+        const later = item.delta > 0 ? item.candidate : item.other;
+        const key = `${earlier.trackIndex}:${round3(earlier.time, 6)}|${later.trackIndex}:${round3(later.time, 6)}`;
+        const existing = duetPairs.get(key);
+        if (existing) {
+          existing.alignedAnchors = Math.max(existing.alignedAnchors, tight.length);
+        } else {
+          duetPairs.set(key, { duet: true, earlier, later, separation: later.time - earlier.time, alignedAnchors: tight.length });
+        }
+      }
+    }
+    deviations.push(...duetPairs.values());
+  }
+  deviations.sort((a, b) => (a.duet ? a.earlier.time : a.candidate.time) - (b.duet ? b.earlier.time : b.candidate.time) || (a.duet ? a.earlier.trackIndex : a.candidate.trackIndex) - (b.duet ? b.earlier.trackIndex : b.candidate.trackIndex));
+  for (const item of deviations) {
+    if (item.duet) {
+      onsetDeviations += 1;
+      const notes2 = [
+        ...item.earlier.events.map((event) => describeEvent(event, "earlier-onset")),
+        ...item.later.events.map((event) => describeEvent(event, "later-onset"))
+      ];
+      emit(
+        "onset-deviation",
+        item.earlier.time,
+        item.later.time,
+        [item.earlier.trackName, item.later.trackName],
+        notes2,
+        {
+          pattern: "two-track-onset-separation",
+          method: "paired-track-anchors",
+          onsetSec: sec(item.later.time),
+          referenceSec: sec(item.earlier.time),
+          deviationSec: round3(item.separation, 4),
+          deviationMs: Math.round(item.separation * 1e3),
+          direction: "relative-later",
+          absoluteCulprit: "indeterminate-from-two-tracks-alone",
+          earlierSec: sec(item.earlier.time),
+          laterSec: sec(item.later.time),
+          earlierTrack: item.earlier.trackName,
+          laterTrack: item.later.trackName,
+          alignedAnchors: item.alignedAnchors,
+          drumsParticipateAsRhythmOnly: true
+        },
+        { categories: ["onset-deviation", "rhythm"] }
+      );
+      continue;
+    }
+    onsetDeviations += 1;
+    const notes = item.candidate.events.map((event) => describeEvent(event, "deviating-onset"));
+    for (const support of item.support) {
+      const representative = support.events[0];
+      notes.push(describeEvent(representative, "reference-onset"));
+    }
+    emit(
+      "onset-deviation",
+      Math.min(item.candidate.time, item.reference),
+      Math.max(item.candidate.time, item.reference),
+      [item.candidate.trackName, ...item.support.map((group) => group.trackName)],
+      notes,
+      {
+        pattern: "isolated-onset-offset",
+        method: item.method,
+        onsetSec: sec(item.candidate.time),
+        referenceSec: sec(item.reference),
+        deviationSec: round3(item.delta, 4),
+        deviationMs: Math.round(item.delta * 1e3),
+        direction: item.delta > 0 ? "late" : "early",
+        supportingTracks: item.support.map((group) => group.trackName),
+        referenceSpreadMs: Math.round(item.spread * 1e3),
+        drumsParticipateAsRhythmOnly: true
+      },
+      { categories: ["onset-deviation", "rhythm"] }
+    );
+  }
+  allIssues.sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec || ISSUE_KINDS.indexOf(a.kind) - ISSUE_KINDS.indexOf(b.kind) || (a.tracks.join("\0") < b.tracks.join("\0") ? -1 : a.tracks.join("\0") > b.tracks.join("\0") ? 1 : 0));
+  const totalIssues = allIssues.length;
+  const issues = allIssues.slice(0, limit);
+  const byKind = {};
+  for (const kind of ISSUE_KINDS) if (kindCounts[kind]) byKind[kind] = kindCounts[kind];
+  const limits = [
+    "\u8FD9\u662F\u7EAF\u8C31\u9762\u8BA1\u7B97\uFF1A\u53EA\u8BFB\u53D6\u7ED9\u5B9A\u97F3\u7B26\u7684\u8D77\u6B62\u3001\u97F3\u9AD8\u3001\u8F68\u9053\u89D2\u8272\u4E0E\u7B5B\u9009\u533A\u95F4\uFF0C\u4E0D\u8BFB\u53D6\u97F3\u9891\u3001\u5B9E\u9645\u53D1\u58F0\u3001\u97F3\u8272\u3001\u529B\u5EA6\u6216\u542C\u611F\uFF0C\u4E5F\u4E0D\u5224\u65AD\u8C03\u6027\u548C\u521B\u4F5C\u5BF9\u9519\u3002",
+    `\u534A\u97F3\u53EA\u8BA1\u5B9E\u9645\u97F3\u9AD8\u76F8\u5DEE\u6070\u597D 1 \u4E2A\u534A\u97F3\u7684\u4E0D\u540C\u8F68\u91CD\u53E0\uFF1B\u6301\u7EED\u81F3\u5C11 ${Math.round(T.semitoneMinSec * 1e3)} \u6BEB\u79D2\u624D\u5355\u5217\uFF0C\u8F83\u77ED\u7684\u4E0D\u5355\u72EC\u62A5\u3002\u4E09\u5168\u97F3\u53EA\u5728\u6301\u7EED\u81F3\u5C11 ${Math.round(T.sustainedMinSec * 1e3)} \u6BEB\u79D2\u4E14\u53E6\u4E00\u8F68\u6CA1\u6709\u540C\u65F6\u594F\u51FA\u5BF9\u5E94\u97F3\u7EA7\uFF08\u975E\u5171\u540C\u548C\u5F26\u97F3\uFF09\u65F6\u5217\u4E3A sustained-tension\u3002`,
+    `\u77ED\u53CD\u590D\u5F20\u529B\u53EA\u53D6\u5B9E\u9645\u534A\u97F3\u6216\u4E09\u5168\u97F3\uFF0C\u5355\u6B21\u91CD\u53E0 ${Math.round(T.shortTensionMinSec * 1e3)}\u2013${Math.round(T.shortTensionMaxSec * 1e3)} \u6BEB\u79D2\uFF0C\u540C\u4E00\u5BF9\u8F68\u3001\u540C\u4E00\u5BF9\u97F3\u7EA7\u5728 ${T.repeatSeriesSpanSec} \u79D2\u8DE8\u5EA6\u5185\u53CD\u590D\u81F3\u5C11 ${T.repeatMinOccurrences} \u6B21\uFF0C\u4E14\u53E6\u4E00\u65B9\u672A\u540C\u65F6\u594F\u51FA\u8BE5\u97F3\u7EA7\uFF1B\u5B64\u7ACB\u7ECF\u8FC7\u97F3\u4E0E\u5171\u540C\u548C\u5F26\u97F3\u4E0D\u62A5\u3002\u6240\u6709\u5F20\u529B\u90FD\u662F\u53EF\u6838\u5B9E\u7EBF\u7D22\uFF0C\u4E0D\u7B49\u4E8E\u9519\u8BEF\uFF0C\u987B\u7ED3\u5408\u914D\u5668\u3001\u548C\u58F0\u4E0E\u5B9E\u542C\u590D\u6838\u3002`,
+    `\u957F\u97F3\u6307\u6E90\u65F6\u503C\u81F3\u5C11 ${T.longNoteMinSec} \u79D2\u7684\u975E\u9F13\u4E8B\u4EF6\u3002\u548C\u58F0\u53D8\u5316\u4F18\u5148\u7531\u5176\u4ED6\u8F68\u540C\u65F6\u8D77\u594F\u7684\u591A\u97F3\u548C\u5F26\u96C6\u5408\u63A8\u65AD\uFF1A\u91CD\u590D\u540C\u96C6\u5408\u6216\u4EC5\u594F\u5F53\u524D\u548C\u5F26\u7684\u5B50\u96C6\u4E0D\u7B97\u53D8\u5316\u3002\u65E0\u591A\u97F3\u548C\u5F26\u8F68\u65F6\uFF0C\u9000\u7528\u65F6\u503C\u81F3\u5C11 ${T.harmonyNoteMinSec} \u79D2\u7684\u97F3\u7EA7\u96C6\u5408\u53CA\u81F3\u5C11 ${Math.round(T.harmonyRegionMinSec * 1e3)} \u6BEB\u79D2\u7A33\u5B9A\u533A\u3002\u4E0D\u63A8\u65AD\u548C\u5F26\u540D\u79F0\u3001\u6839\u97F3\u6216\u8C03\u6027\uFF1B\u9F13\u8F68\u4E0D\u53C2\u4E0E\u4EFB\u4F55\u97F3\u9AD8\u3001\u548C\u58F0\u8BA1\u7B97\u3002`,
+    `\u8282\u594F\u53EA\u627E\u5B64\u7ACB\u8D77\u70B9\u504F\u79FB\uFF1A\u76F8\u5BF9\u5176\u4ED6\u81F3\u5C11\u4E24\u8F68\u5171\u540C\u8D77\u97F3\u504F ${Math.round(T.onsetMinDeviationSec * 1e3)}\u2013${Math.round(T.onsetMaxDeviationSec * 1e3)} \u6BEB\u79D2\uFF1B\u843D\u5728\u4E24\u6761\u5171\u540C\u8D77\u97F3\u4E4B\u95F4\u7684\u6B67\u4E49\u5207\u5206\u4E0D\u62A5\uFF0C\u6574\u8F68\u7EDF\u4E00\u504F\u79FB\u6216\u81EA\u7531\u901F\u5EA6\u4E0D\u62A5\u3002\u4EC5\u53CC\u8F68\u65F6\uFF0C\u987B\u5DF2\u6709\u81F3\u5C11\u4E24\u5904\u5BF9\u9F50\u951A\u70B9\u4E14\u4F8B\u5916\u6B21\u6570\u5C11\u4E8E\u951A\u70B9\u6570\uFF0C\u53EA\u62A5\u4E00\u6B21\u76F8\u5BF9\u5206\u79BB\u3001\u4E0D\u6307\u5B9A\u54EA\u4E00\u8F68\u5148\u52A8\u3002\u9F13\u53EA\u6309\u8D77\u70B9\u53C2\u4E0E\u6B64\u9879\u3002`,
+    `\u533A\u95F4\u4F1A\u88C1\u526A\u548C\u58F0\u4E0E\u5F20\u529B\u6BD4\u8F83\u5230 [startSec,endSec)\uFF0C\u4F46\u8D77\u97F3\u53EA\u53D6\u5B9E\u9645\u843D\u5728\u533A\u95F4\u5185\u7684\u97F3\uFF1B\u4E0D\u628A\u88C1\u526A\u8FB9\u754C\u5F53\u6210\u65B0\u8D77\u97F3\uFF0C\u4E5F\u4E0D\u636E\u6B64\u5224\u65AD\u533A\u95F4\u5916\u7684\u5B9E\u9645\u53D1\u58F0\u3002\u7ED3\u679C\u9ED8\u8BA4\u6700\u591A ${MAX_ISSUES} \u6761\uFF08\u53EF\u4F20\u8F83\u5C0F maxIssues\uFF09\uFF1B\u8D85\u8FC7\u65F6 summary \u4FDD\u7559\u603B\u6570\u5E76\u6807 truncated\u3002`
+  ];
+  const omittedIssues = Math.max(0, totalIssues - issues.length);
+  const invalidDetails = invalidRecords.slice(0, MAX_INVALID_DETAILS).map((record) => ({
+    track: record.track,
+    trackIndex: record.trackIndex,
+    entryIndex: record.entryIndex,
+    reason: record.code,
+    ...record.detail ? { detail: record.detail } : {},
+    ...record.atSec !== void 0 ? { atSec: sec(record.atSec) } : {},
+    ...record.pitchIndex !== void 0 ? { pitchIndex: record.pitchIndex } : {}
+  }));
+  if (invalidRecords.length > invalidDetails.length) {
+    gaps.push({ code: "invalid-details-truncated", omitted: invalidRecords.length - invalidDetails.length });
+  }
+  return {
+    schema: SCORE_COORD_SCHEMA,
+    summary: {
+      durationSec: sec(bounds.endSec - bounds.startSec),
+      tracks: selectedIndexes.length,
+      rawEntries,
+      coveredEntries,
+      events: events.length,
+      inRangeEvents: inRange.length,
+      melodicEventsInRange: inRangeMelodic,
+      drumEventsInRange: inRangeDrums,
+      invalidEntries,
+      issueCount: totalIssues,
+      returnedIssues: issues.length,
+      omittedIssues,
+      truncated: omittedIssues > 0,
+      byKind,
+      semitoneOverlaps: {
+        actualPairs: actualSemitonePairs,
+        reportedPairs: reportedSemitonePairs,
+        sustainedPairs: sustainedSemitonePairs,
+        shortPairs: shortSemitonePairs
+      },
+      sustainedTensions: sustainedSemitonePairs + sustainedTritonePairs,
+      sustainedTritonePairs,
+      sharedTritonePairsExcluded,
+      repeatedShortSeries,
+      repeatedShortOccurrences,
+      longNoteCrossingGroups,
+      longNotesCrossing,
+      harmonyChangesCrossed,
+      onsetDeviations,
+      ambiguousSyncopationOnsets,
+      onsetGroups: allOnsetGroups.length
+    },
+    issues,
+    coverage: {
+      range: { startSec: sec(bounds.startSec), endSec: sec(bounds.endSec), explicitEnd: bounds.explicitEnd },
+      selection: {
+        mode: filter.active ? "scoreTracks" : "all",
+        requested: [...filter.requested],
+        matched: selectedIndexes.map((index) => names[index]),
+        unmatched
+      },
+      counts: {
+        rawTracks: score.tracks.length,
+        selectedTracks: selectedIndexes.length,
+        rawEntries,
+        coveredEntries,
+        invalidEntries,
+        events: events.length,
+        inRangeEvents: inRange.length,
+        outsideRangeEvents: events.length - inRange.length,
+        melodicEventsInRange: inRangeMelodic,
+        drumEventsInRange: inRangeDrums
+      },
+      tracks: trackCoverage,
+      invalidEvents: invalidDetails,
+      invalidEventsTruncated: invalidRecords.length > invalidDetails.length,
+      gaps,
+      result: { maxIssues: limit, returnedIssues: issues.length, omittedIssues }
+    },
+    limits
+  };
+}
+
+// src/audio/ears-score-coord-project.js
+var SCORE_COORD_TASK = "score_coord";
+var EPS2 = 1e-9;
+var PROJECT_LIMITS = [
+  "\u5DE5\u7A0B\u6A21\u5F0F\u53EA\u91CD\u5EFA\u78C1\u76D8\u4E0A\u5DF2\u4FDD\u5B58\u5DE5\u7A0B\u7684\u8C31\u9762\u58F0\u90E8\uFF1A\u914D\u4E50\u5FEB\u7167\u548C\u81EA\u6709\u58F0\u5E93\u76F4\u5531\u7684\u5355\u5531\u8C31\u9762\uFF1B\u5E94\u7528\u8F68\u9053\u4E0E\u7247\u6BB5\u7684\u9759\u97F3\u3001\u72EC\u594F\u3001\u7247\u6BB5\u8D77\u70B9\u3001\u7D20\u6750\u5165\u70B9\u548C\u51FA\u70B9\u88C1\u526A\uFF0C\u4E0D\u8BFB\u53D6\u672A\u4FDD\u5B58\u8349\u7A3F\u3002",
+  "\u5DE5\u7A0B\u6A21\u5F0F\u4E0D\u6A21\u62DF\u589E\u76CA\u3001\u58F0\u50CF\u3001\u6DE1\u5165\u6DE1\u51FA\u3001\u7247\u6BB5\u6216\u603B\u7EBF\u6548\u679C\u3001\u6DF7\u54CD\u4E0E\u5EF6\u8FDF\u5C3E\u97F3\u3001\u97F3\u8272\u6216\u97F3\u6E90\u53D1\u58F0\u5DEE\u5F02\uFF1B\u96F6\u589E\u76CA\u4E0D\u89C6\u4E3A\u9759\u97F3\uFF0C\u5B9E\u9645\u542C\u611F\u4ECD\u4EE5\u97F3\u9891\u4E3A\u51C6\u3002",
+  "\u8DE8\u8D8A\u88C1\u526A\u8FB9\u754C\u7684\u97F3\u7B26\u6309\u4EA4\u53E0\u90E8\u5206\u4FDD\u7559\u5E76\u622A\u77ED\uFF0C\u5728\u7247\u6BB5\u8FB9\u754C\u5904\u6309\u540D\u4E49\u8C31\u9762\u8868\u793A\uFF1B\u88C1\u53BB\u7684\u8D77\u97F3\u6216\u5C3E\u97F3\u4E0D\u4EE3\u8868\u5B9E\u9645\u91CD\u65B0\u8D77\u97F3\uFF0C\u88C1\u526A\u51FA\u7684\u6B8B\u97F3\u4E5F\u4E0D\u7B49\u540C\u4E8E\u5B8C\u6574\u594F\u6CD5\u3002",
+  "\u5206\u8F68\u7D20\u6750\u53EA\u53D6\u5FEB\u7167\u4E2D\u4E0E\u8FD9\u6761\u5206\u8F68\u5BF9\u5E94\u7684\u58F0\u90E8\uFF1B\u666E\u901A\u6DF7\u97F3\u7D20\u6750\u6309\u5FEB\u7167\u7684\u5168\u90E8\u914D\u4E50\u58F0\u90E8\u5C55\u5F00\u4E00\u6B21\u3002\u65E0\u6CD5\u4E0E\u7D20\u6750\u552F\u4E00\u5BF9\u5E94\u7684\u5FEB\u7167\u4E0D\u731C\u6D4B\u5206\u914D\uFF0C\u7F3A\u5931\u6216\u8BFB\u4E0D\u51FA\u7684\u58F0\u90E8\u5217\u5165\u8986\u76D6\u9650\u5236\u3002",
+  "\u5355\u5531\u8C31\u9762\u53EA\u8BFB\u53D6\u7D20\u6750\u6E05\u5355\u767B\u8BB0\u7684\u81EA\u6709\u58F0\u5E93\u76F4\u5531\u539F\u59CB\u8C31\uFF1A\u987B\u4E3A anyaudio_sing \u76F4\u63A5\u751F\u6210\u3001\u975E\u4F30\u7B97\u3001\u7EDD\u5BF9\u65F6\u95F4\u57FA\u51C6\u3001\u58F0\u5E93\u5DF2\u8BB0\u5F55\u4E14\u8C31\u9762\u5F52\u5C5E\u4E0E\u7D20\u6750\u4E00\u81F4\uFF1B\u4F30\u7B97\u3001\u8BC6\u8C31\u6062\u590D\u3001\u5BFC\u5165\u66FF\u6362\u6216\u5F52\u5C5E\u4E0D\u660E\u7684\u8C31\u9762\u4E0D\u731C\u914D\u6210\u58F0\u90E8\uFF0C\u5217\u5165\u8986\u76D6\u9650\u5236\u3002"
+];
+var UNSUPPORTED_ARGS = {
+  input: "\u97F3\u9891\u8F93\u5165 input",
+  sources: "\u97F3\u9891\u58F0\u90E8 sources",
+  materials: "\u7D20\u6750\u9009\u62E9 materials",
+  tracks: "\u5DE5\u7A0B\u8F68\u9053\u9009\u62E9 tracks",
+  clips: "\u5DE5\u7A0B\u7247\u6BB5\u9009\u62E9 clips",
+  compareWith: "\u58F0\u97F3\u5BF9\u6BD4 compareWith",
+  outDir: "\u4EFB\u52A1\u76EE\u5F55 outDir",
+  lead: "\u57FA\u51C6\u58F0\u90E8 lead",
+  language: "\u542C\u5199\u8BED\u8A00 language",
+  lyrics: "\u6B4C\u8BCD lyrics",
+  triple: "\u4E09\u904D\u5206\u79BB triple"
+};
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function hasOption(value) {
+  if (value === void 0 || value === null) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "boolean") return value === true;
+  return true;
+}
+function roundSec(value) {
+  const rounded = Math.round(value * 1e9) / 1e9;
+  return rounded === 0 ? 0 : rounded;
+}
+function displayPath(workspaceRoot, path6) {
+  const rel = relative2(workspaceRoot, path6);
+  return rel && !rel.startsWith("..") && !isAbsolute4(rel) ? rel.replace(/\\/g, "/") : path6;
+}
+function titleOf(score) {
+  return typeof score?.title === "string" && score.title.trim() ? score.title.trim() : null;
+}
+function checkScoreShape(score, label) {
+  if (!isRecord(score)) throw new Error(`${label}\u5FC5\u987B\u662F\u5305\u542B tracks \u7684\u8C31\u9762\u5BF9\u8C61\uFF0C\u4E0D\u63A5\u53D7\u6570\u7EC4\u6216\u5176\u5B83\u503C\u3002`);
+  if (!Array.isArray(score.tracks)) throw new Error(`${label}\u7F3A\u5C11 tracks \u6570\u7EC4\uFF0C\u65E0\u6CD5\u6309\u58F0\u90E8\u6838\u67E5\u3002`);
+}
+async function readJsonFile(path6, label) {
+  let text4;
+  try {
+    text4 = await readFile9(path6, "utf8");
+  } catch (error) {
+    throw new Error(`${label}\u8BFB\u4E0D\u5230\uFF1A${error?.code === "ENOENT" ? `\u6587\u4EF6\u4E0D\u5B58\u5728\uFF08${path6}\uFF09` : `${path6}\uFF08${error.message}\uFF09`}`);
+  }
+  try {
+    return JSON.parse(text4.replace(/^\uFEFF/, ""));
+  } catch (error) {
+    throw new Error(`${label}\u4E0D\u662F\u6709\u6548\u7684 JSON\uFF1A${error.message}`);
+  }
+}
+function analysisOptions(args) {
+  const options = {};
+  if (args.scoreTracks !== void 0) options.scoreTracks = args.scoreTracks;
+  if (args.range !== void 0) options.range = args.range;
+  return options;
+}
+function runAnalysis(score, args) {
+  const analysis = analyzeScoreCoord(score, analysisOptions(args));
+  if (!isRecord(analysis)) throw new Error("\u8C31\u9762\u534F\u8C03\u5206\u6790\u6CA1\u6709\u8FD4\u56DE\u666E\u901A\u7ED3\u679C\u5BF9\u8C61\u3002");
+  return analysis;
+}
+var ISSUE_LABEL = {
+  "cross-track-semitone-overlap": "\u8DE8\u8F68\u534A\u97F3\u91CD\u53E0",
+  "sustained-tension": "\u6301\u7EED\u5F20\u529B",
+  "repeated-short-tension": "\u77ED\u4FC3\u5F20\u529B\u53CD\u590D",
+  "long-note-harmony-change": "\u957F\u97F3\u8DE8\u8FC7\u548C\u58F0\u53D8\u5316",
+  "onset-deviation": "\u5B64\u7ACB\u8D77\u97F3\u504F\u79BB",
+  "invalid-event": "\u65E0\u6548\u97F3\u7B26",
+  "missing-track": "\u672A\u627E\u5230\u58F0\u90E8"
+};
+function numberText(value, digits = 3) {
+  return typeof value === "number" && Number.isFinite(value) ? String(Number(value.toFixed(digits))) : "";
+}
+var SUMMARY_ISSUE_LIMIT = 12;
+var SUMMARY_ISSUE_RANK = /* @__PURE__ */ new Map([
+  ["cross-track-semitone-overlap", 0],
+  ["sustained-tension", 0],
+  ["repeated-short-tension", 1]
+]);
+function summaryIssues(issues) {
+  if (issues.length <= SUMMARY_ISSUE_LIMIT) return issues;
+  return issues.map((issue, index) => ({ issue, index, rank: SUMMARY_ISSUE_RANK.get(issue?.kind) ?? 2 })).sort((a, b) => a.rank - b.rank || a.index - b.index).map((entry) => entry.issue);
+}
+var OCTAVE_PITCH = /^[A-G](?:#|b)?-?\d+$/;
+function issuePitchText(issue) {
+  const notes = Array.isArray(issue.notes) ? issue.notes : [];
+  const voices = /* @__PURE__ */ new Map();
+  for (const note2 of notes) {
+    if (!isRecord(note2) || note2.percussion === true) continue;
+    const track = typeof note2.track === "string" ? note2.track.trim() : "";
+    const pitch = typeof note2.pitch === "string" ? note2.pitch.trim() : "";
+    if (!track || !OCTAVE_PITCH.test(pitch)) continue;
+    const key = typeof note2.trackIndex === "number" && Number.isFinite(note2.trackIndex) ? `index:${note2.trackIndex}|${track}` : `name:${track}`;
+    let voice = voices.get(key);
+    if (!voice) {
+      voice = { track, pitches: [] };
+      voices.set(key, voice);
+    }
+    if (!voice.pitches.includes(pitch)) voice.pitches.push(pitch);
+  }
+  return [...voices.values()].map((voice) => `${voice.track} ${voice.pitches.join("\u3001")}`).join("\uFF1B");
+}
+function evidenceText(issue) {
+  const evidence = isRecord(issue.evidence) ? issue.evidence : null;
+  if (!evidence) return typeof issue.evidence === "string" ? issue.evidence : "";
+  switch (issue.kind) {
+    case "cross-track-semitone-overlap":
+    case "sustained-tension": {
+      const interval = evidence.intervalName ?? (numberText(evidence.actualIntervalSemitones) ? `${evidence.actualIntervalSemitones} \u4E2A\u534A\u97F3` : "");
+      const overlap2 = numberText(evidence.overlapSec);
+      const shared = evidence.sharedCounterpartPitchClass === true ? "\uFF1B\u540C\u8F68\u540C\u65F6\u53E6\u6709\u5BF9\u5E94\u97F3\u7EA7\uFF0C\u662F\u5426\u5C5E\u5171\u540C\u548C\u5F26\u97F3\u9700\u590D\u6838" : "";
+      return [interval ? `\u97F3\u7A0B ${interval}` : "", overlap2 ? `\u91CD\u53E0 ${overlap2} \u79D2` : "", shared.replace(/^；/, "")].filter(Boolean).join("\uFF0C");
+    }
+    case "repeated-short-tension": {
+      const count = numberText(evidence.occurrenceCount, 0);
+      const overlap2 = numberText(evidence.totalOverlapSec);
+      const pcs = Array.isArray(evidence.repeatKey?.pitchClasses) ? evidence.repeatKey.pitchClasses.join(" / ") : "";
+      const names = Array.isArray(evidence.intervalNames) ? evidence.intervalNames.join("\u3001") : "";
+      return [count ? `\u540C\u5BF9\u58F0\u90E8\u4E0E\u97F3\u7EA7\u53CD\u590D ${count} \u6B21` : "", overlap2 ? `\u5408\u8BA1\u91CD\u53E0 ${overlap2} \u79D2` : "", pcs ? `\u97F3\u7EA7 ${pcs}` : "", names ? names : ""].filter(Boolean).join("\uFF0C");
+    }
+    case "long-note-harmony-change": {
+      const held = numberText(evidence.heldDurationSec);
+      const count = numberText(evidence.crossedChangeCount, 0);
+      const changes = Array.isArray(evidence.changes) ? evidence.changes : [];
+      const at = changes.map((change) => numberText(change.timeSec)).filter(Boolean);
+      const moved = changes.map((change) => {
+        const added = Array.isArray(change.addedPitchClasses) ? change.addedPitchClasses.join("/") : "";
+        const removed = Array.isArray(change.removedPitchClasses) ? change.removedPitchClasses.join("/") : "";
+        return `${added ? `\u52A0\u5165 ${added}` : ""}${added && removed ? "\uFF0C" : ""}${removed ? `\u9000\u51FA ${removed}` : ""}`;
+      }).filter(Boolean);
+      return [held ? `\u957F\u97F3 ${held} \u79D2` : "", count ? `\u8DE8\u8FC7 ${count} \u6B21\u548C\u58F0\u53D8\u5316` : "", at.length ? `\u53D8\u5316\u65F6\u523B ${at.join("\u3001")} \u79D2` : "", moved.length ? moved.join("\uFF1B") : ""].filter(Boolean).join("\uFF0C");
+    }
+    case "onset-deviation": {
+      if (evidence.method === "paired-track-anchors" || evidence.pattern === "onset-offset-against-track-anchors") {
+        return `\u76F8\u5BF9\u5176\u4ED6\u8F68\u951A\u70B9${evidence.direction === "early" ? "\u504F\u65E9" : "\u504F\u665A"} ${Math.abs(Number(evidence.deviationMs) || 0)} \u6BEB\u79D2\uFF08${evidence.alignedAnchors ?? 0} \u5904\u5BF9\u9F50\u951A\u70B9\uFF09`;
+      }
+      const at = numberText(evidence.onsetSec);
+      const ref = numberText(evidence.referenceSec);
+      const delta = typeof evidence.deviationMs === "number" ? `${evidence.deviationMs > 0 ? "+" : ""}${evidence.deviationMs}` : "";
+      return `\u76F8\u5BF9\u5176\u4ED6\u8F68\u5171\u540C\u8D77\u97F3${evidence.direction === "early" ? "\u504F\u65E9" : "\u504F\u665A"} ${delta} \u6BEB\u79D2${at && ref ? `\uFF08\u672C\u58F0\u90E8 ${at} \u79D2\uFF0C\u53C2\u7167 ${ref} \u79D2\uFF09` : ""}`;
+    }
+    case "invalid-event":
+      return [evidence.reason ?? "", evidence.entryIndex !== void 0 ? `\u8BB0\u5F55\u5E8F\u53F7 ${evidence.entryIndex}` : "", evidence.detail ?? "", evidence.action === "excluded from all note calculations" ? "\u672A\u53C2\u4E0E\u8BA1\u7B97" : ""].filter(Boolean).join("\uFF0C");
+    case "missing-track":
+      return `\u8BF7\u6C42\u7684\u58F0\u90E8\u300C${evidence.requestedTrack ?? ""}\u300D\u4E0D\u5728\u8C31\u9762\u4E2D${Array.isArray(evidence.availableTracks) && evidence.availableTracks.length ? `\uFF08\u53EF\u7528\uFF1A${evidence.availableTracks.join("\u3001")}\uFF09` : ""}`;
+    default: {
+      const parts = Object.entries(evidence).filter(([, item]) => typeof item === "string" || typeof item === "number" || typeof item === "boolean").map(([key, item]) => `${key} ${item}`);
+      return parts.length ? parts.join("\uFF0C") : JSON.stringify(evidence);
+    }
+  }
+}
+function scoreCoordLines(value) {
+  if (!isRecord(value)) return [];
+  const lines = ["\u8C31\u9762\u534F\u8C03\u6838\u67E5\uFF08\u53EA\u6838\u8C31\u9762\uFF0C\u4E0D\u8BFB\u53D6\u97F3\u9891\u3001\u4E0D\u542F\u52A8\u6A21\u578B\u6216\u8033\u6735\u8FD0\u884C\u73AF\u5883\uFF09"];
+  const source = isRecord(value.source) ? value.source : null;
+  if (source?.kind === "project") {
+    lines.push(`\u6765\u6E90\uFF1A\u5DF2\u4FDD\u5B58\u5DE5\u7A0B\u300C${source.name ?? source.projectId}\u300D\uFF08${source.projectId}\uFF09\uFF0C\u6309\u5DE5\u7A0B\u65F6\u95F4\u8F74\u91CD\u5EFA\u81EA\u7D20\u6750\u5BF9\u5E94\u7684\u8C31\u9762\u58F0\u90E8\u3002`);
+  } else if (source?.kind === "scoreData") {
+    lines.push(`\u6765\u6E90\uFF1A\u5185\u8054\u8C31\u9762${source.title ? `\u300A${source.title}\u300B` : ""}\uFF0C\u65F6\u95F4\u4E3A\u8C31\u9762\u79D2\u3002`);
+  } else if (source?.kind === "score") {
+    lines.push(`\u6765\u6E90\uFF1A\u8C31\u9762\u6587\u4EF6 ${source.file}${source.title ? `\uFF08\u300A${source.title}\u300B\uFF09` : ""}\uFF0C\u65F6\u95F4\u4E3A\u8C31\u9762\u79D2\u3002`);
+  }
+  const summary = isRecord(value.summary) ? value.summary : {};
+  const coverage = isRecord(value.coverage) ? value.coverage : null;
+  const range = isRecord(coverage?.range) ? coverage.range : null;
+  if (range && typeof range.startSec === "number" && typeof range.endSec === "number") {
+    lines.push(`\u6838\u5BF9\u533A\u95F4\uFF1A${numberText(range.startSec)}\u2013${numberText(range.endSec)} \u79D2${range.explicitEnd ? "\uFF08\u5DF2\u6307\u5B9A range\uFF09" : ""}\uFF0C\u5171 ${summary.tracks ?? "\u672A\u77E5"} \u4E2A\u58F0\u90E8\u3002`);
+  }
+  if (typeof summary.rawEntries === "number") {
+    lines.push(`\u97F3\u7B26\u8986\u76D6\uFF1A\u539F\u59CB ${summary.rawEntries} \u9879\uFF0C\u53EF\u7528 ${summary.coveredEntries ?? 0} \u9879\uFF0C\u5C55\u5F00\u4E3A ${summary.events ?? 0} \u4E2A\u97F3\u4E8B\u4EF6\uFF1B\u533A\u95F4\u5185 ${summary.inRangeEvents ?? 0} \u4E2A\uFF08\u65CB\u5F8B ${summary.melodicEventsInRange ?? 0}\uFF0C\u9F13 ${summary.drumEventsInRange ?? 0}\uFF09\uFF1B\u65E0\u6548 ${summary.invalidEntries ?? 0} \u9879\u3002`);
+  }
+  const byKind = isRecord(summary.byKind) ? summary.byKind : {};
+  const issueParts = Object.entries(byKind).map(([kind, count]) => `${ISSUE_LABEL[kind] ?? kind} ${count}`);
+  const total = summary.issueCount ?? (Array.isArray(value.issues) ? value.issues.length : 0);
+  if (total > 0) {
+    lines.push(`\u8C31\u9762\u7EBF\u7D22\u5171 ${total} \u6761${issueParts.length ? `\uFF08${issueParts.join("\u3001")}\uFF09` : ""}\uFF1B\u662F\u53EF\u590D\u6838\u7EBF\u7D22\uFF0C\u4E0D\u7B49\u4E8E\u521B\u4F5C\u9519\u8BEF\u6216\u5B9E\u9645\u542C\u611F\u3002`);
+  } else {
+    lines.push("\u6CA1\u6709\u53D1\u73B0\u8FBE\u5230\u5355\u5217\u9608\u503C\u7684\u8C31\u9762\u534F\u8C03\u7EBF\u7D22\uFF1B\u8FD9\u4E0D\u7B49\u4E8E\u5B9E\u9645\u6F14\u594F\u6216\u542C\u611F\u6CA1\u6709\u95EE\u9898\u3002");
+  }
+  const selection = isRecord(coverage?.selection) ? coverage.selection : null;
+  if (selection?.mode === "scoreTracks") {
+    lines.push(`\u66F2\u540D\u7B5B\u9009\uFF1A\u8BF7\u6C42 ${Array.isArray(selection.requested) ? selection.requested.join("\u3001") || "\uFF08\u7A7A\uFF09" : "\uFF08\u65E0\uFF09"}\uFF1B\u547D\u4E2D ${Array.isArray(selection.matched) ? selection.matched.join("\u3001") || "\u65E0" : "\u65E0"}${Array.isArray(selection.unmatched) && selection.unmatched.length ? `\uFF1B\u672A\u5339\u914D ${selection.unmatched.join("\u3001")}` : ""}\u3002`);
+  }
+  const gaps = Array.isArray(coverage?.gaps) ? coverage.gaps : [];
+  if (gaps.length) {
+    lines.push(`\u5206\u6790\u7F3A\u53E3 ${gaps.length} \u9879\uFF1A`);
+    for (const gap of gaps.slice(0, 12)) {
+      if (typeof gap === "string") lines.push(`- ${gap}`);
+      else if (isRecord(gap)) lines.push(`- ${[gap.track ?? "", gap.code ?? "", gap.reason ?? "", gap.detail ?? ""].filter(Boolean).join("\uFF1A")}`);
+    }
+    if (gaps.length > 12) lines.push(`- \u5176\u4F59 ${gaps.length - 12} \u9879\u89C1 scoreCoord.coverage.gaps\u3002`);
+  }
+  const issues = Array.isArray(value.issues) ? value.issues : [];
+  const listedIssues = summaryIssues(issues);
+  for (const issue of listedIssues.slice(0, SUMMARY_ISSUE_LIMIT)) {
+    if (!isRecord(issue)) continue;
+    const when = Number.isFinite(issue.startSec) && Number.isFinite(issue.endSec) ? `${Number(issue.startSec).toFixed(3)}\u2013${Number(issue.endSec).toFixed(3)}\u79D2` : "";
+    const voices = Array.isArray(issue.tracks) && issue.tracks.length ? issue.tracks.join("\u3001") : "\u58F0\u90E8\u672A\u6CE8\u660E";
+    const detail = evidenceText(issue);
+    const pitches = issuePitchText(issue);
+    const parts = [detail, pitches ? `\u5404\u58F0\u90E8\u97F3\u540D\uFF1A${pitches}` : ""].filter(Boolean).join("\uFF1B");
+    lines.push(`- ${when ? `${when} ` : ""}${ISSUE_LABEL[issue.kind] ?? issue.kind ?? "\u672A\u5206\u7C7B"}\uFF5C${voices}${parts ? `\uFF1A${parts}` : ""}`);
+  }
+  if (issues.length > SUMMARY_ISSUE_LIMIT) {
+    lines.push(`\u6587\u672C\u4EC5\u5217\u524D ${SUMMARY_ISSUE_LIMIT} \u6761\uFF1B\u5176\u4F59 ${issues.length - SUMMARY_ISSUE_LIMIT} \u6761\u89C1\u7ED3\u6784\u5316\u7ED3\u679C scoreCoord.issues\uFF1B\u53EF\u6309\u58F0\u90E8\u7528 scoreTracks\u3001\u6309\u65F6\u95F4\u7528 range:{startSec,endSec} \u7F29\u5C0F\u8303\u56F4\u540E\u590D\u6838\u3002`);
+  }
+  const project = isRecord(coverage?.project) ? coverage.project : null;
+  if (project) {
+    const counts = isRecord(project.counts) ? project.counts : {};
+    lines.push(`\u5DE5\u7A0B\u91CD\u5EFA\uFF1A\u68C0\u67E5 ${counts.projectTracks ?? 0} \u6761\u8F68\u9053\uFF0C\u5176\u4E2D\u53D1\u58F0 ${counts.audibleProjectTracks ?? 0} \u6761\uFF1B\u53D1\u58F0\u7247\u6BB5 ${counts.audibleClips ?? 0} \u4E2A\uFF0C\u6210\u529F\u5BF9\u5E94\u8C31\u9762 ${counts.mappedClips ?? 0} \u4E2A\uFF1B\u8BC6\u522B\u6765\u6E90\u58F0\u90E8 ${counts.sourceVoices ?? 0} \u4E2A\uFF0C\u9001\u5165\u5206\u6790 ${counts.voicesInScore ?? 0} \u4E2A\uFF1B\u8BFB\u53D6\u97F3\u7B26\u8BB0\u5F55 ${counts.notesRead ?? 0}\uFF0C\u5199\u5165 ${counts.notesIncluded ?? 0}\uFF0C\u88C1\u526A\u622A\u77ED ${counts.clippedNotes ?? 0}\uFF0C\u843D\u5728\u7247\u6BB5\u7A97\u53E3\u5916 ${counts.trimmedOutNotes ?? 0}\uFF0C\u65F6\u5E8F\u65E0\u6548 ${counts.invalidNotes ?? 0}\u3002`);
+    const projectVoices = Array.isArray(project.voices) ? project.voices : [];
+    const notable = projectVoices.filter((voice) => voice.included === false || voice.clippedNotes > 0 || voice.invalidNotes > 0);
+    for (const voice of notable.slice(0, 12)) {
+      lines.push(`- \u300C${voice.name}\u300D${voice.included === false ? "\u5728\u751F\u6548\u7247\u6BB5\u4E2D\u6CA1\u6709\u5199\u5165\u97F3\u7B26\uFF0C\u672A\u9001\u5165\u5206\u6790" : `\u88C1\u526A\u622A\u77ED ${voice.clippedNotes} \u4E2A\u97F3\u7B26${voice.invalidNotes ? `\uFF0C\u65F6\u5E8F\u65E0\u6548 ${voice.invalidNotes} \u9879` : ""}`}\u3002`);
+    }
+    const ignored = Array.isArray(project.ignored) ? project.ignored : [];
+    if (ignored.length) {
+      lines.push(`\u672A\u8FDB\u5165\u8C31\u9762\u6838\u67E5 ${ignored.length} \u9879\uFF1A`);
+      for (const row of ignored.slice(0, 12)) lines.push(`- ${row.trackName ?? row.trackId ?? "\u5DE5\u7A0B"}${row.clipId ? ` / ${row.clipId}` : ""}\uFF1A${row.detail ?? row.reason}`);
+      if (ignored.length > 12) lines.push(`- \u5176\u4F59 ${ignored.length - 12} \u9879\u89C1 scoreCoord.coverage.project.ignored\u3002`);
+    }
+  }
+  const limits = Array.isArray(value.limits) ? value.limits : [];
+  if (limits.length) {
+    lines.push("\u8303\u56F4\u4E0E\u9650\u5236\uFF1A");
+    for (const limit of limits) lines.push(`- ${typeof limit === "string" ? limit : JSON.stringify(limit)}`);
+  }
+  return lines;
+}
+function noteFields(note2) {
+  if (Array.isArray(note2)) {
+    if (note2.length < 2) return null;
+    const start2 = typeof note2[0] === "number" ? note2[0] : NaN;
+    const duration2 = typeof note2[1] === "number" ? note2[1] : NaN;
+    return { start: start2, duration: duration2, rebuild: (nextStart, nextDur) => {
+      const copy = note2.slice();
+      copy[0] = nextStart;
+      copy[1] = nextDur;
+      return copy;
+    } };
+  }
+  if (!isRecord(note2)) return null;
+  const startKey = "start" in note2 ? "start" : "t" in note2 ? "t" : null;
+  const durKey = "duration" in note2 ? "duration" : "dur" in note2 ? "dur" : "d" in note2 ? "d" : null;
+  if (!startKey || !durKey) return null;
+  const start = typeof note2[startKey] === "number" ? note2[startKey] : NaN;
+  const duration = typeof note2[durKey] === "number" ? note2[durKey] : NaN;
+  return {
+    start,
+    duration,
+    rebuild: (nextStart, nextDur) => ({ ...note2, [startKey]: nextStart, [durKey]: nextDur })
+  };
+}
+function emptyStats() {
+  return { notesRead: 0, notesIncluded: 0, clippedNotes: 0, trimmedOutNotes: 0, invalidNotes: 0 };
+}
+function addStats(target, addition) {
+  for (const key of Object.keys(target)) target[key] += addition[key] ?? 0;
+}
+function placeTrackNotes(sourceTrack, clip2, material) {
+  const stats = emptyStats();
+  const notes = [];
+  const clipStart = Number(clip2.startSec);
+  const inSec = Number(clip2.inSec);
+  const requestedOut = Number(clip2.outSec);
+  const materialDuration = Number(material.durationSec);
+  const nativeOutSec = Number.isFinite(materialDuration) && materialDuration >= 0 ? Math.min(requestedOut, materialDuration) : requestedOut;
+  if (![clipStart, inSec, requestedOut, nativeOutSec].every(Number.isFinite) || !(nativeOutSec > inSec)) return { notes, stats };
+  const sourceNotes = Array.isArray(sourceTrack.notes) ? sourceTrack.notes : [];
+  for (const rawNote of sourceNotes) {
+    stats.notesRead += 1;
+    const parsed = noteFields(rawNote);
+    if (!parsed || !Number.isFinite(parsed.start) || !Number.isFinite(parsed.duration) || parsed.start < 0 || !(parsed.duration > 0)) {
+      stats.invalidNotes += 1;
+      continue;
+    }
+    const noteStart = parsed.start;
+    const noteEnd = noteStart + parsed.duration;
+    const overlapStart = Math.max(noteStart, inSec);
+    const overlapEnd = Math.min(noteEnd, nativeOutSec);
+    if (!(overlapEnd - overlapStart > EPS2)) {
+      stats.trimmedOutNotes += 1;
+      continue;
+    }
+    const nextStart = roundSec(clipStart + overlapStart - inSec);
+    const nextDuration = roundSec(overlapEnd - overlapStart);
+    if (!(nextDuration > 0)) {
+      stats.trimmedOutNotes += 1;
+      continue;
+    }
+    const clipped = noteStart < inSec - EPS2 || noteEnd > nativeOutSec + EPS2;
+    notes.push(parsed.rebuild(nextStart, nextDuration));
+    stats.notesIncluded += 1;
+    if (clipped) stats.clippedNotes += 1;
+  }
+  return { notes, stats };
+}
+function voiceKey(track) {
+  const content = JSON.stringify({ name: track.name, drums: track.drums === true || track.kit === true, notes: track.notes ?? [] });
+  return createHash6("sha1").update(content).digest("hex");
+}
+function selectSnapshotVoices(document2, material, context) {
+  const available = document2.tracks.filter((track) => isRecord(track) && typeof track.name === "string" && track.name.trim());
+  if (available.length === 0) return { error: { reason: "snapshot-has-no-voices", detail: "\u8C31\u9762\u5FEB\u7167\u6CA1\u6709\u4EFB\u4F55\u5177\u540D\u58F0\u90E8" } };
+  if (material.kind === "music") return { voices: available };
+  if (available.length === 1) return { voices: available };
+  if (material.kind !== "music-stem") {
+    return { error: { reason: "material-not-score-stem", detail: `\u7D20\u6750\u7C7B\u578B ${material.kind ?? "\u672A\u8BB0\u5F55"} \u4E0D\u662F\u53EF\u9010\u4E2A\u5BF9\u5E94\u7684\u914D\u4E50\u5206\u8F68` } };
+  }
+  const candidates = [
+    material.source?.label,
+    material.source?.trackName,
+    material.label,
+    context.projectTrack?.name,
+    context.item?.label
+  ].filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim());
+  for (const candidate of candidates) {
+    const matches = available.filter((track) => track.name.trim() === candidate);
+    if (matches.length === 1) return { voices: matches, matchedBy: candidate };
+    if (matches.length > 1) {
+      return { error: { reason: "material-voice-ambiguous", detail: `\u8C31\u9762\u5FEB\u7167\u91CC\u6709\u591A\u6761\u540C\u540D\u58F0\u90E8\u300C${candidate}\u300D\uFF0C\u65E0\u6CD5\u552F\u4E00\u786E\u5B9A\u5206\u8F68\u5BF9\u5E94\u9879` } };
+    }
+  }
+  return {
+    error: {
+      reason: "material-voice-unmapped",
+      detail: `\u7D20\u6750\u6807\u7B7E\u300C${candidates[0] ?? "\u672A\u8BB0\u5F55"}\u300D\u5728\u5FEB\u7167\u58F0\u90E8\uFF08${available.map((track) => track.name).join("\u3001")}\uFF09\u4E2D\u6CA1\u6709\u552F\u4E00\u5BF9\u5E94\u9879`
+    }
+  };
+}
+var SING_SCORE_KIND = "anyaudio-sing-score";
+function ownVoicebankSingVoice(document2, material) {
+  const reject = (detail) => ({ error: { reason: "material-sing-score-not-own-voicebank", detail } });
+  if (!isRecord(document2) || document2.kind !== SING_SCORE_KIND) {
+    return reject(`\u7D20\u6750 ${material.id} \u767B\u8BB0\u7684\u8C31\u9762\u4E0D\u662F\u5355\u5531\u8C31\uFF08kind=${String(isRecord(document2) ? document2.kind : typeof document2)}\uFF09`);
+  }
+  if (document2.version !== 1) return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u7248\u672C ${String(document2.version)} \u4E0D\u53D7\u652F\u6301`);
+  if (document2.materialId !== material.id) return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u5F52\u5C5E\u4E3A ${String(document2.materialId)}\uFF0C\u4E0E\u7D20\u6750\u4E0D\u4E00\u81F4`);
+  if (document2.source !== "anyaudio_sing") return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u6765\u6E90\u4E3A ${String(document2.source)}\uFF0C\u4E0D\u662F anyaudio_sing \u76F4\u5531`);
+  if (document2.method !== "direct") return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u751F\u6210\u65B9\u5F0F\u4E3A ${String(document2.method)}\uFF0C\u4E0D\u662F\u81EA\u6709\u58F0\u5E93\u76F4\u5531`);
+  if (document2.estimated !== false) return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u672A\u6807\u660E\u975E\u4F30\u7B97\uFF0C\u4E0D\u80FD\u5F53\u4F5C\u539F\u59CB\u76F4\u5531\u8C31`);
+  if (document2.timebase !== "absolute") return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u65F6\u95F4\u57FA\u51C6\u4E3A ${String(document2.timebase)}\uFF0C\u4E0D\u80FD\u4E0E\u7D20\u6750\u65F6\u95F4\u76F4\u63A5\u5BF9\u9F50`);
+  if (typeof document2.voicebank !== "string" || !document2.voicebank.trim()) return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u6CA1\u6709\u8BB0\u5F55\u58F0\u5E93\uFF0C\u65E0\u6CD5\u786E\u8BA4\u81EA\u6709\u58F0\u5E93\u76F4\u5531`);
+  if (!Array.isArray(document2.notes)) return reject(`\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u7F3A\u5C11 notes \u6570\u7EC4`);
+  return { voice: { name: `\u5355\u5531\u8C31 ${material.id}`, notes: document2.notes } };
+}
+async function buildProjectScore({ workspaceRoot, projectId }) {
+  let project;
+  let index;
+  try {
+    project = await readProject(workspaceRoot, projectId);
+    index = await readMaterialIndex(workspaceRoot, projectId);
+  } catch (error) {
+    throw new Error(`\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u5DE5\u7A0B ${projectId} \u5931\u8D25\uFF1A${error.message}`);
+  }
+  const dir = projectDir(workspaceRoot, projectId);
+  const materialById = new Map((index.materials ?? []).map((material) => [material.id, material]));
+  const anySolo = (project.tracks ?? []).some((track) => track.solo === true);
+  const ignored = [];
+  const projectClips = [];
+  const voices = /* @__PURE__ */ new Map();
+  const snapshotCache = /* @__PURE__ */ new Map();
+  let projectScoreTitle = null;
+  const counts = {
+    projectTracks: (project.tracks ?? []).length,
+    audibleProjectTracks: 0,
+    audibleClips: 0,
+    mappedClips: 0,
+    sourceVoices: 0,
+    voicesInScore: 0,
+    notesRead: 0,
+    notesIncluded: 0,
+    clippedNotes: 0,
+    trimmedOutNotes: 0,
+    invalidNotes: 0
+  };
+  const snapshotFor = async (material) => {
+    if (snapshotCache.has(material.id)) return snapshotCache.get(material.id);
+    const snapshotRel = material.source?.snapshot;
+    const scoreRel = material.source?.score;
+    const singingScore = material.kind === "sing" && typeof scoreRel === "string" && scoreRel.trim() !== "";
+    if (!singingScore && (typeof snapshotRel !== "string" || !snapshotRel.trim())) {
+      const failure = { error: { reason: "material-has-no-score-snapshot", detail: "\u7D20\u6750\u6CA1\u6709\u914D\u4E50\u8C31\u9762\u5FEB\u7167\uFF0C\u53EF\u80FD\u6765\u81EA\u97F3\u9891\u5BFC\u5165\u3001\u914D\u97F3\u3001\u6F14\u5531\u6216\u97F3\u6548\uFF0C\u4E0D\u80FD\u4EC5\u51ED\u6587\u4EF6\u540D\u63A8\u8C31" } };
+      snapshotCache.set(material.id, failure);
+      return failure;
+    }
+    const rel = singingScore ? scoreRel : snapshotRel;
+    let document2;
+    try {
+      const sourcePath = resolveInside(dir, rel, singingScore ? `material ${material.id} singing score` : `material ${material.id} score snapshot`);
+      document2 = await readJsonFile(sourcePath, singingScore ? `\u7D20\u6750 ${material.id} \u7684\u5355\u5531\u8C31\u9762` : `\u7D20\u6750 ${material.id} \u7684\u8C31\u9762\u5FEB\u7167`);
+      if (!singingScore) checkScoreShape(document2, `\u7D20\u6750 ${material.id} \u7684\u8C31\u9762\u5FEB\u7167`);
+    } catch (error) {
+      const failure = { error: { reason: "material-score-snapshot-unreadable", detail: error.message } };
+      snapshotCache.set(material.id, failure);
+      return failure;
+    }
+    let singVoice = null;
+    if (singingScore) {
+      const converted = ownVoicebankSingVoice(document2, material);
+      if (converted.error) {
+        const failure = { error: converted.error };
+        snapshotCache.set(material.id, failure);
+        return failure;
+      }
+      singVoice = converted.voice;
+    }
+    const value = singVoice ? { document: document2, singVoice, source: rel } : { document: document2, source: rel };
+    snapshotCache.set(material.id, value);
+    return value;
+  };
+  for (const track of project.tracks ?? []) {
+    if (anySolo && track.solo !== true) {
+      ignored.push({ trackId: track.id, trackName: track.name, reason: "track-not-soloed", detail: "\u5176\u4ED6\u8F68\u9053\u5904\u4E8E\u72EC\u594F\u72B6\u6001\uFF0C\u8FD9\u6761\u8F68\u9053\u4E0D\u53D1\u58F0" });
+      continue;
+    }
+    if (track.muted === true) {
+      ignored.push({ trackId: track.id, trackName: track.name, reason: "track-muted", detail: "\u8F68\u9053\u5DF2\u9759\u97F3" });
+      continue;
+    }
+    counts.audibleProjectTracks += 1;
+    for (const item of track.items ?? []) {
+      if (item.muted === true) {
+        ignored.push({ trackId: track.id, trackName: track.name, clipId: item.id, clipLabel: item.label ?? "", materialId: item.material, reason: "clip-muted", detail: "\u7247\u6BB5\u5DF2\u9759\u97F3" });
+        continue;
+      }
+      counts.audibleClips += 1;
+      const material = materialById.get(item.material);
+      if (!material) {
+        ignored.push({ trackId: track.id, trackName: track.name, clipId: item.id, clipLabel: item.label ?? "", materialId: item.material, reason: "material-missing", detail: `\u7247\u6BB5\u5F15\u7528\u7684\u7D20\u6750 ${item.material} \u4E0D\u5728\u5DE5\u7A0B\u7D20\u6750\u6E05\u5355\u4E2D` });
+        continue;
+      }
+      const snapshot = await snapshotFor(material);
+      if (snapshot.error) {
+        ignored.push({ trackId: track.id, trackName: track.name, clipId: item.id, clipLabel: item.label ?? "", materialId: material.id, reason: snapshot.error.reason, detail: snapshot.error.detail });
+        continue;
+      }
+      const selection = snapshot.singVoice ? { voices: [snapshot.singVoice] } : selectSnapshotVoices(snapshot.document, material, { projectTrack: track, item });
+      if (selection.error) {
+        ignored.push({ trackId: track.id, trackName: track.name, clipId: item.id, clipLabel: item.label ?? "", materialId: material.id, reason: selection.error.reason, detail: selection.error.detail });
+        continue;
+      }
+      counts.mappedClips += 1;
+      if (projectScoreTitle === null) projectScoreTitle = titleOf(snapshot.document);
+      const clipEntry = {
+        trackId: track.id,
+        trackName: track.name,
+        clipId: item.id,
+        clipLabel: item.label ?? "",
+        materialId: material.id,
+        materialKind: material.kind ?? null,
+        snapshot: snapshot.source,
+        startSec: Number(item.startSec),
+        inSec: Number(item.inSec),
+        requestedOutSec: Number(item.outSec),
+        nativeOutSec: Number.isFinite(Number(material.durationSec)) ? Math.min(Number(item.outSec), Number(material.durationSec)) : Number(item.outSec),
+        voices: []
+      };
+      for (const sourceTrack of selection.voices) {
+        const key = voiceKey(sourceTrack);
+        let voice = voices.get(key);
+        if (!voice) {
+          const drums = sourceTrack.drums === true || sourceTrack.kit === true;
+          const outputTrack = { ...sourceTrack, notes: [] };
+          if (drums) outputTrack.drums = true;
+          voice = { key, outputTrack, name: sourceTrack.name, materials: /* @__PURE__ */ new Set(), projectTracks: /* @__PURE__ */ new Set(), clips: /* @__PURE__ */ new Set(), stats: emptyStats() };
+          voices.set(key, voice);
+        }
+        const placed = placeTrackNotes(sourceTrack, item, material);
+        voice.outputTrack.notes.push(...placed.notes);
+        addStats(voice.stats, placed.stats);
+        voice.materials.add(material.id);
+        voice.projectTracks.add(track.name);
+        if (!voice.clips.has(item.id)) voice.clips.add(item.id);
+        if (!clipEntry.voices.includes(sourceTrack.name)) clipEntry.voices.push(sourceTrack.name);
+        addStats(counts, placed.stats);
+      }
+      projectClips.push(clipEntry);
+    }
+  }
+  counts.sourceVoices = voices.size;
+  const voiceRows = [];
+  const scoreTracks = [];
+  for (const voice of voices.values()) {
+    const included = voice.stats.notesIncluded > 0;
+    voiceRows.push({
+      name: voice.name,
+      drums: voice.outputTrack.drums === true,
+      included,
+      materialIds: [...voice.materials],
+      projectTracks: [...voice.projectTracks],
+      clipIds: [...voice.clips],
+      ...voice.stats
+    });
+    if (!included) continue;
+    voice.outputTrack.notes.sort((a, b) => {
+      const startA = Array.isArray(a) ? a[0] : a.start ?? a.t;
+      const startB = Array.isArray(b) ? b[0] : b.start ?? b.t;
+      return startA - startB;
+    });
+    scoreTracks.push(voice.outputTrack);
+  }
+  counts.voicesInScore = scoreTracks.length;
+  const coverage = {
+    projectId: project.id,
+    name: project.name,
+    timeOrigin: "project",
+    counts,
+    voices: voiceRows,
+    clips: projectClips,
+    ignored
+  };
+  if (scoreTracks.length === 0) {
+    const why = ignored.slice(0, 4).map((row) => row.detail).join("\uFF1B");
+    throw new Error(`\u5DE5\u7A0B\u300C${project.name}\u300D(${project.id}) \u6CA1\u6709\u53EF\u6838\u67E5\u7684\u8C31\u9762\u58F0\u90E8\uFF1A${counts.audibleClips === 0 ? "\u6CA1\u6709\u53D1\u58F0\u7684\u7247\u6BB5\uFF08\u8F68\u9053\u6216\u7247\u6BB5\u5DF2\u9759\u97F3\uFF0C\u6216\u5176\u5B83\u8F68\u9053\u72EC\u594F\uFF09\u3002" : "\u53D1\u58F0\u7247\u6BB5\u672A\u5199\u51FA\u4EFB\u4F55\u97F3\u7B26\uFF0C\u6216\u7D20\u6750\u65E0\u6CD5\u4E0E\u8C31\u9762\u58F0\u90E8\u5BF9\u5E94\u3002"}${why ? ` ${why}` : ""} score_coord \u7684\u5DE5\u7A0B\u6A21\u5F0F\u53EA\u8BFB\u53D6\u5E26\u914D\u4E50\u8C31\u9762\u5FEB\u7167\u7684\u5DF2\u4FDD\u5B58\u7D20\u6750\uFF0C\u4E0D\u4F1A\u89E3\u7801\u97F3\u9891\u6216\u731C\u6D4B\u58F0\u90E8\u3002`);
+  }
+  return {
+    score: { ...projectScoreTitle ? { title: projectScoreTitle } : {}, tracks: scoreTracks },
+    coverage,
+    source: { kind: "project", projectId: project.id, name: project.name, timeOrigin: "project" }
+  };
+}
+async function runScoreCoord(args, { workspaceRoot }) {
+  if (!isRecord(args)) throw new Error("anyaudio_ears score_coord \u9700\u8981\u53C2\u6570\u5BF9\u8C61\u3002");
+  for (const [key, label] of Object.entries(UNSUPPORTED_ARGS)) {
+    if (hasOption(args[key])) {
+      throw new Error(`tasks:["score_coord"] \u662F\u72EC\u7ACB\u7684\u7EAF\u8C31\u9762\u4EFB\u52A1\uFF0C\u4E0D\u63A5\u53D7${label}\u3002\u53EA\u4ECE score\uFF08\u8C31\u9762\u8DEF\u5F84\uFF09\u3001scoreData\uFF08\u5185\u8054\u8C31\u9762\u5BF9\u8C61\uFF09\u3001project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u4E2D\u9009\u62E9\u4E00\u79CD\u8F93\u5165\uFF0C\u53EF\u53E6\u5E26 scoreTracks \u4E0E range\uFF1B\u4E0D\u8981\u540C\u65F6\u8C03\u7528\u5176\u5B83\u4EFB\u52A1\u3002`);
+    }
+  }
+  const scoreFile = typeof args.score === "string" ? args.score.trim() : "";
+  const hasScoreData = args.scoreData !== void 0 && args.scoreData !== null;
+  const projectId = typeof args.project === "string" ? args.project.trim() : "";
+  const chosen = [scoreFile ? "score" : null, hasScoreData ? "scoreData" : null, projectId ? "project" : null].filter(Boolean);
+  if (chosen.length === 0) {
+    throw new Error('tasks:["score_coord"] \u9700\u8981\u4E14\u53EA\u80FD\u9009\u62E9\u4E00\u79CD\u8F93\u5165\uFF1Ascore\uFF08\u8C31\u9762\u6587\u4EF6\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u76F8\u5BF9\u5DE5\u4F5C\u533A\u8DEF\u5F84\uFF09\u3001scoreData\uFF08\u5185\u8054\u539F\u8C31\u6216\u5BFC\u51FA\u8C31\u5BF9\u8C61\uFF09\u3001project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u3002\u4F8B\u5982 {"tasks":["score_coord"],"project":"prj_xxx"}\uFF1B\u53EF\u9009 scoreTracks \u66F2\u540D\u7B5B\u9009\u4E0E range:{startSec,endSec} \u79D2\u533A\u95F4\u3002');
+  }
+  if (chosen.length > 1) {
+    throw new Error(`tasks:["score_coord"] \u53EA\u80FD\u9009\u62E9\u4E00\u79CD\u8F93\u5165\uFF0C\u73B0\u5728\u540C\u65F6\u7ED9\u4E86 ${chosen.join("\u3001")}\uFF1B\u8BF7\u53EA\u4FDD\u7559 score\u3001scoreData\u3001project \u4E2D\u7684\u4E00\u4E2A\u3002`);
+  }
+  if (scoreFile) {
+    const absolute = isAbsolute4(scoreFile) ? scoreFile : resolve9(workspaceRoot, scoreFile);
+    const document2 = await readJsonFile(absolute, "\u8C31\u9762\u6587\u4EF6");
+    checkScoreShape(document2, "\u8C31\u9762\u6587\u4EF6");
+    const analysis2 = runAnalysis(document2, args);
+    return {
+      ...analysis2,
+      source: { kind: "score", file: displayPath(workspaceRoot, absolute), title: titleOf(document2), timeOrigin: "score" }
+    };
+  }
+  if (hasScoreData) {
+    checkScoreShape(args.scoreData, "\u5185\u8054\u8C31\u9762 scoreData ");
+    const analysis2 = runAnalysis(args.scoreData, args);
+    return {
+      ...analysis2,
+      source: { kind: "scoreData", title: titleOf(args.scoreData), timeOrigin: "score" }
+    };
+  }
+  const built = await buildProjectScore({ workspaceRoot, projectId });
+  const analysis = runAnalysis(built.score, args);
+  const existingCoverage = isRecord(analysis.coverage) ? analysis.coverage : null;
+  const coverage = existingCoverage ? { ...existingCoverage, project: built.coverage } : { project: built.coverage };
+  const limits = Array.isArray(analysis.limits) ? [...analysis.limits] : analysis.limits === void 0 ? [] : [analysis.limits];
+  for (const limit of PROJECT_LIMITS) if (!limits.includes(limit)) limits.push(limit);
+  return { ...analysis, source: built.source, coverage, limits };
+}
+
+// src/audio/ears-music.js
+import { existsSync as existsSync9, readFileSync as readFileSync7 } from "node:fs";
+import { join as join12 } from "node:path";
+var MUSIC_SCHEMA = "anyaudio-music-v1";
+var DEFAULT_QUERY_BARS = 12;
+var DEFAULT_QUERY_RUNS = 8;
+var BASS_LOW_CONFIDENCE = 0.62;
+function readMusicDetail(dir) {
+  if (!dir) return null;
+  const path6 = join12(dir, "music.json");
+  if (!existsSync9(path6)) return null;
+  try {
+    const detail = JSON.parse(readFileSync7(path6, "utf8"));
+    if (detail?.schema !== MUSIC_SCHEMA) return null;
+    return { ...detail, file: path6 };
+  } catch {
+    return null;
+  }
+}
+function musicSummary(detail) {
+  if (!detail) return null;
+  const bars = detail.bars ?? [];
+  const beats = detail.beats ?? [];
+  const chords = (detail.chords ?? []).filter((row) => row.sym !== "N");
+  const degraded = detail.run?.mode === "harmony-only";
+  const windows = detail.lowConfidence?.chordWindows ?? [];
+  const silentWindows = detail.lowConfidence?.silenceWindows ?? [];
+  const macroBeatBpm = detail.meter?.beatsPerBar === 6 && detail.tempo?.bpm ? round4(detail.tempo.bpm / 3 * 10) / 10 : null;
+  return {
+    bpm: detail.tempo?.bpm ?? null,
+    tempoKnown: detail.tempo?.bpm !== null && detail.tempo?.bpm !== void 0,
+    harmonyDegraded: degraded,
+    beatModelAvailable: degraded ? false : detail.run?.beatModelAvailable ?? null,
+    analysisUnit: degraded ? "fixed-window" : "beat",
+    windowSec: degraded ? detail.run?.windowSec ?? 2 : null,
+    windows: degraded ? detail.windows?.length ?? detail.lowConfidence?.chordWindows?.length ?? chords.length : null,
+    chordWindows: degraded ? chords.length : null,
+    macroBeatBpm,
+    beats: degraded ? null : beats.length,
+    beatsAdded: degraded ? null : detail.tempo?.filled ?? 0,
+    beatsUncertain: degraded ? null : (detail.tempo?.uncertainRuns ?? []).length,
+    beatsPerBar: degraded ? null : detail.meter?.beatsPerBar ?? null,
+    meterIdentified: degraded ? null : Boolean(detail.meter?.identified),
+    meterName: degraded ? null : detail.meter?.meterName ?? null,
+    meterConfidence: degraded ? null : detail.rhythm?.meterConfidence ?? detail.meter?.confidence ?? "insufficient",
+    meterCandidates: degraded ? null : (detail.rhythm?.meterCandidates ?? []).map((row) => ({
+      beatsPerBar: row.beatsPerBar,
+      name: row.name,
+      label: row.label,
+      note: row.note ?? null
+    })),
+    tempoAmbiguous: degraded ? null : Boolean(detail.tempo?.ambiguous),
+    alternativeBpm: degraded ? null : detail.tempo?.alternativeBpm ?? null,
+    macroBeatCandidateBpm: degraded ? null : detail.tempo?.macroBeatBpm ?? null,
+    rhythmNote: degraded ? null : detail.tempo?.rhythmNote ?? "",
+    subdivision: degraded ? null : detail.rhythm?.subdivision ?? null,
+    halfBar: degraded ? null : Boolean(detail.meter?.halfBar),
+    key: detail.key?.name ?? null,
+    keyTop3: (detail.key?.top3 ?? []).map((row) => row.key),
+    bars: degraded ? null : bars.length,
+    chordChanges: chords.length,
+    lowConfidenceBeats: degraded ? null : (detail.lowConfidence?.chordBeats ?? []).length,
+    silenceBeats: degraded ? null : (detail.lowConfidence?.silenceBeats ?? []).length,
+    lowConfidenceWindows: degraded ? windows.length : null,
+    silenceWindows: degraded ? silentWindows.length : null,
+    missingComponent: degraded ? detail.run?.missingComponent ?? "music" : null,
+    sourceKind: detail.source?.kind ?? null,
+    sourceFile: detail.source?.file ?? null,
+    durationSec: detail.source?.durationSec ?? null,
+    tailNoBeatSec: degraded ? null : detail.tail?.noBeatAfterLastBeatSec ?? null,
+    sections: (detail.arrangement?.sections ?? []).slice(0, 12).map((row) => ({
+      index: row.index,
+      startSec: row.startSec,
+      endSec: row.endSec,
+      levelDb: row.levelDb,
+      cue: row.cue
+    })),
+    arrangementNote: detail.arrangement?.note ?? null,
+    firstBars: bars.slice(0, 8).map((bar) => ({
+      index: bar.index,
+      startSec: bar.startSec,
+      endSec: bar.endSec,
+      chord: bar.chord,
+      candidates: (bar.candidates ?? []).map((row) => row.sym),
+      ...bar.pickup ? { pickup: true } : {}
+    })),
+    notes: degraded ? (detail.notes ?? [detail.tempo?.note]).filter(Boolean) : [detail.tempo?.note, detail.meter?.note].filter(Boolean)
+  };
+}
+function spans(detail) {
+  const chords = detail.chords ?? [];
+  const end = detail.source?.durationSec ?? 0;
+  return chords.map((row, index) => ({
+    from: row.t,
+    to: index + 1 < chords.length ? chords[index + 1].t : end,
+    row
+  }));
+}
+function overlap(from, to, startSec, endSec) {
+  return Math.max(0, Math.min(to, endSec) - Math.max(from, startSec));
+}
+function barAt(detail, time) {
+  return (detail.bars ?? []).find((bar) => time >= bar.startSec && time < bar.endSec) ?? null;
+}
+function keyAt(detail, time) {
+  const rows = detail.localKeys ?? [];
+  let picked = null;
+  for (const row of rows) if (row.t <= time + 1e-6) picked = row;
+  return picked;
+}
+function finiteNumber2(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function beatRowsForBar(detail, bar) {
+  const rows = [];
+  for (const [ordinal, row] of (detail.beats ?? []).entries()) {
+    const t = finiteNumber2(row?.t);
+    if (t === null) continue;
+    let belongs;
+    if (row.bar !== null && row.bar !== void 0) {
+      belongs = row.bar === bar.index;
+    } else if (finiteNumber2(bar.fromBeat) !== null && finiteNumber2(bar.toBeat) !== null) {
+      const beat = finiteNumber2(row.beat) ?? ordinal;
+      belongs = beat >= bar.fromBeat && beat < bar.toBeat;
+    } else {
+      belongs = t >= bar.startSec - 1e-6 && t < bar.endSec - 1e-6;
+    }
+    if (belongs) rows.push({ row, ordinal });
+  }
+  return rows.sort((left, right) => left.row.t - right.row.t);
+}
+function chordRunState(row, ordinal, threshold, lowIds) {
+  const sym = typeof row.sym === "string" && row.sym ? row.sym : "N";
+  const beat = finiteNumber2(row.beat) ?? ordinal;
+  const margin = finiteNumber2(row.margin);
+  return {
+    key: sym,
+    value: sym,
+    low: sym !== "N" && (lowIds.has(beat) || margin !== null && margin < threshold)
+  };
+}
+function bassRunState(row) {
+  const named = Object.prototype.hasOwnProperty.call(row, "bass") && typeof row.bass === "string" && row.bass.trim() ? row.bass : null;
+  if (!named) return { key: null, value: null, low: false };
+  const marked = typeof row.lowCertainty === "boolean" ? row.lowCertainty : null;
+  const confidence = finiteNumber2(row.bassConfidence);
+  return {
+    key: named,
+    value: named,
+    low: marked ?? (confidence !== null && confidence < BASS_LOW_CONFIDENCE)
+  };
+}
+function timedRuns(rows, bar, from, to, valueKey, stateOf) {
+  const runs = [];
+  const barEnd = finiteNumber2(bar.endSec);
+  for (const [position, item] of rows.entries()) {
+    const t = item.row.t;
+    const state = stateOf(item.row, item.ordinal);
+    let run3 = runs[runs.length - 1];
+    if (!run3 || run3.key !== state.key) {
+      run3 = { key: state.key, value: state.value, start: t, end: t, beatCount: 0, lowConfidenceBeats: 0 };
+      runs.push(run3);
+    }
+    const nextT = position + 1 < rows.length ? rows[position + 1].row.t : barEnd;
+    run3.end = nextT !== null && barEnd !== null ? Math.min(nextT, barEnd) : nextT ?? barEnd ?? t;
+    if (Math.min(run3.end, to) - Math.max(t, from) > 1e-6) {
+      run3.beatCount++;
+      if (state.low) run3.lowConfidenceBeats++;
+    }
+  }
+  return runs.filter((run3) => run3.beatCount > 0 && Math.min(run3.end, to) - Math.max(run3.start, from) > 1e-6).map((run3) => ({
+    [valueKey]: run3.value,
+    t: round4(run3.start),
+    fromSec: round4(Math.max(run3.start, from)),
+    toSec: round4(Math.min(run3.end, to)),
+    lowConfidence: run3.lowConfidenceBeats > 0,
+    lowConfidenceBeats: run3.lowConfidenceBeats,
+    beatCount: run3.beatCount
+  }));
+}
+function barTimeline(detail, bar, from, to, threshold, lowIds) {
+  const rows = beatRowsForBar(detail, bar);
+  return {
+    chordChanges: timedRuns(rows, bar, from, to, "sym", (row, ordinal) => chordRunState(row, ordinal, threshold, lowIds)),
+    measuredBass: timedRuns(rows, bar, from, to, "name", (row) => bassRunState(row))
+  };
+}
+function queryMusic(detail, range) {
+  if (!detail) return null;
+  const duration = Number(detail.source?.durationSec ?? 0);
+  const startSec = Number(range?.startSec);
+  const endSec = Number(range?.endSec);
+  if (!Number.isFinite(startSec) || !Number.isFinite(endSec)) {
+    throw new Error("music \u533A\u95F4\u67E5\u8BE2\u9700\u8981 range \u7684 startSec \u4E0E endSec\uFF08\u6587\u4EF6\u79D2\uFF0C0 = \u6587\u4EF6\u5F00\u5934\uFF09\u3002");
+  }
+  if (endSec <= startSec) {
+    throw new Error("music \u533A\u95F4\u67E5\u8BE2\u9700\u8981 endSec \u5927\u4E8E startSec\u3002");
+  }
+  const from = Math.max(0, Math.min(startSec, duration));
+  const to = Math.max(0, Math.min(endSec, duration));
+  if (to <= from) {
+    throw new Error(`range \u8D85\u51FA\u97F3\u9891\u8303\u56F4\uFF1A\u8FD9\u6BB5\u97F3\u9891\u957F ${duration.toFixed(2)} \u79D2\u3002`);
+  }
+  const degraded = detail.run?.mode === "harmony-only";
+  const threshold = detail.lowConfidence?.thresholdMargin ?? 0.11;
+  const lowIds = new Set((detail.lowConfidence?.chordBeats ?? []).map(Number).filter(Number.isFinite));
+  const chunks = [];
+  for (const span of spans(detail)) {
+    const amount = overlap(span.from, span.to, from, to);
+    if (amount <= 1e-6) continue;
+    const bar2 = barAt(detail, Math.max(span.from, from));
+    chunks.push({
+      sym: span.row.sym,
+      fromSec: round4(Math.max(span.from, from)),
+      toSec: round4(Math.min(span.to, to)),
+      overlapSec: round4(amount),
+      confidence: span.row.confidence ?? null,
+      margin: span.row.margin ?? null,
+      bar: bar2 ? bar2.index : null,
+      candidates: (span.row.candidates ?? []).map((row) => row.sym)
+    });
+  }
+  const bars = [];
+  const edgeBars = [];
+  const edgeLimit = Math.min(0.35, Math.max(0.08, (to - from) * 0.1));
+  for (const bar2 of detail.bars ?? []) {
+    const amount = overlap(bar2.startSec, bar2.endSec, from, to);
+    if (amount <= 1e-6) continue;
+    const row = {
+      index: bar2.index,
+      startSec: bar2.startSec,
+      endSec: bar2.endSec,
+      chord: bar2.chord,
+      candidates: (bar2.candidates ?? []).map((item) => item.sym),
+      overlapSec: round4(amount),
+      complete: Boolean(bar2.complete),
+      ...bar2.pickup ? { pickup: true } : {},
+      ...!degraded ? barTimeline(detail, bar2, from, to, threshold, lowIds) : {}
+    };
+    if (amount < edgeLimit) edgeBars.push(row);
+    else bars.push(row);
+  }
+  const bass = [];
+  const bassRows = detail.bass ?? [];
+  for (const [index, row] of bassRows.entries()) {
+    if (!row.name) continue;
+    const fromBass = row.t;
+    const toBass = index + 1 < bassRows.length ? bassRows[index + 1].t : duration;
+    if (overlap(fromBass, toBass, from, to) <= 1e-6) continue;
+    bass.push({ name: row.name, t: round4(Math.max(fromBass, from)), confidence: row.confidence ?? null });
+  }
+  const windows = degraded ? detail.windows ?? detail.beats ?? [] : [];
+  const beats = degraded ? windows.filter((row) => row.t >= from && row.t < to) : (detail.beats ?? []).filter((row) => row.t >= from && row.t < to);
+  const thin = beats.filter((row) => row.sym !== "N" && Number(row.margin) < threshold).map((row) => degraded ? row.window : row.beat);
+  const notes = [];
+  if (!chunks.length) notes.push("\u8FD9\u6BB5\u533A\u95F4\u91CC\u6CA1\u6709\u548C\u5F26\u8BB0\u5F55\uFF08\u53EF\u80FD\u662F\u9759\u97F3\u6216\u672A\u914D\u548C\u5F26\uFF09\u3002");
+  if (chunks.some((row) => row.sym === "N")) notes.push(degraded ? "\u533A\u95F4\u91CC\u6709\u88AB\u5224\u5B9A\u4E3A\u9759\u97F3\uFF08\u65E0\u548C\u5F26\uFF09\u7684\u65F6\u95F4\u7A97\u3002" : "\u533A\u95F4\u91CC\u6709\u88AB\u5224\u5B9A\u4E3A\u9759\u97F3\uFF08\u65E0\u548C\u5F26\uFF09\u7684\u62CD\u3002");
+  if (thin.length) notes.push(`\u533A\u95F4\u91CC\u6709 ${thin.length} ${degraded ? "\u4E2A\u65F6\u95F4\u7A97" : "\u62CD"}\u4E24\u4E2A\u5019\u9009\u5206\u5F97\u592A\u8FD1\uFF08margin < ${threshold}\uFF09\uFF0C${degraded ? "\u8FD9\u4E9B\u7A97" : "\u8FD9\u51E0\u62CD"}\u8981\u590D\u542C\u3002`);
+  if (degraded) {
+    notes.push(`\u672A\u6D4B\u51FA\u62CD\u901F\u3001\u62CD\u70B9\u3001\u62CD\u53F7\u6216\u5C0F\u8282\uFF1B\u548C\u5F26\u662F\u6BCF ${Number(detail.run?.windowSec ?? 2).toFixed(2)} \u79D2\u56FA\u5B9A\u7A97\u7684\u5019\u9009\u548C\u58F0\uFF0C\u7A97\u7684\u8D77\u70B9\u6309\u6587\u4EF6\u79D2\u8BA1\uFF0C\u4E0D\u80FD\u5F53\u4F5C\u62CD\u70B9\u6216\u5C0F\u8282\u9996\u62CD\u3002`);
+  }
+  const bar = bars[0] ?? null;
+  const local = keyAt(detail, from);
+  return {
+    range: { startSec: round4(from), endSec: round4(to), origin: "file" },
+    harmonyDegraded: degraded,
+    analysisUnit: degraded ? "fixed-window" : "beat",
+    bar: bar ? { index: bar.index, chord: bar.chord, pickup: Boolean(bar.pickup) } : null,
+    // The range usually covers several bars; naming only the one the start time
+    // happens to land in (by 20 ms, say) answered a different question.
+    barRange: bars.length ? { from: bars[0].index, to: bars[bars.length - 1].index, count: bars.length } : null,
+    edgeBars,
+    edgeLimitSec: round4(edgeLimit),
+    // Whole-song key and the local reading are two different claims, and a song
+    // that tonicises another key for a stretch must not look like a contradiction.
+    key: {
+      global: detail.key?.name ?? null,
+      globalTop3: (detail.key?.top3 ?? []).map((row) => row.key),
+      local: local?.key ?? null,
+      localWindowBeats: local?.windowBeats ?? null,
+      localFromSec: local?.t ?? null,
+      localMargin: local?.margin ?? null
+    },
+    meter: degraded ? {
+      beatsPerBar: null,
+      identified: null,
+      name: null,
+      halfBar: null,
+      macroBeatBpm: null,
+      confidence: null,
+      candidates: null,
+      tempoAmbiguous: null,
+      bpm: null,
+      alternativeBpm: null,
+      note: null
+    } : {
+      beatsPerBar: detail.meter?.beatsPerBar ?? null,
+      identified: Boolean(detail.meter?.identified),
+      name: detail.meter?.meterName ?? null,
+      halfBar: Boolean(detail.meter?.halfBar),
+      macroBeatBpm: detail.meter?.beatsPerBar === 6 && detail.tempo?.bpm ? round4(detail.tempo.bpm / 3 * 10) / 10 : null,
+      confidence: detail.rhythm?.meterConfidence ?? detail.meter?.confidence ?? "insufficient",
+      candidates: (detail.rhythm?.meterCandidates ?? []).map((row) => row.label || row.name),
+      tempoAmbiguous: Boolean(detail.tempo?.ambiguous),
+      bpm: detail.tempo?.bpm ?? null,
+      alternativeBpm: detail.tempo?.alternativeBpm ?? null,
+      note: detail.meter?.credibilityNote ?? null
+    },
+    windowsInRange: degraded ? beats.length : null,
+    chords: chunks,
+    bars,
+    bass,
+    rhythmNote: degraded ? null : detail.tempo?.rhythmNote ?? null,
+    beatsInRange: degraded ? null : beats.length,
+    thinMarginBeats: degraded ? null : thin,
+    thinMarginWindows: degraded ? thin : null,
+    notes
+  };
+}
+function round4(value) {
+  return Math.round(Number(value) * 1e3) / 1e3 || 0;
+}
+function musicLines(summary, options = {}) {
+  if (!summary) return [];
+  const lines = [];
+  if (summary.analysisUnit === "fixed-window") {
+    lines.push(`\u548C\u58F0\u5206\u6790\uFF08\u964D\u7EA7\uFF09\uFF1A\u8282\u62CD\u6A21\u578B\uFF08Beat This!\uFF09\u672A\u5B89\u88C5\uFF0C\u672A\u6D4B\u51FA\u62CD\u901F\u3001\u62CD\u70B9\u3001\u62CD\u53F7\u6216\u5C0F\u8282\uFF1B\u4EC5\u8FD4\u56DE\u6709\u4F9D\u636E\u7684\u8C03\u6027\u3001\u4F4E\u97F3\u53CA\u6BCF ${Number(summary.windowSec).toFixed(2)} \u79D2\u56FA\u5B9A\u65F6\u95F4\u7A97\u7684\u548C\u5F26\u5019\u9009\uFF0C\u6309\u6587\u4EF6\u79D2\u8BA1\uFF0C\u4E0D\u662F\u9010\u62CD\u548C\u58F0\u3002`);
+    for (const note2 of summary.notes ?? []) if (note2 && note2 !== summary.notes?.[0]) lines.push(note2);
+    lines.push(`\u5168\u66F2\u8C03\u6027\uFF1A${summary.key}${summary.keyTop3?.length > 1 ? `\uFF08\u5019\u9009\uFF1A${summary.keyTop3.join(" / ")}\uFF09` : ""}`);
+    if (summary.arrangementNote) lines.push(`\u6BB5\u843D\u7EBF\u7D22\uFF1A${summary.arrangementNote}`);
+    if (options.materialFile) lines.push(`\u548C\u58F0\u8BFB\u7684\u662F\u5DE5\u7A0B\u7D20\u6750 ${options.materialFile}\uFF08\u539F\u59CB\u6587\u4EF6\uFF0C\u672A\u7ECF\u8FC7\u526A\u8F91\u5904\u7406\uFF09\u3002`);
+    else if (summary.sourceKind === "backing") lines.push("\u548C\u58F0\u8BFB\u7684\u662F\u8FD9\u6761\u4EFB\u52A1\u7684\u5206\u8F68\u4F34\u594F\uFF0C\u4E0D\u662F\u539F\u66F2\u6DF7\u97F3\u3002");
+    return lines;
+  }
+  const bpm = summary.bpm ? `${summary.bpm} BPM` : "BPM \u672A\u77E5";
+  const tentative = !summary.meterConfidence || summary.meterConfidence === "tentative" || summary.meterConfidence === "insufficient" || summary.meterConfidence === "unverified";
+  const meter = summary.meterName && !tentative ? `${summary.meterName} \u5C0F\u8282\uFF08\u5F3A\u62CD\u76F8\u4F4D\u4E0E\u6A21\u578B\u62CD\u7F51\u652F\u6301\uFF0C\u672A\u89C1\u53EF\u4FE1\u62CD\u5185\u7EC6\u5206\uFF09` : summary.meterIdentified ? `\u6BCF\u5C0F\u8282 ${summary.beatsPerBar} \u62CD\u4EC5\u4F9B\u53C2\u8003\uFF08\u5206\u7EC4\uFF0C\u4E0D\u662F\u786E\u8BA4\u7684\u62CD\u53F7\uFF09` : `\u6309\u6BCF\u5C0F\u8282 ${summary.beatsPerBar} \u62CD\u9ED8\u8BA4\u5206\u7EC4\uFF0C\u62CD\u53F7\u672A\u8BC6\u522B`;
+  lines.push(`\u97F3\u4E50\u5206\u6790\uFF1A${bpm}\uFF0C${meter}\uFF0C\u5171 ${summary.bars} \u5C0F\u8282 / ${summary.beats} \u62CD${summary.beatsAdded ? `\uFF08\u542B ${summary.beatsAdded} \u4E2A\u8865\u51FA\u7684\u7EC6\u5206\u62CD\uFF09` : ""}`);
+  if (summary.tempoAmbiguous) {
+    lines.push(`\u901F\u5EA6\u6709\u6B67\u4E49\uFF1A\u62A5\u544A ${bpm}${summary.alternativeBpm ? `\uFF0C\u53E6\u4E00\u79CD\u8BFB\u6CD5\u7EA6 ${summary.alternativeBpm} BPM` : ""}${summary.macroBeatCandidateBpm ? `\uFF0C\u6309\u6BCF\u5C0F\u8282\u4E24\u5927\u62CD\u7EA6 ${summary.macroBeatCandidateBpm} BPM` : ""}\u3002`);
+    if (summary.rhythmNote) lines.push(`\u8282\u594F\u4F9D\u636E\uFF1A${summary.rhythmNote}`);
+    else lines.push("\u4E24\u8005\u53EA\u5DEE\u500D\u901F\uFF0C\u9700\u8981\u6309\u4E50\u53E5\u6216\u5C0F\u8282\u957F\u5EA6\u590D\u542C\u51B3\u5B9A\uFF0C\u4E0D\u5E94\u628A\u62A5\u544A\u503C\u5F53\u6210\u552F\u4E00\u901F\u5EA6\u3002");
+  }
+  if (summary.macroBeatBpm) {
+    lines.push(`\u901F\u5EA6\u8BFB\u6CD5\uFF1A${bpm} \u662F\u6BCF\u62CD\uFF08\u516B\u5206\u7EC6\u5206\uFF09\u7684\u901F\u5EA6\uFF1B\u6BCF\u5C0F\u8282\u6309\u4E24\u5927\u62CD\u7B97\uFF0C\u662F ${summary.macroBeatBpm}\u2014\u20146/8 \u91CC\u8FD9\u4E24\u4E2A\u6570\u5B57\u8BF4\u7684\u662F\u540C\u4E00\u4EF6\u4E8B\uFF0C\u522B\u6DF7\u3002`);
+  }
+  if (summary.meterConfidence === "supported" && summary.subdivision?.isSubdivision === false) {
+    lines.push("\u8282\u594F\u4F9D\u636E\uFF1A\u5F3A\u62CD\u76F8\u4F4D\u7A33\u5B9A\uFF0C\u672A\u53D1\u73B0\u91CD\u590D\u7684\u5185\u90E8\u7EC6\u5206\u8D77\u97F3\uFF1B4/4 \u6216 3/4 \u7684\u62CD\u53F7\u4ECD\u6309\u6A21\u578B\u5F3A\u62CD\u6807\u8BB0\u8BFB\u53D6\u3002");
+  }
+  if (summary.meterConfidence === "tentative") {
+    const names = (summary.meterCandidates ?? []).map((row) => row.label || row.name).filter(Boolean);
+    lines.push(`\u62CD\u53F7\u4E0D\u786E\u5B9A\uFF1A${summary.meterName || summary.beatsPerBar + " \u62CD"} \u53EA\u662F\u5F53\u524D\u53C2\u8003\u5206\u7EC4\uFF0C\u4E0D\u80FD\u4F5C\u4E3A\u5B9A\u8BBA\u3002${summary.subdivision?.isSubdivision ? (summary.rhythmNote || "").split("\u3002")[0] + "\u3002" : ""}`);
+    if (names.length) lines.push(`\u62CD\u53F7\u5019\u9009\uFF1A${names.join(" / ")}\uFF08\u5747\u9700\u590D\u542C\uFF0C\u672A\u786E\u8BA4\uFF09`);
+  } else if (summary.meterConfidence === "insufficient" || summary.meterConfidence === "unverified") {
+    lines.push("\u62CD\u53F7\u4E0D\u786E\u5B9A\uFF1A\u6CA1\u6709\u8DB3\u591F\u7684\u5F3A\u62CD\u4E0E\u8D77\u97F3\u8BC1\u636E\uFF0C\u5F53\u524D\u5C0F\u8282\u53EA\u662F\u9ED8\u8BA4\u53EF\u8BD5\u542C\u7684\u5206\u7EC4\uFF0C\u4E0D\u662F\u786E\u8BA4\u7684\u62CD\u53F7\u3002");
+    const names = (summary.meterCandidates ?? []).map((row) => row.label || row.name).filter(Boolean);
+    if (names.length && !summary.meterIdentified) lines.push(`\u62CD\u53F7\u5019\u9009\uFF1A${names.join(" / ")}\uFF08\u5747\u672A\u786E\u8BA4\uFF09`);
+  }
+  if (summary.notes?.[0]) lines.push(summary.notes[0]);
+  lines.push(`\u5168\u66F2\u8C03\u6027\uFF1A${summary.key}${summary.keyTop3?.length > 1 ? `\uFF08\u5019\u9009\uFF1A${summary.keyTop3.join(" / ")}\uFF09` : ""}`);
+  if (summary.firstBars?.length) {
+    const bars = summary.firstBars.map((bar) => `${bar.pickup ? "\u5F31\u8D77" : `\u7B2C${bar.index}\u5C0F\u8282`} ${bar.chord}`).join(" | ");
+    lines.push(`\u5F00\u5934\u5C0F\u8282\uFF1A${bars}`);
+  }
+  if (summary.sections?.length) {
+    const rows = summary.sections.slice(0, 8).map((row) => `${row.startSec.toFixed(0)}\u2013${row.endSec.toFixed(0)}s ${row.cue}\uFF08${Math.round(row.levelDb)} dBFS\uFF09`);
+    lines.push(`\u6BB5\u843D\u7EBF\u7D22\uFF1A${rows.join("\uFF1B")}${summary.sections.length > 8 ? " \u2026" : ""}`);
+    lines.push("\uFF08\u6309\u9891\u6BB5\u80FD\u91CF\u4E0E\u7535\u5E73\u53D8\u5316\u5207\u5206\uFF0C\u53EA\u8BF4\u660E\u80FD\u91CF\u843D\u5728\u4F4E/\u4E2D/\u9AD8\u9891\uFF0C\u4E0D\u6307\u8BA4\u5177\u4F53\u4E50\u5668\u3002\uFF09");
+  }
+  if (summary.tailNoBeatSec && summary.tailNoBeatSec > 2) {
+    lines.push(`\u6700\u540E\u4E00\u62CD\u5728 ${(summary.durationSec - summary.tailNoBeatSec).toFixed(2)}s\uFF0C\u4E4B\u540E\u8FD8\u6709 ${summary.tailNoBeatSec.toFixed(1)}s \u6CA1\u6709\u68C0\u51FA\u62CD\u70B9\uFF1B\u6CA1\u6709\u62CD\u70B9\u4E0D\u7B49\u4E8E\u9759\u97F3\uFF08\u4E5F\u53EF\u80FD\u662F\u5EF6\u97F3\u6216\u6CA1\u6709\u8282\u62CD\u7684\u6BB5\u843D\uFF09\uFF0C\u8FD9\u91CC\u53EA\u8BB0\u5F55\u8FD9\u4E00\u70B9\uFF0C\u4E0D\u5BF9\u5185\u5BB9\u4E0B\u5224\u65AD\uFF0C\u8FD9\u6BB5\u4E5F\u6CA1\u6709\u7B97\u6210\u5C0F\u8282\u3002`);
+  }
+  if (options.materialFile) lines.push(`\u548C\u58F0\u8BFB\u7684\u662F\u5DE5\u7A0B\u7D20\u6750 ${options.materialFile}\uFF08\u539F\u59CB\u6587\u4EF6\uFF0C\u672A\u7ECF\u8FC7\u526A\u8F91\u5904\u7406\uFF09\u3002`);
+  else if (summary.sourceKind === "backing") lines.push("\u548C\u58F0\u8BFB\u7684\u662F\u8FD9\u6761\u4EFB\u52A1\u7684\u5206\u8F68\u4F34\u594F\uFF0C\u4E0D\u662F\u539F\u66F2\u6DF7\u97F3\u3002");
+  else if (summary.sourceKind === "input") lines.push("\u548C\u58F0\u8BFB\u7684\u662F\u8F93\u5165\u6587\u4EF6\u672C\u8EAB\uFF1B\u5982\u679C\u5B83\u662F\u6DF7\u97F3\uFF0C\u4E3B\u5531\u4F1A\u5E72\u6270\u548C\u5F26\u5224\u65AD\u3002");
+  if (summary.lowConfidenceBeats) {
+    const share = summary.beats ? Math.round(summary.lowConfidenceBeats / summary.beats * 100) : null;
+    lines.push(`\u4F4E\u628A\u63E1\u62CD\uFF1A${summary.lowConfidenceBeats}/${summary.beats} \u62CD${share !== null ? `\uFF08${share}%\uFF09` : ""}\u2014\u2014\u8FD9\u4E00\u9879\u8861\u91CF\u7684\u662F\u4E24\u4E2A\u5019\u9009\u5206\u5F97\u591A\u5F00\uFF0C\u7814\u7A76\u91CC\u5C31\u4EE5\u504F\u4FDD\u5B88\u8457\u79F0\uFF0C\u53EA\u4F5C\u590D\u542C\u7EBF\u7D22\uFF1B\u8FD9\u4EFD\u7D20\u6750\u7684\u8FB9\u9645\u6574\u4F53\u504F\u7D27\u65F6\uFF0C\u4EE5\u6BCF\u5C0F\u8282\u7684\u5019\u9009\u6E05\u5355\u4E3A\u53C2\u8003\u66F4\u7A33\uFF0C\u9010\u62CD\u660E\u7EC6\u91CC\u6BCF\u62CD\u90FD\u6807\u7740\u3002`);
+  }
+  return lines;
+}
+function queryLowMark(run3) {
+  if (!run3.lowConfidence) return "";
+  return run3.beatCount > 0 && run3.lowConfidenceBeats < run3.beatCount ? "\u3014\u90E8\u5206\u4F4E\u628A\u63E1\u3015" : "\u3014\u4F4E\u628A\u63E1\u3015";
+}
+function runStartText(run3) {
+  const onset = finiteNumber2(run3.t);
+  return onset !== null && onset < run3.fromSec - 5e-4 ? `${run3.fromSec.toFixed(2)} \u627F\u63A5\uFF08\u59CB\u4E8E ${onset.toFixed(2)}\uFF09` : `${run3.fromSec.toFixed(2)}`;
+}
+function timelineList(runs, maxRuns, render) {
+  const shown = runs.slice(0, maxRuns).map(render);
+  if (runs.length > maxRuns) shown.push(`\u2026\uFF08\u53E6 ${runs.length - maxRuns} \u5904\uFF0C\u89C1\u9010\u62CD\u660E\u7EC6\uFF09`);
+  return shown.join(" \u2192 ");
+}
+function queryBarLine(bar, maxRuns) {
+  const label = bar.pickup ? "\u5F31\u8D77" : `\u7B2C${bar.index}\u5C0F\u8282`;
+  const parts = [`\u3000${label} ${bar.startSec.toFixed(2)}\u2013${bar.endSec.toFixed(2)}s`];
+  const changes = Array.isArray(bar.chordChanges) ? bar.chordChanges : [];
+  if (changes.length) {
+    parts.push(`\u548C\u5F26\uFF1A${timelineList(changes, maxRuns, (run3) => `${runStartText(run3)} ${run3.sym === "N" ? "\u65E0\u548C\u5F26" : run3.sym}${queryLowMark(run3)}`)}`);
+  } else {
+    const chord = bar.chord === "N" ? "\u65E0\u548C\u5F26" : bar.chord || "\u672A\u6D4B\u51FA";
+    parts.push(`\u548C\u5F26\uFF1A${chord}`);
+  }
+  const bass = Array.isArray(bar.measuredBass) ? bar.measuredBass : [];
+  if (bass.length) {
+    parts.push(`\u5B9E\u6D4B\u4F4E\u97F3\uFF1A${timelineList(bass, maxRuns, (run3) => `${runStartText(run3)} ${run3.name ?? "\u672A\u6D4B\u51FA"}${queryLowMark(run3)}`)}`);
+  } else {
+    parts.push("\u5B9E\u6D4B\u4F4E\u97F3\uFF1A\u672A\u6D4B\u51FA");
+  }
+  if (bar.candidates?.length > 1) parts.push(`\u672C\u5C0F\u8282\u5019\u9009\uFF1A${bar.candidates.join(" / ")}`);
+  return parts.join("\uFF5C");
+}
+function musicQueryLines(query, options = {}) {
+  if (!query) return [];
+  const lines = [];
+  const span = `${query.range.startSec.toFixed(2)}\u2013${query.range.endSec.toFixed(2)}s`;
+  const firstBar = query.bars?.[0] ?? null;
+  const lastBar = query.bars?.[query.bars.length - 1] ?? null;
+  const barLabel = (bar) => bar?.pickup ? "\u5F31\u8D77" : `\u7B2C${bar.index}\u5C0F\u8282`;
+  let rangeText2 = "\u533A\u95F4\u5185\u6CA1\u6709\u5B8C\u6574\u5C0F\u8282";
+  if (firstBar && lastBar) {
+    rangeText2 = firstBar === lastBar ? `\u8986\u76D6${barLabel(firstBar)}\uFF0C\u5171 1 \u4E2A` : `\u8986\u76D6${firstBar.pickup ? "\u5F31\u8D77\u81F3" : ""}${firstBar.pickup ? barLabel(lastBar) : `\u7B2C${firstBar.index}\u2013${lastBar.index}\u5C0F\u8282`}\uFF0C\u5171 ${query.barRange.count} \u4E2A`;
+  }
+  if (query.harmonyDegraded) {
+    lines.push(`${span}\uFF08\u65E0\u8282\u62CD\u6A21\u578B\uFF1A\u4EE5\u4E0B\u4E3A\u56FA\u5B9A\u65F6\u95F4\u7A97\u548C\u58F0\uFF0C\u7A97\u8D77\u70B9\u662F\u6587\u4EF6\u79D2\uFF0C\u672A\u8BA1\u7B97\u5C0F\u8282\u6216\u5C0F\u8282\u62CD\u53F7\uFF09`);
+  } else {
+    lines.push(`${span}\uFF08${rangeText2}\uFF09`);
+  }
+  const requestedBars = Number(options?.maxBars);
+  const maxBars = Number.isFinite(requestedBars) && requestedBars >= 1 ? Math.floor(requestedBars) : DEFAULT_QUERY_BARS;
+  const requestedRuns = Number(options?.maxRuns);
+  const maxRuns = Number.isFinite(requestedRuns) && requestedRuns >= 1 ? Math.floor(requestedRuns) : DEFAULT_QUERY_RUNS;
+  let lowMarked = false;
+  if (query.bars?.length) {
+    const shown = query.bars.slice(0, maxBars);
+    for (const bar of shown) {
+      if (bar.chordChanges?.some((run3) => run3.lowConfidence) || bar.measuredBass?.some((run3) => run3.lowConfidence)) lowMarked = true;
+      lines.push(queryBarLine(bar, maxRuns));
+    }
+    const omitted = query.bars.length - shown.length;
+    if (omitted > 0) {
+      const first = query.bars[shown.length];
+      const last = query.bars[query.bars.length - 1];
+      const firstLabel = first.pickup ? "\u5F31\u8D77" : `\u7B2C${first.index}\u5C0F\u8282`;
+      const lastLabel = last.pickup ? "\u5F31\u8D77" : `\u7B2C${last.index}\u5C0F\u8282`;
+      lines.push(`\u3000\u2026\u2026\u5176\u4F59 ${omitted} \u4E2A\u8986\u76D6\u5C0F\u8282\u672A\u5C55\u5F00\uFF08${firstLabel}\u81F3${lastLabel}\uFF0C\u4ECE ${first.startSec.toFixed(2)}s \u8D77\uFF09\uFF1B\u8BF7\u628A range \u7F29\u5230\u76EE\u6807\u4E50\u53E5\uFF0C\u5B8C\u6574\u8BFB\u6570\u4ECD\u5728 bars \u4E0E\u660E\u7EC6\u91CC\u3002`);
+    }
+  }
+  if (query.edgeBars?.length) {
+    const edges = query.edgeBars.map((bar) => `\u7B2C${bar.index}\u5C0F\u8282 ${bar.startSec.toFixed(2)}\u2013${bar.endSec.toFixed(2)}s\uFF08\u53EA\u843D\u5728\u533A\u95F4\u91CC ${bar.overlapSec.toFixed(2)}s\uFF09`).join("\u3001");
+    lines.push(`\u64E6\u8FB9\u4E0D\u8BA1\u5165\uFF1A${edges}\u2014\u2014\u8D85\u8FC7 ${query.edgeLimitSec}s \u624D\u7B97\u8FD9\u4E00\u6BB5\u7684\u5C0F\u8282\u3002`);
+  }
+  const hasTimeline = query.bars?.some((bar) => Array.isArray(bar.chordChanges) || Array.isArray(bar.measuredBass));
+  if (!hasTimeline) {
+    if (query.chords.length) {
+      const parts = query.chords.map((row) => `${row.sym}${row.toSec > row.fromSec ? `\uFF08${row.fromSec.toFixed(2)}\u2013${row.toSec.toFixed(2)}s\uFF09` : ""}`);
+      lines.push(`\u548C\u5F26\uFF1A${parts.join(" \u2192 ")}`);
+      const withCandidates = query.chords.find((row) => row.candidates?.length > 1);
+      if (withCandidates) lines.push(`\u9010\u62CD\u5019\u9009\uFF1A${withCandidates.candidates.join(" / ")}`);
+    }
+    if (query.bass.length) lines.push(`\u4F4E\u97F3\uFF1A${query.bass.map((row) => row.name).join(" / ")}`);
+  } else if (lowMarked) {
+    lines.push("\u4F4E\u628A\u63E1\u6807\u8BB0\uFF1A\u3014\u4F4E\u628A\u63E1\u3015\u8868\u793A\u8BE5\u6BB5\u8BFB\u6570\u6574\u4F53\u628A\u63E1\u4E0D\u8DB3\uFF0C\u3014\u90E8\u5206\u4F4E\u628A\u63E1\u3015\u8868\u793A\u5176\u4E2D\u90E8\u5206\u62CD\u628A\u63E1\u4E0D\u8DB3\uFF1B\u548C\u5F26\u4E0E\u5B9E\u6D4B\u4F4E\u97F3\u5206\u522B\u5224\u65AD\uFF0C\u4ECD\u6309\u539F\u8BFB\u6570\u62A5\u544A\uFF0C\u5747\u987B\u590D\u542C\u3002");
+  }
+  lines.push(`\u8C03\u6027\uFF1A\u5168\u66F2 ${query.key.global}${query.key.globalTop3?.length > 1 ? `\uFF08\u5019\u9009 ${query.key.globalTop3.join(" / ")}\uFF09` : ""}\uFF1B` + (query.key.local ? `\u8FD9\u4E00\u6BB5\u9644\u8FD1\u7684\u5C40\u90E8\u4F30\u8BA1 ${query.key.local}\uFF08${query.key.localWindowBeats} \u62CD\u7A97\u53E3${query.key.localFromSec !== null ? `\uFF0C\u4ECE ${query.key.localFromSec.toFixed(2)}s \u8D77` : ""}\uFF09` : "\u8FD9\u4E00\u6BB5\u6CA1\u6709\u8DB3\u591F\u7684\u5C40\u90E8\u8C03\u6027\u4F30\u8BA1") + "\u2014\u2014\u5C40\u90E8\u4E0E\u5168\u66F2\u4E0D\u540C\u662F\u6B63\u5E38\u7684\uFF08\u79BB\u8C03\u6216\u8F6C\u8C03\u6BB5\u843D\uFF09\uFF0C\u4E24\u8005\u4E0D\u8981\u6DF7\u4E3A\u4E00\u8C08\u3002");
+  if (query.meter.beatsPerBar === null) lines.push("\u5C0F\u8282\u62CD\u53F7\uFF1A\u672A\u8BA1\u7B97\uFF08\u7F3A\u5C11\u8282\u62CD\u6A21\u578B\uFF1B\u548C\u5F26\u6765\u81EA\u56FA\u5B9A\u65F6\u95F4\u7A97\uFF0C\u4E0D\u4EE3\u8868\u5C0F\u8282\uFF09\u3002");
+  else if (query.meter.confidence === "supported" && query.meter.name) {
+    lines.push(`\u5C0F\u8282\u62CD\u53F7\uFF1A${query.meter.name}\uFF08${query.meter.beatsPerBar} \u62CD/\u5C0F\u8282\uFF0C\u5F3A\u62CD\u76F8\u4F4D\u4E0E\u5747\u5300\u62CD\u7F51\u652F\u6301\uFF09\u3002`);
+  } else {
+    const guess = query.meter.identified ? query.meter.name ?? `${query.meter.beatsPerBar} \u62CD\uFF08\u534A\u5C0F\u8282\u5206\u7EC4\uFF09` : "\u672A\u8BC6\u522B";
+    lines.push(`\u5C0F\u8282\u62CD\u53F7\uFF1A\u4E0D\u786E\u5B9A\uFF1B\u5F53\u524D\u53EA\u6309 ${guess} \u5206\u7EC4\uFF08${query.meter.beatsPerBar} \u62CD/\u5C0F\u8282\uFF09\uFF0C\u4E0D\u662F\u786E\u8BA4\u7684\u62CD\u53F7\u3002`);
+    if (query.meter.note) lines.push(`\u62CD\u53F7\u4F9D\u636E\uFF1A${query.meter.note}`);
+    if (query.rhythmNote) lines.push(`\u8282\u594F\u8BC1\u636E\uFF1A${query.rhythmNote}`);
+    if (query.meter.candidates?.length) lines.push(`\u62CD\u53F7\u5019\u9009\uFF1A${query.meter.candidates.join(" / ")}\uFF08\u5747\u672A\u786E\u8BA4\uFF09\u3002`);
+  }
+  if (query.meter.tempoAmbiguous) {
+    lines.push(`\u901F\u5EA6\u6709\u6B67\u4E49\uFF1A\u62A5\u544A ${query.meter.bpm} BPM${query.meter.alternativeBpm ? `\uFF0C\u53E6\u4E00\u79CD\u8BFB\u6CD5\u7EA6 ${query.meter.alternativeBpm} BPM` : ""}\uFF1B\u4E0D\u80FD\u53EA\u53D6\u4E00\u4E2A\u8BFB\u6570\u3002`);
+  }
+  if (query.meter.macroBeatBpm) {
+    lines.push(`6/8 \u7684\u901F\u5EA6\u8BFB\u6CD5\uFF1A\u6BCF\u62CD\uFF08\u516B\u5206\u7EC6\u5206\uFF09${query.meter.macroBeatBpm * 3}\uFF0C\u6BCF\u5C0F\u8282\u4E24\u5927\u62CD\u662F ${query.meter.macroBeatBpm}\u2014\u2014\u540C\u4E00\u4E2A\u901F\u5EA6\u7684\u4E24\u79CD\u8BF4\u6CD5\u3002`);
+  }
+  for (const note2 of query.notes ?? []) lines.push(note2);
+  return lines;
+}
+
+// src/audio/ears-perform.js
+import { existsSync as existsSync10, readFileSync as readFileSync8 } from "node:fs";
+import { join as join13 } from "node:path";
+var PERFORM_SCHEMA = "anyaudio-perform-v1";
+var PERFORM_LABEL = { missing: "\u6CA1\u594F", late: "\u8FDF\u5230", early: "\u62A2\u62CD", extra: "\u591A\u51FA\u8D77\u97F3", pitch: "\u97F3\u9AD8\u4E0D\u7B26", drum: "\u9F13\u4EF6\u4E0D\u7B26", unknown: "\u65E0\u6CD5\u5224\u65AD", tempo: "\u901F\u5EA6", drift: "\u6F02\u79FB" };
+var KIND_LABEL = PERFORM_LABEL;
+function readPerformDetail(dir) {
+  if (!dir) return null;
+  const path6 = join13(dir, "perform.json");
+  if (!existsSync10(path6)) return null;
+  try {
+    const detail = JSON.parse(readFileSync8(path6, "utf8"));
+    return detail?.schema === PERFORM_SCHEMA ? detail : null;
+  } catch {
+    return null;
+  }
+}
+function compactTrack(track) {
+  return {
+    name: track.name,
+    kind: track.kind ?? "melodic",
+    raw: track.raw ?? 0,
+    covered: track.covered ?? 0,
+    unsupported: track.unsupported ?? 0,
+    dropped: track.dropped ?? 0,
+    coveredNotes: track.coveredNotes ?? 0,
+    notes: track.notes ?? (track.attacks ?? 0),
+    unsupportedReasons: track.unsupportedReasons ?? {},
+    note: track.note ?? null,
+    verdicts: track.verdicts ?? null,
+    pitch: track.pitch ?? null,
+    drum: track.drum ?? null,
+    outOfRange: track.outOfRange ?? 0,
+    source: track.source ?? null,
+    sourceKind: track.sourceKind ?? null,
+    preset: track.preset ?? track.presetName ?? null,
+    instrument: typeof track.instrument === "object" && track.instrument ? track.instrument.name ?? track.instrument.presetName ?? null : track.instrument ?? null,
+    abplDefault: track.abplDefault === true,
+    octave: track.octave ?? null
+  };
+}
+function performSummary(detail) {
+  if (!detail) return null;
+  const summary = detail.summary ?? {};
+  return {
+    score: detail.score?.title ?? null,
+    tracks: (detail.score?.tracks ?? []).map((track) => track.name),
+    durationSec: detail.audio?.durationSec ?? null,
+    sourceKind: detail.audio?.kind ?? detail.sourceKind ?? null,
+    attacks: summary.attacks ?? 0,
+    heard: summary.heard ?? 0,
+    late: summary.late ?? 0,
+    early: summary.early ?? 0,
+    missing: summary.missing ?? 0,
+    extraOnsets: summary.extraOnsets ?? 0,
+    pitchIssues: summary.pitchIssues ?? 0,
+    pitchAffectedNotes: summary.pitchAffectedNotes ?? summary.pitchIssues ?? 0,
+    pitchSystemicFindings: summary.pitchSystemicFindings ?? 0,
+    pitchSystemicNotes: summary.pitchSystemicNotes ?? 0,
+    drumIssues: summary.drumIssues ?? 0,
+    drumCovered: summary.drumCovered ?? 0,
+    drumUnknown: summary.drumUnknown ?? 0,
+    octaveChecked: summary.octaveChecked ?? 0,
+    octaveIssues: summary.octaveIssues ?? 0,
+    octaveAffectedNotes: summary.octaveAffectedNotes ?? summary.octaveIssues ?? 0,
+    octaveStatus: summary.octaveStatus ?? null,
+    octaveSource: summary.octaveSource ?? null,
+    octaveConvention: summary.octaveConvention ?? null,
+    octaveWholeTrack: Boolean(summary.octaveWholeTrack),
+    pitchCovered: summary.pitchCovered ?? 0,
+    pitchUnknown: summary.pitchUnknown ?? 0,
+    unknown: summary.unknown ?? 0,
+    reliability: summary.reliability ?? "ok",
+    timingMode: summary.timingMode ?? detail.alignment?.timingMode ?? null,
+    heardRatio: summary.heardRatio ?? null,
+    offsetSec: detail.alignment?.offsetSec ?? null,
+    offsetConfidence: detail.alignment?.confidence ?? null,
+    driftSecPerMinute: detail.alignment?.driftSecPerMinute ?? null,
+    windows: (detail.alignment?.windows ?? []).length,
+    tempoRatio: detail.alignment?.tempo?.ratio ?? null,
+    scoreIntervalSec: detail.alignment?.tempo?.scoreIntervalSec ?? null,
+    measuredIntervalSec: detail.alignment?.tempo?.measuredIntervalSec ?? null,
+    tempoBasis: detail.alignment?.tempo?.basis ?? "attackSpacing",
+    // Never derived from beats: this check sees attack spacing, not musical BPM.
+    scoreBpm: null,
+    measuredBpm: null,
+    notes: [detail.alignment?.note].filter(Boolean),
+    limits: detail.limits ?? [],
+    firstIssues: (detail.issues ?? []).slice(0, 10),
+    coverage: detail.coverage ?? null,
+    trackReports: (detail.tracks ?? []).map(compactTrack),
+    warnings: detail.warnings ?? [],
+    sourceInfo: detail.sourceInfo ?? null
+  };
+}
+function verdictCounts(track) {
+  const v = track?.verdicts ?? {};
+  return `\u6309\u65F6 ${v.heard ?? 0}\u3001\u8FDF\u5230 ${v.late ?? 0}\u3001\u62A2\u62CD ${v.early ?? 0}\u3001\u6CA1\u594F ${v.missing ?? 0}\u3001\u65E0\u6CD5\u5224\u65AD ${v.unknown ?? 0}`;
+}
+function performLines(value) {
+  if (!value) return [];
+  const summary = value.schema ? performSummary(value) : value;
+  const lines = [];
+  if (summary.reliability === "low") {
+    lines.push(`\u6F14\u594F\u6838\u67E5\uFF1A\u8FD9\u4E00\u6BB5\u97F3\u9891\u4E0D\u592A\u9002\u5408\u6309\u8D77\u97F3\u6838\u5BF9\uFF08\u53EA\u6709 ${Math.round((summary.heardRatio ?? 0) * 100)}% \u7684\u8D77\u97F3\u627E\u5230\u843D\u70B9\uFF09\uFF0C\u4E0B\u9762\u7684\u65F6\u95F4\u4E0E\u6F0F\u594F\u53EA\u4F5C\u7EBF\u7D22\u3002`);
+  }
+  lines.push(`\u6F14\u594F\u6838\u67E5\uFF1A\u8C31\u9762\u300A${summary.score ?? "\u672A\u547D\u540D"}\u300B${summary.tracks?.length ? `\uFF08${summary.tracks.join(" / ")}\uFF09` : ""} \u5BF9 ${summary.sourceKind === "backing" ? "\u5206\u8F68\u4F34\u594F" : "\u8F93\u5165\u97F3\u9891"}`);
+  lines.push(`\u8D77\u97F3 ${summary.attacks} \u5904\uFF1A\u6309\u65F6 ${summary.heard}\uFF0C\u8FDF\u5230 ${summary.late}\uFF0C\u62A2\u62CD ${summary.early}\uFF0C\u6CA1\u594F ${summary.missing}\uFF0C\u591A\u51FA ${summary.extraOnsets}\uFF0C\u97F3\u9AD8\u4E0D\u7B26 ${summary.pitchIssues}${summary.drumIssues ? `\uFF0C\u9F13\u4EF6\u4E0D\u7B26 ${summary.drumIssues}` : ""}\uFF0C\u65E0\u6CD5\u5224\u65AD ${summary.unknown}`);
+  lines.push(`\u6574\u4F53\u504F\u79FB\uFF1A${summary.offsetSec === null || summary.offsetSec === void 0 ? "\u672A\u6D4B\u51FA" : `${summary.offsetSec >= 0 ? "+" : ""}${Math.round(summary.offsetSec * 1e3)} \u6BEB\u79D2`}${summary.driftSecPerMinute ? `\uFF0C\u6F02\u79FB ${summary.driftSecPerMinute > 0 ? "+" : ""}${summary.driftSecPerMinute} \u79D2/\u5206\u949F` : ""}${summary.offsetConfidence !== null && summary.offsetConfidence !== void 0 && Number(summary.windows ?? 0) > 0 ? `\uFF08${summary.windows} \u4E2A\u7A97\u53E3\uFF09` : ""}${summary.tempoRatio && Math.abs(summary.tempoRatio - 1) > 0.015 ? `\uFF0C\u901F\u5EA6\u7EA6\u4E3A\u8C31\u9762\u7684 ${summary.tempoRatio} \u500D` : ""}${summary.notes?.[0] ? `\u2014\u2014${summary.notes[0]}` : ""}`);
+  const reports = summary.trackReports ?? [];
+  if (reports.length) {
+    lines.push("\u9010\u8F68\u8986\u76D6\uFF1A");
+    for (const track of reports) {
+      const kind = track.kind && track.kind !== "melodic" ? `\uFF08${track.kind === "drums" ? "\u9F13\u7EC4" : track.kind}\uFF09` : "";
+      lines.push(`\u3000\u300C${track.name}\u300D${kind}\uFF1A\u8C31\u9762\u539F\u59CB ${track.raw ?? 0} \u9879\uFF0C\u8986\u76D6 ${track.covered ?? 0}${track.unsupported ? `\uFF0C\u672A\u652F\u6301 ${track.unsupported}` : ""}${track.outOfRange ? `\uFF0C\u97F3\u9891\u8303\u56F4\u5916 ${track.outOfRange}` : ""}\uFF1B${verdictCounts(track)}`);
+      if (track.unsupportedReasons && Object.keys(track.unsupportedReasons).length) {
+        const said = Object.entries(track.unsupportedReasons).map(([reason, count]) => `${reason}\xD7${count}`).join("\uFF0C");
+        lines.push(`\u3000\u3000\u672A\u652F\u6301\u7684\u539F\u56E0\uFF1A${said}`);
+      }
+      if (track.pitch) lines.push(`\u3000\u3000\u97F3\u9AD8\uFF1A${track.pitch}`);
+      if (track.octave?.note) {
+        const origin = `\u6765\u6E90 ${track.source ?? "\u672A\u8BB0\u5F55"}\uFF1B\u9884\u8BBE ${track.preset ?? "\u672A\u6307\u5B9A\uFF08\u9ED8\u8BA4\uFF09"}${track.instrument ? `\uFF1B\u4E50\u5668 ${track.instrument}` : ""}`;
+        lines.push(`\u3000\u3000\u5B9E\u9645\u57FA\u9891\u4E0E\u97F3\u6E90\uFF1A${track.octave.note}`);
+        if (!String(track.octave.note).includes("\u6765\u6E90 ")) lines.push(`\u3000\u3000\u97F3\u6E90\u4F9D\u636E\uFF1A${origin}`);
+        if (track.octave.wholeTrack) lines.push(`\u3000\u3000\u8303\u56F4\uFF1A\u6574\u8F68\u56FA\u5B9A\u97F3\u533A\u504F\u79FB\uFF08${track.octave.octaveObserved ?? track.octave.observedNotes} \u4E2A\u53EF\u6838\u5B9E\u5355\u97F3\uFF09\uFF0C\u6309\u4E00\u9879\u7CFB\u7EDF\u6027\u53D1\u73B0\u62A5\u544A\uFF0C\u4E0D\u662F\u5355\u4E2A\u97F3\u5076\u7136\u594F\u504F\u3002`);
+      }
+      if (track.drum) lines.push(`\u3000\u3000\u9F13\u7EC4\uFF1A${track.drum}`);
+      if (track.note) lines.push(`\u3000\u3000${track.note}`);
+    }
+  }
+  if (summary.warnings?.length) for (const warning of summary.warnings.slice(0, 6)) lines.push(`\u6CE8\u610F\uFF1A${warning}`);
+  const issues = summary.firstIssues ?? [];
+  if (!issues.length) lines.push("\u8FD9\u4E00\u904D\u6CA1\u6709\u53D1\u73B0\u53EF\u5224\u5B9A\u7684\u504F\u5DEE\u3002");
+  const groupedWholeTrack = /* @__PURE__ */ new Set();
+  for (const issue of issues.slice(0, 12)) {
+    const label = KIND_LABEL[issue.kind] ?? issue.kind;
+    if (issue.pitchKind === "octave" && issue.scope === "track") {
+      const key = `${issue.track ?? ""}\0${issue.octaveDeviationSemitones}`;
+      if (groupedWholeTrack.has(key)) continue;
+      groupedWholeTrack.add(key);
+      const group = (summary.trackReports ?? []).find((track) => track.name === issue.track)?.octave;
+      const count = issue.affectedNotes ?? group?.octaveAffectedNotes ?? group?.octaveObserved ?? 1;
+      const when2 = issue.time !== void 0 ? `${Number(issue.time).toFixed(2)}s \u8D77` : "";
+      lines.push(`\u3000${when2} ${label}\xB7\u6574\u8F68\u56FA\u5B9A\u516B\u5EA6\uFF08${issue.track ?? "\u5F53\u524D\u8F68"}\uFF0C\u5171 ${count} \u4E2A\u97F3\u5408\u5E76\u62A5\u544A\uFF09`);
+      lines.push(`\u3000\u3000\u9884\u671F ${issue.expected}\uFF0C\u5B9E\u6D4B ${issue.measured}\uFF1B${issue.detail ?? ""}`);
+      continue;
+    }
+    const when = issue.time !== void 0 ? `${Number(issue.time).toFixed(2)}s` : "";
+    const parts = [`${when} ${label}${issue.track ? `\uFF08${issue.track}\uFF09` : ""}`];
+    if (issue.kind === "pitch" || issue.kind === "drum") {
+      parts.push(`\u9884\u671F ${issue.expected}\uFF0C\u5B9E\u6D4B ${issue.measured}`);
+    } else if (issue.kind === "late" || issue.kind === "early") {
+      parts.push(`\u5B9E\u6D4B ${issue.measured}`);
+    }
+    parts.push(issue.detail ?? "");
+    lines.push(`\u3000${parts.filter(Boolean).join("\uFF1B")}`);
+  }
+  for (const limit of summary.limits.slice(0, 4)) lines.push(`\u6CE8\u610F\uFF1A${limit}`);
+  if ((summary.tracks?.length ?? 0) > 1) {
+    lines.push("\u63D0\u793A\uFF1A\u82E5\u672C\u7248\u591A\u8F68\u8C31\u5C1A\u672A\u6838\u5BF9\uFF0C\u5355\u72EC\u8C03\u7528 score_coord \u590D\u7528\u5DE5\u7A0B\u6216\u8C31\u9762\uFF1B\u5DF2\u68C0\u67E5\u5219\u4E0D\u91CD\u590D\u3002");
+  }
+  return lines;
+}
+function queryPerform(detail, range) {
+  if (!detail) return null;
+  const from = Math.max(0, Number(range?.startSec) || 0);
+  const to = Number(range?.endSec) || detail.audio?.durationSec || 0;
+  const inside2 = (value) => value >= from - 1e-6 && value <= to + 1e-6;
+  const issues = (detail.issues ?? []).filter((issue) => inside2(issue.time ?? -1));
+  const attacks = (detail.attacks ?? []).filter((row) => inside2(row.t));
+  const count = (verdict) => attacks.filter((row) => row.verdict === verdict).length;
+  const pitchIssues = issues.filter((row) => row.kind === "pitch").length;
+  const drumIssues = issues.filter((row) => row.kind === "drum").length;
+  return {
+    range: { startSec: from, endSec: to },
+    attacks,
+    issues,
+    summary: {
+      attacks: attacks.length,
+      heard: count("heard"),
+      late: count("late"),
+      early: count("early"),
+      missing: count("missing"),
+      pitchIssues,
+      drumIssues
+    },
+    unknown: count("unknown")
+  };
+}
+function performQueryLines(query, detail) {
+  if (!query) return [];
+  const lines = [`${query.range.startSec.toFixed(2)}\u2013${query.range.endSec.toFixed(2)}s\uFF1A${query.summary.attacks} \u5904\u8D77\u97F3\uFF0C\u6309\u65F6 ${query.summary.heard}\u3001\u8FDF\u5230 ${query.summary.late}\u3001\u62A2\u62CD ${query.summary.early}\u3001\u6CA1\u594F ${query.summary.missing}${query.summary.pitchIssues ? `\u3001\u97F3\u9AD8\u4E0D\u7B26 ${query.summary.pitchIssues}` : ""}${query.summary.drumIssues ? `\u3001\u9F13\u4EF6\u4E0D\u7B26 ${query.summary.drumIssues}` : ""}${query.unknown ? `\u3001\u65E0\u6CD5\u5224\u65AD ${query.unknown}` : ""}`];
+  for (const issue of query.issues.slice(0, 10)) {
+    const label = KIND_LABEL[issue.kind] ?? issue.kind;
+    lines.push(`\u3000${issue.time.toFixed(2)}s ${label}\uFF1A${issue.detail ?? ""}`);
+  }
+  if (!query.issues.length) lines.push("\u8FD9\u4E00\u6BB5\u6CA1\u6709\u53EF\u5224\u5B9A\u7684\u504F\u5DEE\u3002");
+  if (detail?.alignment?.note) lines.push(`\u6574\u4F53\uFF1A${detail.alignment.note}`);
+  return lines;
+}
+
+// src/audio/ears-coord.js
+import { existsSync as existsSync11, readFileSync as readFileSync9 } from "node:fs";
+import { join as join14 } from "node:path";
+var COORD_SCHEMA = "anyaudio-coord-v1";
+function readCoordDetail(dir) {
+  if (!dir) return null;
+  const path6 = join14(dir, "coord.json");
+  if (!existsSync11(path6)) return null;
+  try {
+    const detail = JSON.parse(readFileSync9(path6, "utf8"));
+    return detail?.schema === COORD_SCHEMA ? detail : null;
+  } catch {
+    return null;
+  }
+}
+function coordSummary(detail) {
+  if (!detail) return null;
+  const pairs = Object.entries(detail.timing?.pairs ?? {});
+  const roles = detail.partRoles ?? {};
+  const nonMelodic = detail.summary?.nonMelodicParts ?? [];
+  const harmonic = (detail.summary?.harmonicParts ?? []).filter((name) => name !== detail.lead);
+  const partCoverage = Object.fromEntries(Object.entries(detail.parts ?? {}).map(([name, part]) => [name, {
+    role: roles[name] ?? part.role ?? null,
+    pitched: Boolean(part.pitched),
+    scoredForHarmony: Boolean(part.scoredForHarmony),
+    soundingSec: part.soundingSec ?? null,
+    soundingSpanSec: part.soundingSpanSec ?? null,
+    soundingShare: part.soundingShare ?? null,
+    pitchedFrames: part.pitchedFrames ?? 0,
+    leadingRuns: part.leadingRuns ?? 0,
+    distinctFundamentals: part.distinctFundamentals ?? 0,
+    noisyFrameShare: part.noisyFrameShare ?? null,
+    noisyLeadingShare: part.noisyLeadingShare ?? null,
+    evidence: part.evidence ?? ""
+  }]));
+  return {
+    sources: (detail.sources ?? []).map((source) => source.label),
+    lead: detail.lead ?? null,
+    durationSec: detail.summary?.durationSec ?? null,
+    conflicts: detail.summary?.conflicts ?? 0,
+    sustainedByRelation: detail.summary?.sustainedByRelation ?? {},
+    resolvedDissonance: detail.summary?.resolvedDissonance ?? 0,
+    unknownStretches: detail.summary?.unknownStretches ?? 0,
+    repeatedShortSeries: detail.summary?.repeatedShortSeries ?? 0,
+    repeatedShortOccurrences: detail.summary?.repeatedShortOccurrences ?? 0,
+    shortConflictParts: detail.shortConflictParts ?? {},
+    harmonicCorrected: detail.summary?.harmonicCorrected ?? 0,
+    harmonicExcluded: detail.summary?.harmonicExcluded ?? 0,
+    nonMelodicParts: nonMelodic,
+    harmonicParts: harmonic,
+    partRoles: roles,
+    partCoverage,
+    timingNote: detail.timing?.note ?? "",
+    lag: pairs.map(([name, row]) => ({
+      against: name,
+      medianLagSec: row.medianLagSec,
+      driftSecPerMinute: row.driftSecPerMinute,
+      flagged: (row.flagged ?? []).length,
+      uncertain: (row.ambiguous ?? []).length,
+      periodic: (row.ambiguous ?? []).filter((item) => item.reason === "periodic").length,
+      verdict: row.verdict,
+      nonMelodic: nonMelodic.includes(name),
+      harmonyChecked: !nonMelodic.includes(name)
+    })),
+    limits: detail.limits ?? [],
+    firstConflicts: (detail.conflicts ?? []).slice(0, 8),
+    firstShortConflicts: (detail.shortConflicts ?? []).slice(0, 8),
+    firstFlagged: (detail.timing?.flaggedWindows ?? []).slice(0, 6),
+    firstAmbiguous: (detail.timing?.ambiguousWindows ?? []).slice(0, 6),
+    harmonicCorrections: (detail.harmonicCorrections ?? []).slice(0, 12),
+    excludedHarmonicTones: (detail.excludedHarmonicTones ?? []).slice(0, 8)
+  };
+}
+function coordLines(value) {
+  if (!value) return [];
+  const summary = value.schema ? coordSummary(value) : value;
+  const lines = [`\u534F\u8C03\u6027\uFF1A${summary.sources.join(" + ")}\uFF08\u4EE5 ${summary.lead} \u4E3A\u51C6\uFF09`];
+  if (!summary.lag.length) lines.push("\u6CA1\u6709\u53EF\u6BD4\u5BF9\u7684\u7B2C\u4E8C\u6761\u97F3\u8F68\u3002");
+  for (const row of summary.lag) {
+    const lagMs = row.medianLagSec === null ? null : Math.round(row.medianLagSec * 1e3);
+    const harmonyNote = row.nonMelodic || (summary.nonMelodicParts ?? []).includes(row.against) ? "\uFF1B\u975E\u65CB\u5F8B\u58F0\u90E8\uFF0C\u53EA\u6838\u8282\u594F\u3001\u4E0D\u53C2\u4E0E\u548C\u58F0\u5224\u5B9A" : "";
+    lines.push(`\u8282\u594F\uFF1A\u4E0E\u300C${row.against}\u300D${lagMs === null ? "\u4E2D\u4F4D\u9519\u4F4D\u672A\u6D4B\u51FA" : `\u5DF2\u660E\u786E\u7684\u7A97\u53E3\u4E2D\u4F4D\u9519\u4F4D ${lagMs > 0 ? "+" : ""}${lagMs} \u6BEB\u79D2`}${row.driftSecPerMinute ? `\uFF0C\u6F02\u79FB ${row.driftSecPerMinute > 0 ? "+" : ""}${row.driftSecPerMinute} \u79D2/\u5206\u949F` : ""}\uFF0C${row.flagged} \u4E2A 4 \u79D2\u7A97\u53E3\u8D85\u51FA 90 \u6BEB\u79D2\uFF1B\u4F4E\u7F6E\u4FE1 ${row.uncertain} \u4E2A\uFF08\u5176\u4E2D\u5468\u671F\u6B67\u4E49 ${row.periodic} \u4E2A\uFF09\u2014\u2014${row.verdict}${harmonyNote}`);
+  }
+  if (summary.timingNote) lines.push(`\u8282\u594F\u8BF4\u660E\uFF1A${summary.timingNote}`);
+  if (summary.conflicts) {
+    const cross = summary.firstConflicts.filter((row) => row.relationKind === "sustained-cross-voice-tension").length;
+    const other = summary.firstConflicts.filter((row) => row.relationKind && row.relationKind !== "sustained-cross-voice-tension").length;
+    if (other || summary.conflicts > summary.firstConflicts.length) lines.push(`\u548C\u58F0\u63D0\u793A\uFF1A\u6301\u7EED\u6761\u76EE\u91CC\u8DE8\u58F0\u90E8\u5F20\u529B ${cross} \u6761\u3001\u5176\u4ED6\u5173\u7CFB\u6216\u8BC1\u636E\u4E0D\u8DB3 ${other} \u6761${summary.conflicts > summary.firstConflicts.length ? `\uFF08\u8FD9\u91CC\u5217\u51FA\u524D ${summary.firstConflicts.length} \u6761\uFF0C\u5176\u4F59\u89C1\u660E\u7EC6\u7684 relationKind\uFF09` : ""}\uFF1B\u5148\u6838\u5B9E\u518D\u5F52\u56E0\uFF0C\u4E0D\u80FD\u4EC5\u51ED\u8B66\u62A5\u5F52\u548E\u4E8E\u6CDB\u97F3\u3002`);
+  }
+  if (!summary.conflicts) {
+    lines.push(`\u6301\u7EED\u548C\u58F0\u51B2\u7A81\uFF1A\u5DF2\u68C0\u51FA\u7684\u6301\u7EED\u7A97\u53E3\u91CC\u6CA1\u6709\uFF08\u53E6\u6709 ${summary.resolvedDissonance} \u5904\u5F88\u5FEB\u89E3\u51B3\u6216\u6765\u4E0D\u53CA\u6301\u7EED\u7684\u6469\u64E6\uFF0C\u53EA\u8BB0\u5F55\u3001\u4E0D\u8BA1\u5165\uFF09`);
+  } else {
+    lines.push(`\u6301\u7EED\u548C\u58F0\u51B2\u7A81\uFF1A${summary.conflicts} \u5904`);
+    for (const row of summary.firstConflicts) {
+      const against = row.relation === "single" ? "\u5355\u97F3\u5BF9\u5355\u97F3\uFF1A" : "";
+      const who = row.backingToneParts ? Object.entries(row.backingToneParts).map(([tone, parts]) => `${tone}\uFF08${parts.length ? parts.join("\u3001") : "\u672A\u5B9A\u4F4D\u58F0\u90E8"}\uFF09`).join(" / ") : row.backingTones.join("/");
+      lines.push(`\u3000${row.time.toFixed(2)}\u2013${row.endSec.toFixed(2)}s\uFF1A${against}${row.leadPart ? `${row.leadPart} ` : ""}${row.leadNote} \u5BF9\u7740\u80CC\u666F ${who}${row.backingBass ? `\uFF08\u4F4E\u97F3 ${row.backingBass}\uFF09` : ""}\uFF0C\u6301\u7EED ${row.durationSec.toFixed(2)}s\uFF0C${row.intervals.map((value2) => `${value2} \u4E2A\u534A\u97F3`).join(" / ")}${row.relationKind === "sustained-shared-pitch-class" ? "\uFF1B\u4E3B\u97F3\u4E5F\u51FA\u73B0\u5728\u80CC\u666F\u57FA\u9891\u4E2D\uFF08\u5171\u540C\u97F3\u7EA7\uFF09" : ""}${row.crossVoiceTones?.length ? `\uFF1B\u53E6\u6709\u7A84\u8DDD\u8DE8\u58F0\u90E8\u5F20\u529B ${row.crossVoiceTones.map((tone) => `${tone}\uFF08${(row.backingToneParts?.[tone] ?? []).join("\u3001") || "\u672A\u5B9A\u4F4D\u58F0\u90E8"}\uFF09`).join(" / ")}` : ""}`);
+    }
+    if (summary.resolvedDissonance) lines.push(`\u53E6\u6709 ${summary.resolvedDissonance} \u5904\u4E0D\u534F\u548C\u5728\u6301\u7EED\u4E4B\u524D\u5C31\u89E3\u51B3\u4E86\uFF0C\u53EA\u8BB0\u5F55\u3001\u4E0D\u7B97\u51B2\u7A81\u3002`);
+  }
+  if (summary.nonMelodicParts?.length) {
+    lines.push(`\u53EA\u6838\u8282\u594F\u3001\u4E0D\u53C2\u4E0E\u548C\u58F0\uFF1A${summary.nonMelodicParts.join("\u3001")}\uFF08\u4EE5\u5BBD\u5E26\u566A\u58F0\u6216\u77ED\u4FC3\u51B2\u51FB\u4E3A\u4E3B\uFF0C\u672A\u68C0\u51FA\u7A33\u5B9A\u7684\u6709\u97F3\u9AD8\u7C07\uFF1B\u9F13\u952E\u3001\u9F13\u8154\u5171\u632F\u4E0E\u9572\u7247\u6CDB\u97F3\u4E0D\u4F5C\u4E3A\u548C\u5F26\u97F3\u6216\u5F02\u97F3\uFF09`);
+  }
+  const pitchedBacking = (summary.harmonicParts ?? []).filter((name) => name !== summary.lead);
+  if (pitchedBacking.length) lines.push(`\u53C2\u4E0E\u548C\u58F0\u6838\u5BF9\u7684\u4F34\u594F\uFF1A${pitchedBacking.join("\u3001")}\uFF08\u542B\u6301\u7EED\u6709\u97F3\u9AD8\u7684\u626B\u5F26\u6216\u62E8\u5F26\u548C\u5F26\uFF0C\u4E0D\u6309\u8282\u594F\u540D\u79F0\u6392\u9664\uFF09`);
+  const coverage = Object.entries(summary.partCoverage ?? {}).filter(([, part]) => part.soundingSpanSec?.length === 2);
+  if (coverage.length) {
+    const roleName = (role) => role === "lead" ? "\u4E3B\u58F0\u90E8" : role === "non-melodic" ? "\u4EC5\u6838\u8282\u594F" : "\u53C2\u4E0E\u548C\u58F0";
+    lines.push(`\u5404\u90E8\u5206\u6709\u6548\u53D1\u58F0\uFF1A${coverage.map(([name, part]) => `${name}\uFF08${roleName(part.role)}\uFF0C${part.soundingSpanSec[0].toFixed(2)}\u2013${part.soundingSpanSec[1].toFixed(2)}s\uFF0C\u6709\u58F0\u7EA6 ${part.soundingSec.toFixed(2)}s\uFF09`).join("\uFF1B")}`);
+  }
+  lines.push("\u5224\u5B9A\u8FB9\u754C\uFF1A\u548C\u58F0\u53EA\u6838\u5BF9\u4E3B\u58F0\u90E8\u4E0E\u6709\u97F3\u9AD8\u4F34\u594F\u5728\u6709\u6548\u53D1\u58F0\u3001\u97F3\u9AD8\u53EF\u8BFB\u7684\u65F6\u6BB5\uFF1B\u9759\u97F3\u3001\u4EC5\u6838\u8282\u594F\u7684\u58F0\u90E8\u548C\u672A\u5B9A\u6027\u7A97\u53E3\u4E0D\u8BA1\u4F5C\u5DF2\u6838\u5BF9\uFF0C\u96F6\u51B2\u7A81\u4E0D\u4EE3\u8868\u8282\u594F\u5168\u90E8\u5BF9\u9F50\uFF0C\u4E5F\u4E0D\u4EE3\u8868\u4F34\u594F\u5F7C\u6B64\u65E0\u51B2\u7A81\u3002");
+  if (summary.harmonicCorrected) {
+    const samples = (summary.harmonicCorrections ?? []).slice(0, 6).map((row) => `${row.time.toFixed(2)}s ${row.reportedNote} \u5B9E\u4E3A ${row.fundamentalNote} \u7684${row.harmonic}\u500D\u6CDB\u97F3`).join("\uFF1B");
+    lines.push(`\u6CDB\u97F3\u6821\u6B63\uFF1A\u4E3B\u594F\u5171 ${summary.harmonicCorrected} \u5904\u65E7\u8BFB\u53D6\u843D\u5728\u6CDB\u97F3\u4E0A\uFF0C\u5DF2\u6309\u771F\u5B9E\u57FA\u9891\u5224\u5B9A\uFF08${samples}${summary.harmonicCorrected > 6 ? " \u7B49" : ""}\uFF09`);
+  }
+  if (summary.harmonicExcluded) lines.push(`\u6CDB\u97F3\u6B8B\u5F71\uFF1A${summary.harmonicExcluded} \u5904\u80CC\u666F\u91CC\u5B9E\u9645\u53EA\u662F\u4E3B\u594F\u6CDB\u97F3\u7684\u97F3\u5DF2\u5254\u9664\uFF0C\u4E0D\u4F5C\u4E3A\u58F0\u90E8\u95F4\u5F02\u97F3\u3002`);
+  if (summary.repeatedShortSeries) {
+    lines.push(`\u53CD\u590D\u77ED\u548C\u58F0\u51B2\u7A81\uFF1A${summary.repeatedShortSeries} \u7EC4\u3001\u5171 ${summary.repeatedShortOccurrences} \u6B21\uFF08\u4E0D\u540C\u58F0\u90E8\u7684\u53EF\u89C1\u548C\u5F26\u97F3\u5728\u77ED\u6682\u91CD\u53E0\u4E2D\u53CD\u590D\u6469\u64E6\uFF1B\u7ECF\u8FC7\u97F3\u4E0E\u540C\u4E00\u65F6\u523B\u53CC\u65B9\u5171\u6709\u7684\u548C\u5F26\u97F3\u4E0D\u8BA1\uFF09`);
+    for (const row of summary.firstShortConflicts ?? []) {
+      const gaps = (row.intervalsSec ?? []).map((value2) => Math.round(value2 * 1e3)).join("/");
+      const leadPart = row.leadPart ?? summary.lead;
+      lines.push(`\u3000${row.time.toFixed(2)}s \u8D77\uFF1A${leadPart} ${row.leadNote} \u5BF9 ${row.backingPart ?? row.backingTones.join("/")}${row.backingPart ? ` ${row.backingTones.join("/")}` : ""}\uFF0C${row.count} \u6B21\u77ED\u6469\u64E6\u3001\u5355\u6B21 ${Math.round(row.occurrences[0].durationSec * 1e3)} \u6BEB\u79D2\u91CF\u7EA7\uFF0C\u8D77\u594F\u95F4\u9694 ${gaps} \u6BEB\u79D2\uFF1B\u603B\u8DE8\u5EA6 ${row.durationSec.toFixed(2)}s`);
+    }
+  } else if (summary.sources.length > 2) {
+    lines.push("\u53CD\u590D\u77ED\u548C\u58F0\u51B2\u7A81\uFF1A\u4E0E\u4E3B\u58F0\u90E8\u9010\u8F68\u6BD4\u5BF9\u7684\u5DF2\u68C0\u51FA\u7EC4\u91CC\u6CA1\u6709\u53CD\u590D\u51FA\u73B0\u7684\u77ED\u51B2\u7A81\u3002");
+  }
+  if (summary.unknownStretches) lines.push(`\u65E0\u6CD5\u5224\u65AD\uFF1A${summary.unknownStretches} \u6BB5\uFF08\u97F3\u9AD8\u6216\u4F34\u594F\u97F3\u7EA7\u4E0D\u660E\u786E\uFF0C\u6CA1\u6709\u4E0B\u7ED3\u8BBA\uFF09`);
+  for (const limit of summary.limits) lines.push(`\u6CE8\u610F\uFF1A${limit}`);
+  return lines;
+}
+function queryCoord(detail, range) {
+  if (!detail) return null;
+  const from = Math.max(0, Number(range?.startSec) || 0);
+  const to = Number(range?.endSec) || detail.summary?.durationSec || 0;
+  const inside2 = (value) => value >= from - 1e-6 && value <= to + 1e-6;
+  const overlaps2 = (start, end) => end > from + 1e-6 && start < to - 1e-6;
+  const conflicts = (detail.conflicts ?? []).filter((row) => overlaps2(row.time, row.endSec));
+  const shortConflicts = (detail.shortConflicts ?? []).filter((row) => overlaps2(row.time, row.endSec));
+  const flagged = (detail.timing?.flaggedWindows ?? []).filter((row) => overlaps2(row.fromSec, row.toSec));
+  const ambiguous = (detail.timing?.ambiguousWindows ?? []).filter((row) => overlaps2(row.fromSec, row.toSec));
+  return { range: { startSec: from, endSec: to }, conflicts, shortConflicts, flagged, ambiguous };
+}
+function coordQueryLines(query) {
+  if (!query) return [];
+  const lines = [`${query.range.startSec.toFixed(2)}\u2013${query.range.endSec.toFixed(2)}s\uFF1A\u6301\u7EED\u51B2\u7A81 ${query.conflicts.length} \u5904\uFF0C\u53CD\u590D\u77ED\u51B2\u7A81 ${query.shortConflicts.length} \u7EC4\uFF0C\u660E\u786E\u9519\u4F4D\u7A97\u53E3 ${query.flagged.length} \u4E2A\uFF0C\u4F4E\u7F6E\u4FE1\u7A97\u53E3 ${query.ambiguous?.length ?? 0} \u4E2A`];
+  for (const row of query.conflicts.slice(0, 8)) {
+    const who = row.backingToneParts ? Object.entries(row.backingToneParts).map(([tone, parts]) => `${tone}\uFF08${parts.length ? parts.join("\u3001") : "\u672A\u5B9A\u4F4D\u58F0\u90E8"}\uFF09`).join(" / ") : row.backingTones.join("/");
+    lines.push(`\u3000${row.time.toFixed(2)}\u2013${row.endSec.toFixed(2)}s ${row.relation === "single" ? "\u5355\u97F3" : "\u548C\u5F26"}\uFF1A${row.leadNote} \u5BF9\u80CC\u666F ${who}\uFF0C\u6301\u7EED ${row.durationSec.toFixed(2)}s${row.relationKind === "sustained-shared-pitch-class" ? "\uFF08\u4E3B\u97F3\u540C\u65F6\u4E5F\u7531\u80CC\u666F\u53D1\u58F0\uFF0C\u5C5E\u5171\u540C\u97F3\u7EA7\uFF09" : ""}`);
+  }
+  for (const row of (query.shortConflicts ?? []).slice(0, 8)) {
+    const times = row.occurrences.map((item) => item.time.toFixed(2)).join("\u3001");
+    lines.push(`\u3000${row.time.toFixed(2)}s \u8D77\u53CD\u590D\u77ED\u6469\u64E6 ${row.count} \u6B21\uFF1A${row.leadPart ?? ""} ${row.leadNote} \u5BF9 ${row.backingPart ?? ""} ${row.backingTones.join("/")}\uFF1B\u4F4D\u7F6E ${times}`);
+  }
+  for (const row of query.flagged.slice(0, 8)) {
+    lines.push(`\u3000${row.fromSec.toFixed(1)}s \u7A97\u53E3\u9519\u4F4D ${Math.round(row.lagSec * 1e3)} \u6BEB\u79D2`);
+  }
+  for (const row of (query.ambiguous ?? []).slice(0, 8)) {
+    const why = row.reason === "periodic" ? "\u5468\u671F\u7ADE\u4E89" : row.reason === "zero-lag-tie" ? "\u4E0E\u96F6\u5EF6\u8FDF\u96BE\u5206" : "\u5305\u7EDC\u8BC1\u636E\u504F\u5F31";
+    const alternatives = (row.alternatives ?? []).filter((item) => Math.abs(item.lagSec - row.lagSec) > 0.015).slice(0, 2);
+    lines.push(`\u3000${row.fromSec.toFixed(1)}s \u7A97\u53E3\u7F6E\u4FE1\u5EA6\u4F4E\uFF08${why}\uFF09\uFF1A\u6682\u62A5 ${Math.round(row.lagSec * 1e3)} \u6BEB\u79D2${alternatives.length ? `\uFF0C\u53E6\u6709 ${alternatives.map((item) => `${Math.round(item.lagSec * 1e3)} \u6BEB\u79D2`).join("\u3001")}` : ""}\uFF0C\u4E0D\u8BA1\u5165\u9519\u4F4D`);
+  }
+  if (!query.conflicts.length && !query.flagged.length && !(query.shortConflicts ?? []).length && !(query.ambiguous ?? []).length) {
+    lines.push("\u8FD9\u4E00\u6BB5\u6CA1\u6709\u53EF\u5224\u5B9A\u7684\u6301\u7EED\u51B2\u7A81\u3001\u53CD\u590D\u77ED\u51B2\u7A81\u6216\u660E\u786E\u9519\u4F4D\u3002");
+  } else if (!query.conflicts.length && !query.flagged.length && !(query.shortConflicts ?? []).length) {
+    lines.push("\u8FD9\u4E00\u6BB5\u8282\u594F\u672A\u5B9A\u6027\uFF0C\u4E0D\u80FD\u636E\u6B64\u8BF4\u4E24\u6761\u7EBF\u9519\u4F4D\uFF0C\u4E5F\u4E0D\u80FD\u8BF4\u5DF2\u8BC1\u5B9E\u5BF9\u9F50\u3002");
+  }
+  return lines;
+}
+
+// src/audio/ears-store.js
+var EARS_INDEX_VERSION = 1;
+var FINGERPRINT_SPEC_VERSION = 2;
+var SCORE_COORD_SCHEMA2 = "anyaudio-score-coord-v1";
+var HISTORY_TASK = "history";
+var TASK_CATEGORY_LABEL = {
+  separate: "\u4EBA\u58F0\u5206\u8F68",
+  transcribe: "\u542C\u5199",
+  score: "\u8BC6\u8C31\u53D6\u8C31",
+  music: "\u97F3\u4E50\u5206\u6790",
+  perform: "\u6F14\u594F\u6838\u67E5",
+  coord: "\u58F0\u90E8\u534F\u8C03",
+  checkup: "\u58F0\u97F3\u4F53\u68C0",
+  score_coord: "\u8C31\u9762\u81EA\u68C0",
+  history: "\u5386\u53F2\u67E5\u8BE2"
+};
+var RESERVED_TOP = /* @__PURE__ */ new Set(["sources", "projects", "temp"]);
+var MODEL_STAT_CACHE = /* @__PURE__ */ new Map();
+function earsCatalogRoot(workspaceRoot) {
+  return join15(resolve10(workspaceRoot), ".anyaudio", "ears");
+}
+function earsIndexPath(workspaceRoot) {
+  return join15(earsCatalogRoot(workspaceRoot), "index.json");
+}
+function normPath(value) {
+  return String(value).replace(/\\/g, "/");
+}
+function isInsidePath(parent, child) {
+  const rel = relative3(resolve10(parent), resolve10(child));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute5(rel) && !rel.includes(`..${sep2}`);
+}
+function isInsideOrEqual(parent, child) {
+  return resolve10(parent) === resolve10(child) || isInsidePath(parent, child);
+}
+function realPathSafe(path6) {
+  try {
+    return realpathSync.native(path6);
+  } catch {
+    try {
+      return realpathSync(path6);
+    } catch {
+      return null;
+    }
+  }
+}
+var EarsStoreError = class extends Error {
+  constructor(message, code = "EARS_STORE_ERROR") {
+    super(message);
+    this.name = "EarsStoreError";
+    this.code = code;
+  }
+};
+function assertWorkspaceWritePath(workspaceRoot, target, label = "\u4EFB\u52A1\u76EE\u5F55") {
+  const root2 = resolve10(workspaceRoot);
+  const resolved = resolve10(target);
+  if (!isInsidePath(root2, resolved)) {
+    throw new EarsStoreError(`${label}\u5FC5\u987B\u4F4D\u4E8E\u5F53\u524D\u5DE5\u4F5C\u533A\u5185\uFF0C\u4E0D\u80FD\u5199\u5230\u5DE5\u4F5C\u533A\u5916\uFF1A${resolved}`, "OUTSIDE_WORKSPACE");
+  }
+  let cursor = resolved;
+  while (!existsSync12(cursor)) {
+    const next = dirname11(cursor);
+    if (next === cursor) break;
+    cursor = next;
+  }
+  const realRoot = realPathSafe(root2);
+  const realBase = realPathSafe(cursor);
+  if (realRoot && realBase && !isInsideOrEqual(realRoot, realBase)) {
+    throw new EarsStoreError(`${label}\u901A\u8FC7\u94FE\u63A5\u6307\u5411\u4E86\u5DE5\u4F5C\u533A\u5916\uFF0C\u5DF2\u62D2\u7EDD\u5199\u5165\uFF1A${resolved}`, "OUTSIDE_WORKSPACE");
+  }
+  return resolved;
+}
+function resolveExplicitOutDir(workspaceRoot, outDir) {
+  const raw = typeof outDir === "string" ? outDir.trim() : "";
+  if (!raw) return null;
+  const absolute = isAbsolute5(raw) ? raw : resolve10(workspaceRoot, raw);
+  return assertWorkspaceWritePath(workspaceRoot, absolute, "outDir");
+}
+function sha256Buffer(buffer) {
+  return createHash7("sha256").update(buffer).digest("hex");
+}
+function sha256Text(text4) {
+  return createHash7("sha256").update(String(text4)).digest("hex");
+}
+function hashJson(value) {
+  return sha256Text(stableJson(value));
+}
+function stableJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+}
+function fileSha256(path6) {
+  try {
+    if (!statSync3(path6).isFile()) return null;
+    return sha256Buffer(readFileSync10(path6));
+  } catch {
+    return null;
+  }
+}
+function modelFileStamp(path6) {
+  if (!path6) return null;
+  try {
+    const info = statSync3(path6);
+    const key = `${path6}:${info.size}:${Math.round(info.mtimeMs)}`;
+    if (MODEL_STAT_CACHE.has(key)) return MODEL_STAT_CACHE.get(key);
+    const stamp = { path: resolve10(path6), size: info.size, mtimeMs: Math.round(info.mtimeMs) };
+    MODEL_STAT_CACHE.set(key, stamp);
+    return stamp;
+  } catch {
+    return null;
+  }
+}
+function dirModelStamp(dir, names = null) {
+  if (!dir || !existsSync12(dir)) return null;
+  try {
+    const files = (names ?? []).filter((name) => existsSync12(join15(dir, name)));
+    return files.map((name) => modelFileStamp(join15(dir, name))).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+function shortId(text4, length = 8) {
+  return sha256Text(text4).slice(0, length);
+}
+async function resolveProjectRef(workspaceRoot, ref, { required = true } = {}) {
+  const raw = typeof ref === "string" ? ref.trim() : "";
+  if (!raw) {
+    if (required) throw new EarsStoreError("\u9700\u8981\u5DE5\u7A0B id\uFF08projectId \u6216 project\uFF09\u3002", "PROJECT_NOT_FOUND");
+    return null;
+  }
+  let projectId = null;
+  if (/^[A-Za-z0-9_-]+$/.test(raw) && existsSync12(projectFile(workspaceRoot, raw))) {
+    projectId = raw;
+  } else {
+    const absolute = isAbsolute5(raw) ? raw : resolve10(workspaceRoot, raw);
+    if (basename9(absolute) === "project.json") projectId = basename9(dirname11(absolute));
+    else if (existsSync12(join15(absolute, "project.json"))) projectId = basename9(absolute);
+  }
+  if (!projectId || !existsSync12(projectFile(workspaceRoot, projectId))) {
+    if (!required) return null;
+    throw new EarsStoreError(`\u627E\u4E0D\u5230\u8981\u5173\u8054\u7684\u5DF2\u4FDD\u5B58\u5DE5\u7A0B\uFF1A${raw}\uFF08\u8BF7\u5148\u7528 anyaudio_project read \u786E\u8BA4\u5DE5\u7A0B id\uFF09\u3002`, "PROJECT_NOT_FOUND");
+  }
+  try {
+    const project = await readProject(workspaceRoot, projectId);
+    return { project, projectId: project.id, dir: projectDir(workspaceRoot, projectId) };
+  } catch (error) {
+    throw new EarsStoreError(`\u5DE5\u7A0B ${projectId} \u8BFB\u53D6\u5931\u8D25\uFF1A${error.message}`, "PROJECT_NOT_FOUND");
+  }
+}
+async function attributeProjectFromPath(workspaceRoot, filePath) {
+  if (!filePath) return null;
+  const absolute = resolve10(filePath);
+  const projectsDir = join15(resolve10(workspaceRoot), ".anyaudio", "projects");
+  if (!isInsidePath(projectsDir, absolute)) return null;
+  const rel = relative3(projectsDir, absolute).split(sep2);
+  const projectId = rel[0];
+  if (!projectId || !(rel.length >= 2)) return null;
+  if (rel[1] !== "materials" && rel[1] !== "sources" && rel.length !== 1) return null;
+  const found = await resolveProjectRef(workspaceRoot, projectId, { required: false });
+  return found?.projectId ?? null;
+}
+async function materialLabelFor(projectId, workspaceRoot, materials) {
+  if (!materials?.length) return null;
+  try {
+    const index = await readMaterialIndex(workspaceRoot, projectId);
+    const first = (index.materials ?? []).find((entry) => entry.id === materials[0]);
+    return first?.label || first?.file || materials[0];
+  } catch {
+    return materials[0];
+  }
+}
+async function describeScope({ workspaceRoot, projectRef = null, inputPath = null, tracks = [], clips = [], materials = [] }) {
+  let resolvedProject = projectRef ? await resolveProjectRef(workspaceRoot, projectRef, { required: true }) : null;
+  if (!resolvedProject && inputPath) {
+    const autoId = await attributeProjectFromPath(workspaceRoot, inputPath);
+    if (autoId) resolvedProject = await resolveProjectRef(workspaceRoot, autoId, { required: false });
+  }
+  let partLabel = "mix";
+  if (materials.length) {
+    const names = [];
+    for (const id of materials) {
+      const one = resolvedProject ? await materialLabelFor(resolvedProject.projectId, workspaceRoot, [id]) : id;
+      names.push(safeName(one, id).slice(0, 28));
+    }
+    partLabel = names.length === 1 ? names[0] : `materials-${shortId(names.join("|"), 6)}`;
+  } else if (clips.length) {
+    partLabel = clips.length === 1 ? `clip-${safeName(clips[0], "part").slice(0, 28)}` : `clips-${shortId(clips.join("|"), 6)}`;
+  } else if (tracks.length) {
+    partLabel = tracks.length === 1 ? `track-${safeName(tracks[0], "part").slice(0, 28)}` : `tracks-${shortId(tracks.join("|"), 6)}`;
+  }
+  return {
+    project: resolvedProject?.project ?? null,
+    projectId: resolvedProject?.projectId ?? null,
+    projectDir: resolvedProject?.dir ?? null,
+    partLabel: safeName(partLabel, "mix").replace(/\s+/g, "-"),
+    tracks,
+    clips,
+    materials
+  };
+}
+function taskCategoryOf(tasks) {
+  const list = Array.isArray(tasks) ? tasks.filter(Boolean) : [];
+  if (list.length === 1) return list[0];
+  const joined = list.join("+");
+  return joined.length <= 60 ? joined : `${list[0]}+${list.length - 1}\u9879`;
+}
+function defaultJobDir({ workspaceRoot, scope, tasks, fingerprintKey, outDir = null, placement = "sources", sourceLabel = "job", sourceKey = null, partLabel = null, existingFingerprint = null }) {
+  if (outDir) return { dir: outDir, reusedLocation: false };
+  const root2 = earsCatalogRoot(workspaceRoot);
+  const category = taskCategoryOf(tasks);
+  const versionTag = `v${FINGERPRINT_SPEC_VERSION}-${String(fingerprintKey).slice(0, 10)}`;
+  let parent;
+  let folderName = versionTag;
+  const safePart = partLabel ? safeName(String(partLabel).replace(/[\\/]/g, "-"), "part").replace(/\s+/g, "-") : null;
+  if (placement === "projects" && scope?.projectId) {
+    const projTag = `${safeName(scope.project?.name ?? scope.projectId, "project").replace(/\s+/g, "-")}-${shortId(scope.projectId, 6)}`;
+    parent = join15(root2, "projects", projTag, category);
+    folderName = `${safePart || scope.partLabel || "mix"}-${versionTag}`;
+  } else if (placement === "temp") {
+    parent = join15(root2, "temp", `${safeName(sourceLabel, "job").replace(/\.[^.]+$/, "")}-${shortId(sourceKey || fingerprintKey, 8)}`);
+  } else {
+    const stem = safeName(sourceLabel, "job").replace(/\.[^.]+$/, "");
+    parent = join15(root2, "sources", `${stem}-${shortId(sourceKey || fingerprintKey, 8)}`, category);
+    if (safePart) folderName = `${safePart}-${versionTag}`;
+  }
+  let candidate = join15(parent, folderName);
+  let suffix = 2;
+  while (existsSync12(candidate)) {
+    if (existingFingerprint === null || existingFingerprint === fingerprintKey) {
+      return { dir: candidate, reusedLocation: true };
+    }
+    candidate = join15(parent, `${folderName}-r${suffix}`);
+    suffix++;
+  }
+  return { dir: candidate, reusedLocation: false };
+}
+function buildTaskFingerprints({
+  tasks,
+  sourcePath,
+  sourceSha256 = null,
+  inputSha256 = null,
+  backingKey = null,
+  language = "auto",
+  lyrics = "",
+  triple = false,
+  range = null,
+  scorePath = null,
+  scoreTracks = [],
+  sources = null,
+  lead = 0,
+  options = {},
+  modelPaths = {},
+  vocalKey = null,
+  backingSha = null,
+  vocalSha = null
+}) {
+  const baseSha = sourceSha256 || (sourcePath ? fileSha256(sourcePath) : null) || inputSha256;
+  const mixSha = baseSha;
+  const specVersion = FINGERPRINT_SPEC_VERSION;
+  const fps = {};
+  const specs = {};
+  const normTracks = Array.isArray(scoreTracks) ? scoreTracks : scoreTracks ? [String(scoreTracks)] : [];
+  const vocalSignalKey = vocalSha || (vocalKey && !backingSha ? vocalKey : null) || mixSha;
+  const backingSignalSha = backingSha || null;
+  const backingSourceKey = backingSignalSha || backingKey || mixSha;
+  const vocalKind = vocalSha || vocalKey && !backingSha ? "vocal" : "mix";
+  const backingKind = backingSha ? "backing" : backingKey ? "backing" : "input";
+  if (tasks.includes("separate")) {
+    specs.separate = {
+      v: specVersion,
+      task: "separate",
+      inputSha256: baseSha,
+      triple: Boolean(triple),
+      model: modelFileStamp(modelPaths.uvr)
+    };
+    fps.separate = hashJson(specs.separate);
+  }
+  if (tasks.includes("transcribe")) {
+    specs.transcribe = {
+      v: specVersion,
+      task: "transcribe",
+      signalKey: vocalSignalKey,
+      signalKind: vocalKind,
+      language: language || "auto",
+      lyrics: lyrics || "",
+      pitch: options.pitch !== false,
+      engine: modelPaths.transcribeKey ?? "default"
+    };
+    fps.transcribe = hashJson(specs.transcribe);
+  }
+  if (tasks.includes("score")) {
+    const wordsKey = hashJson({
+      v: specVersion,
+      task: "transcribe",
+      signalKey: vocalSignalKey,
+      signalKind: vocalKind,
+      language: language || "auto",
+      lyrics: lyrics || "",
+      pitch: options.pitch !== false,
+      engine: modelPaths.transcribeKey ?? "default"
+    });
+    specs.score = {
+      v: specVersion,
+      task: "score",
+      signalKey: vocalSignalKey,
+      signalKind: vocalKind,
+      lyrics: lyrics || "",
+      wordsKey,
+      game: modelFileStamp(modelPaths.game)
+    };
+    fps.score = hashJson(specs.score);
+  }
+  if (tasks.includes("music")) {
+    specs.music = {
+      v: specVersion,
+      task: "music",
+      sourceKey: backingSourceKey,
+      sourceKind: backingKind,
+      beatModel: dirModelStamp(modelPaths.music, ["logmel.onnx", "beat_this_final0.onnx"])
+    };
+    fps.music = hashJson(specs.music);
+  }
+  if (tasks.includes("perform")) {
+    specs.perform = {
+      v: specVersion,
+      task: "perform",
+      audioKey: backingSourceKey,
+      audioKind: backingKind,
+      scoreSha256: scorePath ? fileSha256(scorePath) : null,
+      scoreTracks: [...normTracks]
+    };
+    fps.perform = hashJson(specs.perform);
+  }
+  if (tasks.includes("coord")) {
+    specs.coord = {
+      v: specVersion,
+      task: "coord",
+      sources: (sources ?? []).map((entry) => ({ sha256: fileSha256(entry.path), label: entry.label ?? null })),
+      lead: Number(lead) || 0
+    };
+    fps.coord = hashJson(specs.coord);
+  }
+  return { fps, specs, baseSha };
+}
+function separationSignalHashes(dir) {
+  if (!dir) return { vocalSha: null, backingSha: null };
+  const manifest = readJsonSyncSafe(join15(dir, "separation.json"));
+  const vocalPath = join15(dir, "stems", "vocal.wav");
+  const backingPath = join15(dir, "stems", "backing.wav");
+  const vocalActual = existsSync12(vocalPath) ? fileSha256(vocalPath) : null;
+  const backingActual = existsSync12(backingPath) ? fileSha256(backingPath) : null;
+  if (vocalActual && manifest?.vocal?.sha256 && vocalActual !== manifest.vocal.sha256) return { vocalSha: null, backingSha: null };
+  if (backingActual && manifest?.backing?.sha256 && backingActual !== manifest.backing.sha256) return { vocalSha: null, backingSha: null };
+  return { vocalSha: vocalActual ?? null, backingSha: backingActual ?? null };
+}
+async function scoreCoordFingerprint({ args, projectInfo, workspaceRoot }) {
+  const range = args.range ?? null;
+  const scoreTracks = Array.isArray(args.scoreTracks) ? args.scoreTracks : args.scoreTracks ? [String(args.scoreTracks)] : [];
+  if (args.project || projectInfo && !args.score && !args.scoreData && projectInfo.projectId) {
+    const id = args.project || projectInfo.projectId;
+    const info = await resolveProjectRef(workspaceRoot, id);
+    const built = await buildProjectScore({ workspaceRoot, projectId: info.projectId });
+    const musicalCore = {
+      tracks: (built.score?.tracks ?? []).map((track) => ({
+        name: track.name,
+        drums: track.drums === true || track.kit === true,
+        notes: track.notes ?? []
+      })),
+      ignored: (built.coverage?.project?.ignored ?? built.coverage?.ignored ?? []).map((row) => row.reason ?? row)
+    };
+    return hashJson({ task: "score_coord", kind: "project", projectId: info.projectId, scoreCoreHash: hashJson(musicalCore), scoreTracks, range });
+  }
+  if (args.score) {
+    const p = isAbsolute5(args.score) ? args.score : resolve10(workspaceRoot, args.score);
+    return hashJson({ task: "score_coord", kind: "score", scoreSha256: fileSha256(p), scoreTracks, range });
+  }
+  if (args.scoreDataSha256 && !args.scoreData) {
+    return hashJson({ task: "score_coord", kind: "scoreData", dataSha256: args.scoreDataSha256, scoreTracks, range });
+  }
+  return hashJson({ task: "score_coord", kind: "scoreData", dataSha256: hashJson(args.scoreData), scoreTracks, range });
+}
+function emptyIndex() {
+  return { version: EARS_INDEX_VERSION, entries: [], links: [] };
+}
+async function readIndex(workspaceRoot) {
+  try {
+    const raw = JSON.parse(await readFile10(earsIndexPath(workspaceRoot), "utf8"));
+    if (!raw || !Array.isArray(raw.entries)) return emptyIndex();
+    return { ...raw, links: Array.isArray(raw.links) ? raw.links : [] };
+  } catch {
+    return emptyIndex();
+  }
+}
+var indexQueue = Promise.resolve();
+async function withIndexWrite(workspaceRoot, mutate) {
+  const run3 = indexQueue.then(async () => {
+    const index = await readIndex(workspaceRoot);
+    const next = mutate(index) ?? index;
+    next.version = EARS_INDEX_VERSION;
+    const target = earsIndexPath(workspaceRoot);
+    await mkdir10(dirname11(target), { recursive: true });
+    const temporary = `${target}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await writeFile9(temporary, `${JSON.stringify(next, null, 2)}
+`, "utf8");
+    await rename7(temporary, target);
+    return next;
+  });
+  indexQueue = run3.then(() => {
+  }, () => {
+  });
+  return run3;
+}
+function relativeCatalogPath(workspaceRoot, path6) {
+  if (!path6) return null;
+  return normPath(relative3(resolve10(workspaceRoot), resolve10(path6)));
+}
+function resolveCatalogPath(workspaceRoot, relOrAbs) {
+  if (!relOrAbs) return null;
+  return isAbsolute5(relOrAbs) ? resolve10(relOrAbs) : resolve10(workspaceRoot, relOrAbs);
+}
+function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } = {}) {
+  const clean = { ...entry };
+  const sourceHashes = { ...entry.sourceHashes ?? {} };
+  const resolveP = (p) => {
+    if (!p) return null;
+    const abs = isAbsolute5(p) ? resolve10(p) : resolve10(workspaceRoot, p);
+    return isInsideOrEqual(resolve10(workspaceRoot), abs) ? abs : null;
+  };
+  const recordHash = (p, expectedHash = null) => {
+    const abs = resolveP(p);
+    if (!abs) return null;
+    const rel = relativeCatalogPath(workspaceRoot, abs);
+    if (expectedHash) sourceHashes[rel] = expectedHash;
+    else if (!sourceHashes[rel] || fresh) sourceHashes[rel] = fileSha256(abs);
+    return rel;
+  };
+  const mainRel = clean.source?.path ? relativeCatalogPath(workspaceRoot, clean.source.path) : null;
+  if (mainRel && clean.source.sha256) sourceHashes[mainRel] = clean.source.sha256;
+  if (clean.analysisSha256 && clean.analysisPath) {
+    const relA = relativeCatalogPath(workspaceRoot, clean.analysisPath);
+    if (relA) clean.analysisPath = relA;
+  }
+  if (clean.scorePath) {
+    const rel = recordHash(clean.scorePath, fresh ? null : clean.scoreSha256 ?? null);
+    if (rel) clean.scoreSha256 = fresh ? sourceHashes[rel] ?? clean.scoreSha256 : clean.scoreSha256 ?? sourceHashes[rel];
+  }
+  const taskDirs = clean.taskDirs ?? {};
+  const taskDir = (task) => {
+    const override = taskDirs[task];
+    if (override) return isAbsolute5(override) ? resolve10(override) : resolve10(workspaceRoot, override);
+    return clean.outDir ? isAbsolute5(clean.outDir) ? resolve10(clean.outDir) : resolve10(workspaceRoot, clean.outDir) : null;
+  };
+  if (clean.tasks?.includes("coord")) {
+    const dir = taskDir("coord");
+    const raw = dir ? readJsonSyncSafe(join15(dir, "coord.json")) : null;
+    const srcEntries = Array.isArray(raw?.sources) ? raw.sources : [];
+    const priorCoord = Array.isArray(entry.coordSources) ? entry.coordSources : [];
+    const list = srcEntries.map((item) => {
+      const p = item?.path ?? null;
+      const abs = resolveP(p);
+      const rel = p ? relativeCatalogPath(workspaceRoot, abs) : null;
+      const priorMatch = priorCoord.find((s) => s.path === rel);
+      const priorSha = !fresh && priorMatch?.sha256 ? priorMatch.sha256 : null;
+      const recorded = priorSha ?? recordHash(p);
+      const sha = priorSha ?? (fresh || !priorMatch ? fileSha256(abs) : sourceHashes[rel] ?? priorMatch.sha256);
+      return { label: item?.label ?? null, path: rel ?? (p ? normPath(p) : null), sha256: sha ?? (abs && !priorSha ? fileSha256(abs) : null) };
+    }).filter((s) => s.path);
+    if (list.length) clean.coordSources = list;
+    else if (Array.isArray(entry.requestArgs?.sources)) {
+      const fallback = entry.requestArgs.sources.map((s) => {
+        const abs = resolveP(s.path ?? s);
+        const rel = abs ? recordHash(abs) : null;
+        return { label: s.label ?? null, path: rel, sha256: rel ? sourceHashes[rel] : null };
+      }).filter((s) => s.path);
+      if (fallback.length) clean.coordSources = mergeByPath(clean.coordSources, fallback);
+    }
+  }
+  if (clean.tasks?.includes("perform")) {
+    const dir = taskDir("perform");
+    const raw = dir ? readJsonSyncSafe(join15(dir, "perform.json")) : null;
+    const audioPath = raw?.audio?.path ?? null;
+    const absAudio = resolveP(audioPath);
+    const audioRel = audioPath ? recordHash(absAudio) ?? (audioPath ? normPath(audioPath) : null) : null;
+    const scoreFile = raw?.score?.path ?? clean.scorePath ?? null;
+    const scoreAbs = resolveP(scoreFile);
+    const scoreRel = scoreFile ? recordHash(scoreAbs) ?? (scoreFile ? normPath(scoreFile) : null) : null;
+    const priorPs = entry.performSource ?? null;
+    const audioSha = !fresh && priorPs?.audioSha256 && priorPs.audioPath === audioRel ? priorPs.audioSha256 : audioRel ? fileSha256(absAudio) : null;
+    const scoreSha = !fresh && priorPs?.scoreSha256 && priorPs.scorePath === scoreRel ? priorPs.scoreSha256 : scoreRel ? scoreAbs ? fileSha256(scoreAbs) : null : null;
+    if (audioRel || scoreRel) {
+      clean.performSource = { audioPath: audioRel, audioSha256: audioSha, scorePath: scoreRel, scoreSha256: scoreSha };
+      if (audioRel && audioSha) sourceHashes[audioRel] = audioSha;
+      if (scoreRel && scoreSha) sourceHashes[scoreRel] = scoreSha;
+    }
+  }
+  if (clean.tasks?.includes("separate")) {
+    const dir = taskDir("separate");
+    const manifest = dir ? readJsonSyncSafe(join15(dir, "separation.json")) : null;
+    if (manifest?.input?.path) {
+      const absIn = resolveP(manifest.input.path);
+      const relIn = recordHash(absIn);
+      if (relIn) clean.separationInput = { path: relIn, sha256: manifest.input.sha256 ?? sourceHashes[relIn] ?? null };
+    }
+  }
+  if (clean.tasks?.includes("transcribe")) {
+    const dir = taskDir("transcribe");
+    const meta = dir ? readJsonSyncSafe(join15(dir, "words.meta.json")) : null;
+    const signalPath = meta?.analysis?.path;
+    if (signalPath) {
+      const absSig = resolveP(signalPath);
+      const relSig = recordHash(absSig);
+      clean.transcribeSignal = {
+        path: relSig ?? normPath(signalPath),
+        sha256: meta.analysis.sha256 ?? (absSig ? fileSha256(absSig) : null),
+        sourceSha256: meta.analysis.sourceSha256 ?? null
+      };
+    }
+  }
+  if (clean.tasks?.includes("music")) {
+    const dir = taskDir("music");
+    const raw = dir ? readJsonSyncSafe(join15(dir, "music.json")) : null;
+    const mPath = raw?.source?.path;
+    if (mPath) {
+      const absM = resolveP(mPath);
+      const relM = recordHash(absM);
+      clean.musicSource = {
+        path: relM ?? normPath(mPath),
+        sha256: raw.source.sha256 ?? (absM ? fileSha256(absM) : null)
+      };
+    }
+  }
+  clean.sourceHashes = sourceHashes;
+  return clean;
+}
+async function recordIndexEntry(workspaceRoot, entry) {
+  const enriched = enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh: true });
+  return withIndexWrite(workspaceRoot, (index) => {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const clean = {
+      ...enriched,
+      outDir: relativeCatalogPath(workspaceRoot, entry.outDir) ?? entry.outDir,
+      dir: relativeCatalogPath(workspaceRoot, entry.dir ?? entry.outDir),
+      updatedAt: now,
+      createdAt: entry.createdAt ?? now
+    };
+    const idx = index.entries.findIndex((row) => row.id === clean.id || clean.runKey && row.runKey === clean.runKey || row.outDir === clean.outDir);
+    if (idx >= 0) {
+      const prior = index.entries[idx];
+      if (prior.tasks?.length && clean.tasks) {
+        const newTasks = new Set(clean.tasks);
+        clean.tasks = [.../* @__PURE__ */ new Set([...prior.tasks, ...clean.tasks])];
+        clean.taskDirs = { ...prior.taskDirs ?? {}, ...clean.taskDirs ?? {} };
+        clean.fingerprints = { ...prior.fingerprints ?? {}, ...clean.fingerprints ?? {} };
+        clean.earsJob = clean.earsJob ?? prior.earsJob ?? null;
+        if (prior.status === "ok" && clean.status === "failed" && prior.tasks.length) clean.status = "ok";
+        clean.scoreSha256 = newTasks.has("perform") ? enriched.scoreSha256 ?? null : prior.scoreSha256 ?? clean.scoreSha256;
+        if (newTasks.has("coord") && enriched.coordSources) clean.coordSources = enriched.coordSources;
+        else clean.coordSources = clean.coordSources ?? prior.coordSources ?? null;
+        if (newTasks.has("perform")) clean.performSource = enriched.performSource ?? prior.performSource;
+        else clean.performSource = clean.performSource ?? prior.performSource;
+        if (newTasks.has("separate")) clean.separationInput = enriched.separationInput ?? prior.separationInput;
+        else clean.separationInput = clean.separationInput ?? prior.separationInput;
+        if (newTasks.has("transcribe")) clean.transcribeSignal = enriched.transcribeSignal ?? prior.transcribeSignal;
+        else clean.transcribeSignal = clean.transcribeSignal ?? prior.transcribeSignal;
+        if (newTasks.has("music")) clean.musicSource = enriched.musicSource ?? prior.musicSource;
+        else clean.musicSource = clean.musicSource ?? prior.musicSource;
+      }
+      clean.sourceHashes = { ...prior.sourceHashes ?? {}, ...clean.sourceHashes ?? {} };
+      clean.projectIds = [.../* @__PURE__ */ new Set([...prior.projectIds ?? [], ...clean.projectIds ?? []])];
+      clean.linkedProjectIds = [.../* @__PURE__ */ new Set([...prior.linkedProjectIds ?? [], ...clean.linkedProjectIds ?? []])];
+      index.entries[idx] = { ...prior, ...clean };
+    } else index.entries.push(clean);
+    if (index.entries.length > 2e3) index.entries = index.entries.slice(-2e3);
+    for (const link of entry.links ?? []) addLinkToIndex(index, link);
+    return index;
+  });
+}
+function addLinkToIndex(index, link) {
+  if (!link?.projectId) return;
+  const existing = index.links.find((row) => row.projectId === link.projectId && (link.sourceSha256 ? row.sourceSha256 === link.sourceSha256 : row.sourcePath === link.sourcePath));
+  if (existing) existing.lastSeenAt = (/* @__PURE__ */ new Date()).toISOString();
+  else index.links.push({ ...link, lastSeenAt: (/* @__PURE__ */ new Date()).toISOString() });
+}
+async function recordSourceProjectLink(workspaceRoot, { projectId, sourcePath, sourceSha256 }) {
+  if (!projectId || !sourcePath && !sourceSha256) return;
+  await withIndexWrite(workspaceRoot, (index) => {
+    addLinkToIndex(index, {
+      projectId,
+      sourcePath: sourcePath ? relativeCatalogPath(workspaceRoot, sourcePath) : null,
+      sourceSha256: sourceSha256 ?? null
+    });
+    return index;
+  });
+}
+function readJsonSyncSafe(path6) {
+  try {
+    return JSON.parse(readFileSync10(path6, "utf8"));
+  } catch {
+    return null;
+  }
+}
+var TASK_PRODUCT_FILES = {
+  separate: ["stems/vocal.wav", "stems/backing.wav"],
+  transcribe: ["words.json"],
+  score: ["score.json"],
+  music: ["music.json"],
+  perform: ["perform.json"],
+  coord: ["coord.json"],
+  checkup: ["checkup.json"],
+  score_coord: ["score-coord.json"]
+};
+function productsPresent(dir, task, products = null) {
+  if (!dir) return false;
+  if (task === "separate") {
+    const vocal = products?.stems?.vocal ?? join15(dir, "stems", "vocal.wav");
+    const backing = products?.stems?.backing ?? join15(dir, "stems", "backing.wav");
+    return existsSync12(vocal) && existsSync12(backing);
+  }
+  if (task === "transcribe") {
+    const words = products?.words && existsSync12(products.words) ? products.words : join15(dir, "words.json");
+    const doc = readJsonSyncSafe(words);
+    return Boolean(doc && Array.isArray(doc.words));
+  }
+  if (task === "score") {
+    return Boolean(readJsonSyncSafe(join15(dir, "score.json"))?.notes?.length);
+  }
+  if (task === "music") {
+    return Boolean(readMusicDetail(dir));
+  }
+  if (task === "perform") {
+    return Boolean(readPerformDetail(dir));
+  }
+  if (task === "coord") {
+    return Boolean(readCoordDetail(dir));
+  }
+  if (task === "checkup") {
+    const data = readJsonSyncSafe(join15(dir, "checkup.json"));
+    return Boolean(data && data.version === CHECKUP_VERSION);
+  }
+  if (task === "score_coord") {
+    const data = readJsonSyncSafe(join15(dir, "score-coord.json"));
+    return Boolean(data && (data.schema === SCORE_COORD_SCHEMA2 || data.summary));
+  }
+  return false;
+}
+async function computeCheckupKey({ workspaceRoot, input = null, project = null, range = null, compareWith = null, tracks = [], clips = [], materials = [], ffmpeg = null }) {
+  const compareArg = compareWith && typeof compareWith === "object" ? compareWith : null;
+  const main = await describeSource({
+    workspaceRoot,
+    input: input || void 0,
+    project: project || void 0,
+    tracks,
+    clips,
+    materials,
+    ffmpeg
+  });
+  let other = null;
+  if (compareArg && (compareArg.input || compareArg.project)) {
+    other = await describeSource({
+      workspaceRoot,
+      input: compareArg.input || void 0,
+      project: compareArg.project || void 0,
+      tracks: compareArg.tracks ?? tracks,
+      clips: compareArg.clips ?? [],
+      materials: compareArg.materials ?? [],
+      role: "compare",
+      ffmpeg
+    });
+  }
+  const normSide = (side) => ({
+    origin: side.origin,
+    timeOrigin: side.timeOrigin,
+    projectId: side.project?.id ?? null,
+    arrangementHash: side.sourceVersion?.arrangementHash ?? null,
+    materials: side.sourceVersion?.materials ?? null,
+    file: side.sourceVersion?.kind === "file" ? { path: side.sourceVersion.path, size: side.sourceVersion.size, mtimeMs: side.sourceVersion.mtimeMs } : null,
+    materialId: side.sourceVersion?.materialId ?? null,
+    material: side.sourceVersion?.kind === "material" ? { path: side.sourceVersion.path, size: side.sourceVersion.size, mtimeMs: side.sourceVersion.mtimeMs } : null,
+    selection: side.project?.selection ?? null
+  });
+  const fingerprint = fingerprintOf([main, ...other ? [other] : []]);
+  const mainRange = validateRangeEarly(range, main.totalDurationSec);
+  const otherRange = other ? validateRangeEarly(compareArg?.range ?? null, other.totalDurationSec) : null;
+  const requestKey = requestKeyOf({
+    fingerprint,
+    mainRange,
+    otherRange,
+    compare: other ? {
+      origin: other.origin,
+      projectId: other.project?.id ?? null,
+      materialId: other.material?.id ?? null,
+      path: other.sourceVersion?.path ?? null,
+      label: other.label
+    } : null
+  });
+  return { fingerprint, requestKey, mainDurationSec: main.totalDurationSec };
+}
+async function materialLabelInProject(workspaceRoot, projectId, inputPath) {
+  if (!projectId || !inputPath) return null;
+  try {
+    const index = await readMaterialIndex(workspaceRoot, projectId);
+    const abs = resolve10(inputPath).toLowerCase();
+    const hit = (index.materials ?? []).find((m) => resolve10(join15(projectDir(workspaceRoot, projectId), "materials", basename9(m.file))).toLowerCase() === abs);
+    return hit ? hit.label || hit.file || null : null;
+  } catch {
+    return null;
+  }
+}
+async function commonProjectIdOfSources(workspaceRoot, sourcePaths) {
+  if (!sourcePaths?.length) return null;
+  const ids = [];
+  for (const p of sourcePaths) {
+    const id = await attributeProjectFromPath(workspaceRoot, p);
+    if (!id) return null;
+    ids.push(id);
+  }
+  const uniq = [...new Set(ids)];
+  return uniq.length === 1 ? uniq[0] : null;
+}
+function entryTaskDir(entry, task, workspaceRoot) {
+  const override = entry.taskDirs?.[task];
+  if (override) return resolveCatalogPath(workspaceRoot, override);
+  return resolveCatalogPath(workspaceRoot, entry.outDir ?? entry.dir);
+}
+async function listLegacyEntries(workspaceRoot) {
+  const root2 = earsCatalogRoot(workspaceRoot);
+  let dirents = [];
+  try {
+    dirents = await readdir7(root2, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const rows = [];
+  for (const entry of dirents) {
+    if (!entry.isDirectory() || RESERVED_TOP.has(entry.name) || entry.name.startsWith(".")) continue;
+    const dir = join15(root2, entry.name);
+    if (existsSync12(join15(dir, ".ears-bundle"))) continue;
+    let tasks = [];
+    let createdAt = null;
+    try {
+      createdAt = statSync3(dir).mtime.toISOString();
+    } catch {
+    }
+    for (const [task, files] of Object.entries(TASK_PRODUCT_FILES)) {
+      if (task === "separate" && (existsSync12(join15(dir, "stems", "vocal.wav")) || existsSync12(join15(dir, "separation.json")))) tasks.push(task);
+      else if (task !== "separate" && files.some((f) => existsSync12(join15(dir, f)))) tasks.push(task);
+    }
+    const resultDoc = readJsonSyncSafe(join15(dir, "result.json"));
+    if (!tasks.length) continue;
+    const sepManifest = readJsonSyncSafe(join15(dir, "separation.json"));
+    const wordsMeta = readJsonSyncSafe(join15(dir, "words.meta.json"));
+    const checkup = readJsonSyncSafe(join15(dir, "checkup.json"));
+    rows.push({
+      id: `legacy-${entry.name}`,
+      legacy: true,
+      status: resultDoc?.ok === false ? "failed" : "ok",
+      tasks,
+      category: taskCategoryOf(tasks),
+      outDir: relativeCatalogPath(workspaceRoot, dir),
+      dir: relativeCatalogPath(workspaceRoot, dir),
+      createdAt,
+      updatedAt: createdAt,
+      source: sepManifest?.input ? { path: sepManifest.input.path, name: sepManifest.input.name, sha256: sepManifest.input.sha256, size: sepManifest.input.size } : null,
+      projectIds: checkup?.analysis?.project?.id ? [checkup.analysis.project.id] : [],
+      fingerprints: wordsMeta?.analysis?.sha256 ? { transcribeSignalSha256: wordsMeta.analysis.sha256 } : {},
+      legacyInfo: {
+        hasManifest: Boolean(sepManifest),
+        passes: sepManifest?.separation?.passes ?? null,
+        modelPath: sepManifest?.separation?.model?.path ?? null,
+        musicSchema: readJsonSyncSafe(join15(dir, "music.json"))?.schema ?? null,
+        checkupRequestKey: checkup?.requestKey ?? null,
+        checkupFingerprint: checkup?.fingerprint ?? null
+      },
+      error: resultDoc?.ok === false ? { code: resultDoc.code, message: resultDoc.error } : null
+    });
+  }
+  return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+async function findReusableByFingerprint(workspaceRoot, { tasks, fingerprints, expectedSourceSha = null, expectedSignals = null }) {
+  const index = await readIndex(workspaceRoot);
+  const ordered = [...index.entries].filter((entry) => entry.status === "ok").sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const found = {};
+  const foundDirs = {};
+  for (const task of tasks) {
+    const fp = fingerprints?.[task];
+    if (!fp) continue;
+    for (const entry of ordered) {
+      if (!entry.tasks?.includes(task)) continue;
+      if (entry.fingerprints?.[task] !== fp) continue;
+      const taskDir = entryTaskDir(entry, task, workspaceRoot);
+      if (!productsPresent(taskDir, task)) continue;
+      if (entry.source?.path) {
+        const absSrc = resolveCatalogPath(workspaceRoot, entry.source.path);
+        if (!existsSync12(absSrc)) continue;
+        if (entry.source.sha256 && fileSha256(absSrc) !== entry.source.sha256) continue;
+        if (expectedSourceSha && entry.source.sha256 && expectedSourceSha !== entry.source.sha256) continue;
+      }
+      if (task === "separate" && !separateProductsMatchEntry(taskDir, entry, workspaceRoot, expectedSourceSha)) continue;
+      if (expectedSignals && !reusableSignalMatches(workspaceRoot, entry, taskDir, task, expectedSignals[task])) continue;
+      found[task] = entry;
+      foundDirs[task] = taskDir;
+      break;
+    }
+  }
+  return { found, foundDirs };
+}
+function reusableSignalMatches(workspaceRoot, entry, taskDir, task, expected) {
+  if (!expected || typeof expected !== "object") return true;
+  if (task === "transcribe") {
+    const meta = readJsonSyncSafe(join15(taskDir, "words.meta.json"));
+    const actual = meta?.analysis?.sha256;
+    if (!actual || !expected.sha256) return false;
+    if (expected.kind === "mix") {
+      return meta.analysis.kind === "mix" && meta?.analysis?.sourceSha256 === expected.sha256;
+    }
+    return meta.analysis.kind === "vocal" && actual === expected.sha256;
+  }
+  if (task === "score") {
+    const doc = readJsonSyncSafe(join15(taskDir, "score.json"));
+    const report = readJsonSyncSafe(join15(taskDir, "report.json"));
+    const wordsMeta = readJsonSyncSafe(join15(taskDir, "words.meta.json"));
+    const kind = report?.analysis?.kind ?? doc?.meta?.analysis?.kind ?? wordsMeta?.analysis?.kind;
+    const actual = wordsMeta?.analysis?.sha256 ?? report?.analysis?.sha256 ?? doc?.meta?.analysis?.sha256;
+    const sourceSha = wordsMeta?.analysis?.sourceSha256 ?? report?.analysis?.sourceSha256;
+    if (!actual || !expected.sha256) return false;
+    if (expected.kind === "mix") {
+      return kind === "mix" && sourceSha === expected.sha256;
+    }
+    return kind === "vocal" && actual === expected.sha256;
+  }
+  if (task === "music") {
+    const detail = readMusicDetail(taskDir);
+    if (!detail?.source?.sha256 || !detail?.source?.kind) return false;
+    if (expected.kind && detail.source.kind !== expected.kind) return false;
+    if (!expected.sha256) return false;
+    if (detail.source.sha256 !== expected.sha256) return false;
+    if (detail.source.path) {
+      const absAudio = resolveCatalogPath(workspaceRoot, detail.source.path);
+      if (!existsSync12(absAudio) || fileSha256(absAudio) !== expected.sha256) return false;
+    }
+    return true;
+  }
+  if (task === "perform") {
+    const detail = readPerformDetail(taskDir);
+    const audioPath = detail?.audio?.path;
+    if (!audioPath || !existsSync12(audioPath)) return false;
+    if (expected.kind && detail.audio.kind && detail.audio.kind !== expected.kind) return false;
+    const actualSha = fileSha256(audioPath);
+    if (!actualSha) return false;
+    if (detail.audio.sha256 && detail.audio.sha256 !== actualSha) return false;
+    if (expected.sha256 && actualSha !== expected.sha256) return false;
+    if (!expected.sha256) return false;
+    return true;
+  }
+  return true;
+}
+function separateProductsMatchEntry(taskDir, entry, workspaceRoot, expectedSourceSha = null) {
+  const manifest = readJsonSyncSafe(join15(taskDir, "separation.json"));
+  const expectedSha = expectedSourceSha || entry.source?.sha256;
+  if (manifest?.input?.sha256 && expectedSha) return manifest.input.sha256 === expectedSha;
+  return !expectedSourceSha || entry.source?.sha256 === expectedSourceSha;
+}
+function resolveWorkerReuse({ tasks, foundDirs, workspaceRoot }) {
+  const reuse2 = {};
+  const reusedProducts = {};
+  const mergedTaskDirs = {};
+  const remaining = [];
+  for (const task of tasks) {
+    const dir = foundDirs[task];
+    if (!dir) {
+      remaining.push(task);
+      continue;
+    }
+    mergedTaskDirs[task] = relativeCatalogPath(workspaceRoot, dir);
+    if (task === "separate") {
+      reuse2.separate = dir;
+      reusedProducts.stems = {
+        vocal: join15(dir, "stems", "vocal.wav"),
+        backing: join15(dir, "stems", "backing.wav"),
+        info: join15(dir, "stems", "info.json"),
+        reused: true,
+        shared: true
+      };
+    } else if (task === "transcribe") {
+      reuse2.transcribe = dir;
+      const doc = readJsonSyncSafe(join15(dir, "words.json"));
+      reusedProducts.words = join15(dir, "words.json");
+      reusedProducts.__transcribeInfo = {
+        words: doc?.words ?? [],
+        language: doc?.language ?? null,
+        transcribe: doc?.engine ? {
+          engine: doc.engine,
+          compliant: doc.compliant !== false,
+          language: doc.language ?? null,
+          note: "\u8DE8\u4EFB\u52A1\u590D\u7528\u5DF2\u6838\u9A8C\u542C\u5199"
+        } : null
+      };
+    } else if (task === "score") {
+      reuse2.score = dir;
+      reusedProducts.score = join15(dir, "score.json");
+      reusedProducts.report = existsSync12(join15(dir, "report.json")) ? join15(dir, "report.json") : void 0;
+      reusedProducts.singingNotes = existsSync12(join15(dir, "singing_notes.json")) ? join15(dir, "singing_notes.json") : void 0;
+      reusedProducts.notes = existsSync12(join15(dir, "notes.json")) ? join15(dir, "notes.json") : void 0;
+    } else if (task === "music") {
+      reuse2.music = dir;
+      reusedProducts.music = join15(dir, "music.json");
+    } else if (task === "perform") {
+      reuse2.perform = dir;
+      reusedProducts.perform = join15(dir, "perform.json");
+    } else if (task === "coord") {
+      reuse2.coord = dir;
+      reusedProducts.coord = join15(dir, "coord.json");
+    }
+  }
+  if (reusedProducts.stems) {
+    reusedProducts.__reuse = { separation: "reused-separation" };
+  }
+  return { reuse: reuse2, reusedProducts, mergedTaskDirs, remaining };
+}
+function rangeText(workspaceRoot, target) {
+  return relativeCatalogPath(workspaceRoot, target) ?? target;
+}
+function resolveWorkspaceRef(workspaceRoot, pathOrRel) {
+  if (!pathOrRel) return null;
+  return isAbsolute5(pathOrRel) ? resolve10(pathOrRel) : resolve10(workspaceRoot, pathOrRel);
+}
+function shortFileLabel(path6) {
+  return path6 ? basename9(path6) : "\u6587\u4EF6";
+}
+function compareRecordedHashes(workspaceRoot, pairs) {
+  const changed = [];
+  const missing = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [pathOrRel, expectedSha] of pairs) {
+    if (!pathOrRel || !expectedSha) continue;
+    const abs = resolveWorkspaceRef(workspaceRoot, pathOrRel);
+    const key = abs.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const item = { path: rangeText(workspaceRoot, abs), name: shortFileLabel(abs) };
+    if (!existsSync12(abs)) missing.push(item);
+    else if (fileSha256(abs) !== expectedSha) changed.push(item);
+  }
+  return { changed, missing };
+}
+function modifiedAfterReport(workspaceRoot, sourcePaths, reportPath) {
+  try {
+    if (!existsSync12(reportPath)) return [];
+    const reportMtime = statSync3(reportPath).mtimeMs;
+    const later = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const p of sourcePaths) {
+      const abs = resolveWorkspaceRef(workspaceRoot, p);
+      if (!abs || seen.has(abs.toLowerCase()) || !existsSync12(abs)) continue;
+      seen.add(abs.toLowerCase());
+      if (statSync3(abs).mtimeMs > reportMtime + 2e3) later.push({ path: rangeText(workspaceRoot, abs), name: shortFileLabel(abs) });
+    }
+    return later;
+  } catch {
+    return [];
+  }
+}
+function staleMissingMessage(prefix, check, filesField = "products") {
+  const parts = [];
+  if (check.missing.length) parts.push(`\u6E90\u6587\u4EF6\u5DF2\u7F3A\u5931\uFF1A${check.missing.map((m) => m.name).join("\u3001")}`);
+  if (check.changed.length) parts.push(`\u6E90\u6587\u4EF6\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${check.changed.map((m) => m.name).join("\u3001")}`);
+  return `${prefix}\uFF08${parts.join("\uFF1B")}\uFF09\uFF0C\u65E7\u62A5\u544A\u4E0D\u80FD\u518D\u7528`;
+}
+async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSha = null, currentCheckup = null }) {
+  const dir = entryTaskDir(entry, task, workspaceRoot);
+  const label = TASK_CATEGORY_LABEL[task] ?? task;
+  const base = { task, label, dir: rangeText(workspaceRoot, dir), products: {} };
+  const finish = (status, usable, reason, extra = {}) => ({
+    ...base,
+    status,
+    usable,
+    reason,
+    ...extra
+  });
+  if (entry.status === "failed" || entry.status === "incomplete") {
+    const wholeFailed = entry.status === "failed" && entry.failedTask === task;
+    if (wholeFailed) return finish("failed", false, `\u672C\u6B21\u8FD0\u884C\u5931\u8D25\uFF08${entry.error?.code ?? "\u672A\u77E5\u9519\u8BEF"}\uFF09\uFF0C\u4E0D\u53EF\u5F53\u4F5C\u6210\u529F\u7ED3\u679C\u590D\u7528`, { error: entry.error });
+  }
+  const mainInputPairs = entry.source?.path && entry.source?.sha256 ? [[entry.source.path, entry.source.sha256]] : [];
+  if (["music", "perform"].includes(task) && mainInputPairs.length) {
+    const check = compareRecordedHashes(workspaceRoot, mainInputPairs);
+    if (check.missing.length || check.changed.length) {
+      return finish(
+        check.missing.length && !check.changed.length ? "missing" : "stale",
+        false,
+        staleMissingMessage("\u4EFB\u52A1\u539F\u59CB\u8F93\u5165\u97F3\u9891\u5DF2\u4E0D\u53EF\u7528", check),
+        { affectedFiles: { missing: check.missing, changed: check.changed } }
+      );
+    }
+  }
+  if (task === "separate") {
+    const manifest = readJsonSyncSafe(join15(dir, "separation.json"));
+    const vPath = join15(dir, "stems", "vocal.wav");
+    const bPath = join15(dir, "stems", "backing.wav");
+    if (!existsSync12(vPath)) return finish("missing", false, "\u4EBA\u58F0\u5206\u8F68\u6587\u4EF6\u5DF2\u4E0D\u5B58\u5728\uFF0C\u5206\u8F68\u6210\u679C\u4E0D\u5B8C\u6574");
+    const backingExists = existsSync12(bPath);
+    const paths = { vocal: rangeText(workspaceRoot, vPath), backing: backingExists ? rangeText(workspaceRoot, bPath) : null };
+    if (!manifest) {
+      const srcLost = entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path));
+      const srcChanged = entry.source?.sha256 && existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path)) && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256;
+      if (srcLost || srcChanged) {
+        return finish("source-unverified", true, `\u5206\u8F68\u6587\u4EF6\u5DF2\u4FDD\u5B58\u53EF\u663E\u5F0F\u53D6\u7528\uFF08\u65E0\u5185\u5BB9\u6E05\u5355\uFF09\uFF0C\u4F46${srcLost ? "\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664" : "\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316"}\uFF0C\u539F\u97F3\u9891\u65E0\u6CD5\u6838\u5B9E\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u590D\u7528\u4E3A\u65B0\u97F3\u9891\u7684\u5206\u8F68`, {
+          products: paths,
+          legacy: true,
+          sourceVerified: false,
+          autoReusable: false
+        });
+      }
+      return finish("legacy-unverified", true, "\u65E7\u7248\u5206\u8F68\u6CA1\u6709\u5185\u5BB9\u6E05\u5355\u8BB0\u5F55\uFF1B\u5206\u8F68\u6587\u4EF6\u5DF2\u4FDD\u5B58\u53EF\u663E\u5F0F\u53D6\u7528\uFF0C\u539F\u97F3\u9891\u5F53\u524D\u4ECD\u5728", { products: paths, legacy: true, sourceVerified: false, autoReusable: false });
+    }
+    const stemPairs = [];
+    if (manifest.vocal?.sha256) stemPairs.push([vPath, manifest.vocal.sha256]);
+    if (manifest.backing?.sha256 && backingExists) stemPairs.push([bPath, manifest.backing.sha256]);
+    const sCheck = compareRecordedHashes(workspaceRoot, stemPairs);
+    if (sCheck.missing.length || sCheck.changed.length) {
+      return finish(sCheck.missing.length ? "missing" : "stale", false, `\u5206\u8F68\u6210\u679C\u6587\u4EF6\u672C\u8EAB\u5DF2\u88AB\u6539\u52A8\u6216\u7F3A\u5931\uFF08${[...sCheck.missing, ...sCheck.changed].map((m) => m.name).join("\u3001")}\uFF09\uFF0C\u4E0D\u53EF\u76F4\u63A5\u4F7F\u7528`, { products: paths, autoReusable: false });
+    }
+    const srcProblems = [];
+    if (manifest.input?.path) {
+      const absIn = resolve10(manifest.input.path);
+      if (!existsSync12(absIn)) srcProblems.push(`\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF1A${shortFileLabel(absIn)}`);
+      else if (manifest.input.sha256 && fileSha256(absIn) !== manifest.input.sha256) srcProblems.push(`\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${shortFileLabel(absIn)}`);
+    }
+    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+      srcProblems.push("\u767B\u8BB0\u7684\u539F\u97F3\u9891\u8DEF\u5F84\u5DF2\u4E0D\u5B58\u5728");
+    }
+    const sourceOk = srcProblems.length === 0;
+    if (!sourceOk) {
+      return finish("source-unverified", true, `\u5206\u8F68\u6210\u679C\u5B8C\u6574\u53EF\u663E\u5F0F\u53D6\u7528\uFF08\u4F34\u594F${backingExists ? "\u4E5F\u5728" : "\u7F3A\u5931"}\uFF09\uFF0C\u4F46\u539F\u97F3\u9891\u65E0\u6CD5\u6838\u5B9E\uFF08${srcProblems.join("\uFF1B")}\uFF09\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u5F53\u6210\u5F53\u524D\u97F3\u9891\u7684\u5206\u6790\u7ED3\u679C`, {
+        products: paths,
+        sourceVerified: false,
+        autoReusable: false,
+        sourceIssue: srcProblems.join("\uFF1B")
+      });
+    }
+    if (!backingExists) {
+      return finish("partial", true, "\u4EBA\u58F0\u8FD8\u5728\uFF0C\u4F46\u4F34\u594F\u6587\u4EF6\u7F3A\u5931\uFF1B\u5206\u8F68\u4EBA\u58F0\u53EF\u663E\u5F0F\u53D6\u7528", { products: paths, sourceVerified: true, autoReusable: false });
+    }
+    return finish("valid", true, "\u5206\u8F68\u6210\u679C\u4E0E\u6765\u6E90\u5747\u5DF2\u6838\u5BF9\uFF0C\u53EF\u590D\u7528", { products: paths, sourceVerified: true, autoReusable: true });
+  }
+  if (task === "transcribe") {
+    const wordsPath = join15(dir, "words.json");
+    const doc = readJsonSyncSafe(wordsPath);
+    if (!doc || !Array.isArray(doc.words)) return finish("missing", false, "\u542C\u5199\u6587\u4EF6\u4E0D\u5B58\u5728\u6216\u5DF2\u635F\u574F");
+    const meta = readJsonSyncSafe(join15(dir, "words.meta.json"));
+    const info = { words: rangeText(workspaceRoot, wordsPath), engine: doc.engine ?? null, count: doc.words.length };
+    const legacySmall = doc.compliant === false || doc.engine === "faster-whisper-small";
+    const issues = [];
+    const sigSha = meta?.analysis?.sha256 ?? entry.transcribeSignal?.sha256;
+    const sigPath = meta?.analysis?.path ?? entry.transcribeSignal?.path;
+    if (sigPath) {
+      const absSig = resolveWorkspaceRef(workspaceRoot, sigPath);
+      if (!existsSync12(absSig)) issues.push(`\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728\uFF1A${shortFileLabel(absSig)}`);
+      else if (sigSha && fileSha256(absSig) !== sigSha) issues.push(`\u539F\u5206\u6790\u4FE1\u53F7\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${shortFileLabel(absSig)}`);
+    } else {
+      issues.push("\u7F3A\u5C11\u8BB0\u5F55\u6240\u542C\u4FE1\u53F7\u8EAB\u4EFD\u7684\u51ED\u636E");
+    }
+    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+      issues.push("\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u65E0\u6CD5\u6838\u5B9E");
+    } else if (entry.source?.path && entry.source?.sha256 && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256) {
+      issues.push("\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF0C\u4E0E\u5F53\u524D\u6587\u4EF6\u4E0D\u4E00\u81F4");
+    }
+    if (currentSourceSha && sigSha && meta?.analysis?.sourceSha256 && meta.analysis.sourceSha256 !== currentSourceSha) {
+      issues.push("\u542C\u5199\u5BF9\u5E94\u7684\u539F\u97F3\u9891\u4E0E\u5F53\u524D\u67E5\u8BE2\u97F3\u9891\u4E0D\u540C");
+    }
+    if (issues.length) {
+      return finish("source-unverified", true, `\u542C\u5199\u6210\u679C\u5B8C\u6574\u53EF\u663E\u5F0F\u53D6\u7528\uFF0C\u4F46${issues.join("\uFF1B")}\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u590D\u7528\u4E3A\u65B0\u97F3\u9891\u7684\u542C\u5199`, {
+        products: info,
+        legacySmall,
+        sourceVerified: false,
+        autoReusable: false,
+        sourceIssue: issues.join("\uFF1B")
+      });
+    }
+    return finish("valid", true, legacySmall ? "\u542C\u5199\u53EF\u8BFB\uFF08\u6765\u81EA\u517C\u5BB9\u5C0F\u6A21\u578B Whisper small\uFF09\uFF0C\u6765\u6E90\u672A\u53D8" : "\u542C\u5199\u6587\u4EF6\u5B8C\u6574\u4E14\u6765\u6E90\u5DF2\u6838\u5BF9\uFF0C\u53EF\u590D\u7528", { products: info, legacySmall, sourceVerified: true, autoReusable: true });
+  }
+  if (task === "score") {
+    const scorePath = join15(dir, "score.json");
+    const doc = readJsonSyncSafe(scorePath);
+    if (!doc?.notes?.length) return finish("missing", false, "\u8C31\u9762\u6587\u4EF6\u4E0D\u5B58\u5728\u6216\u6CA1\u6709\u97F3\u7B26");
+    const earsJobRef = entry.earsJob ?? toEarsJobRef(workspaceRoot, dir);
+    const reportDoc = readJsonSyncSafe(join15(dir, "report.json"));
+    const wordsMeta = readJsonSyncSafe(join15(dir, "words.meta.json"));
+    const issues = [];
+    const sigP = wordsMeta?.analysis?.path ?? reportDoc?.analysis?.path;
+    const sigH = wordsMeta?.analysis?.sha256 ?? reportDoc?.analysis?.sha256;
+    if (sigP) {
+      const absSig = resolveWorkspaceRef(workspaceRoot, sigP);
+      if (!existsSync12(absSig)) issues.push("\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728");
+      else if (sigH && fileSha256(absSig) !== sigH) issues.push("\u539F\u5206\u6790\u4FE1\u53F7\u5185\u5BB9\u5DF2\u53D8\u5316");
+    } else if (!doc?.meta?.analysis?.kind) {
+      issues.push("\u7F3A\u5C11\u8BB0\u5F55\u8BC6\u8C31\u4FE1\u53F7\u6765\u6E90\u7684\u51ED\u636E");
+    }
+    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+      issues.push("\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u65E0\u6CD5\u6838\u5B9E");
+    } else if (entry.source?.path && entry.source?.sha256 && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256) {
+      issues.push("\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF0C\u4E0E\u5F53\u524D\u6587\u4EF6\u4E0D\u4E00\u81F4");
+    }
+    const scoreInfo = { score: rangeText(workspaceRoot, scorePath), earsJob: earsJobRef };
+    if (issues.length) {
+      return finish("source-unverified", true, `\u8C31\u9762\u5B8C\u6574\uFF08${doc.notes.length} \u4E2A\u97F3\uFF09\u53EF\u76F4\u63A5\u7528 earsJob \u4EA4 anyaudio_sing \u6F14\u5531\uFF1B\u539F\u97F3\u9891\u65E0\u6CD5\u6838\u5B9E\uFF08${issues.join("\uFF1B")}\uFF09\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u590D\u7528\u4E3A\u65B0\u97F3\u9891\u7684\u8BC6\u8C31\u7ED3\u679C`, {
+        products: scoreInfo,
+        earsJob: earsJobRef,
+        sourceVerified: false,
+        autoReusable: false,
+        sourceIssue: issues.join("\uFF1B")
+      });
+    }
+    return finish("valid", true, `\u8C31\u9762\u5B8C\u6574\uFF08${doc.notes.length} \u4E2A\u97F3\uFF09\u4E14\u6765\u6E90\u672A\u53D8\uFF0C\u53EF\u7528\u4F5C earsJob \u5F15\u7528`, {
+      products: scoreInfo,
+      earsJob: earsJobRef,
+      sourceVerified: true,
+      autoReusable: true
+    });
+  }
+  if (task === "music") {
+    const detail = readMusicDetail(dir);
+    if (!detail || !detail.source || typeof detail.source !== "object") return finish("missing", false, "\u97F3\u4E50\u5206\u6790\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u7B26");
+    const degraded = detail.run?.mode === "harmony-only";
+    const musicPath = entry.musicSource?.path ?? detail.source?.path;
+    const musicSha = entry.musicSource?.sha256 ?? detail.source?.sha256;
+    if (musicPath && musicSha) {
+      const mCheck = compareRecordedHashes(workspaceRoot, [[musicPath, musicSha]]);
+      if (mCheck.missing.length || mCheck.changed.length) {
+        return finish(mCheck.missing.length ? "missing" : "stale", false, staleMissingMessage("\u97F3\u4E50\u5206\u6790\u6240\u4F9D\u636E\u7684\u97F3\u9891\uFF08\u542B\u4F34\u594F\u5206\u8F68\uFF09\u5DF2\u4E0D\u53EF\u7528", mCheck), { products: { music: rangeText(workspaceRoot, detail.file) } });
+      }
+    }
+    if (musicPath) {
+      const laterMusic = modifiedAfterReport(workspaceRoot, [musicPath], join15(dir, "music.json"));
+      if (laterMusic.length) {
+        return finish("stale", false, `\u97F3\u4E50\u5206\u6790\u7684\u6E90\u97F3\u9891\u5728\u5206\u6790\u5B8C\u6210\u540E\u53C8\u88AB\u4FEE\u6539\uFF1A${laterMusic.map((m) => m.name).join("\u3001")}`, { products: { music: rangeText(workspaceRoot, detail.file) } });
+      }
+    }
+    if (entry.source?.sha256 && detail.source?.sha256 && entry.source.sha256 !== detail.source.sha256) {
+      const kind = detail.source.kind ?? "input";
+      let verifiedBacking = false;
+      if (kind === "backing") {
+        const sepDir = entryTaskDir(entry, "separate", workspaceRoot);
+        const manifests = [readJsonSyncSafe(join15(dir, "separation.json")), readJsonSyncSafe(join15(sepDir, "separation.json"))];
+        verifiedBacking = manifests.some((m) => m?.input?.sha256 === entry.source.sha256 && m?.backing?.sha256 === detail.source.sha256);
+      }
+      if (!verifiedBacking) {
+        return finish("stale", false, `\u97F3\u4E50\u5206\u6790\u5BF9\u5E94\u7684\u97F3\u9891\u5DF2\u53D8\u5316\uFF08\u672C\u6B21\u8BB0\u5F55\u7684\u662F${kind === "backing" ? "\u4F34\u594F" : "\u8F93\u5165\u6587\u4EF6"}\uFF0C\u4E0E\u539F\u66F2\u5BF9\u4E0D\u4E0A\uFF09`, { products: { music: rangeText(workspaceRoot, detail.file) } });
+      }
+    }
+    return finish("valid", true, degraded ? "\u97F3\u4E50\u5206\u6790\u53EF\u590D\u7528\uFF0C\u4F46\u5F53\u65F6\u7F3A\u5C11\u8282\u62CD\u6A21\u578B\uFF08\u53EA\u6709\u56FA\u5B9A\u7A97\u548C\u58F0\uFF0C\u65E0\u62CD\u901F/\u62CD\u70B9\uFF09" : "\u97F3\u4E50\u5206\u6790\u7ED3\u679C\u5B8C\u6574\uFF0C\u53EF\u76F4\u63A5\u8FFD\u95EE\u533A\u95F4", {
+      products: { music: rangeText(workspaceRoot, detail.file) },
+      degraded
+    });
+  }
+  if (task === "perform") {
+    const detail = readPerformDetail(dir);
+    if (!detail) return finish("missing", false, "\u6F14\u594F\u6838\u67E5\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u7B26");
+    const performPath = join15(dir, "perform.json");
+    const prod = { perform: rangeText(workspaceRoot, performPath) };
+    const audioPath = entry.performSource?.audioPath ?? detail.audio?.path ?? null;
+    let audioSha = entry.performSource?.audioSha256 ?? null;
+    if (!audioSha && audioPath && entry.source?.path && entry.source?.sha256) {
+      const absA = resolveWorkspaceRef(workspaceRoot, audioPath);
+      const absMain = resolveWorkspaceRef(workspaceRoot, entry.source.path);
+      if (absA.toLowerCase() === absMain.toLowerCase()) audioSha = entry.source.sha256;
+    }
+    if (!audioSha && audioPath && entry.analysisSha256) {
+      audioSha = entry.analysisSha256;
+    }
+    if (audioPath && !existsSync12(resolveWorkspaceRef(workspaceRoot, audioPath))) {
+      return finish("missing", false, `\u6F14\u594F\u6838\u67E5\u7684\u88AB\u6D4B\u97F3\u9891\u5DF2\u7F3A\u5931\uFF1A${shortFileLabel(audioPath)}\uFF0C\u65E7\u62A5\u544A\u4E0D\u80FD\u518D\u7528`, { products: prod });
+    }
+    const laterPerf = modifiedAfterReport(workspaceRoot, [audioPath, entry.performSource?.scorePath ?? detail.score?.path].filter(Boolean), performPath);
+    if (laterPerf.length) {
+      return finish("stale", false, `\u6587\u4EF6\u5728\u6F14\u594F\u6838\u67E5\u5B8C\u6210\u540E\u53C8\u88AB\u4FEE\u6539\uFF1A${laterPerf.map((m) => m.name).join("\u3001")}\uFF0C\u65E7\u6F14\u594F\u6838\u67E5\u4E0D\u53EF\u590D\u7528`, { products: prod });
+    }
+    const perfCheck = compareRecordedHashes(workspaceRoot, audioPath && audioSha ? [[audioPath, audioSha]] : []);
+    if (perfCheck.missing.length || perfCheck.changed.length) {
+      return finish(perfCheck.missing.length ? "missing" : "stale", false, staleMissingMessage("\u6F14\u594F\u6838\u67E5\u7684\u88AB\u6D4B\u97F3\u9891\u5DF2\u4E0D\u53EF\u7528", perfCheck), { products: prod, affectedFiles: { missing: perfCheck.missing, changed: perfCheck.changed } });
+    }
+    const scoreFile = entry.performSource?.scorePath ?? detail.score?.path ?? detail.score?.file ?? null;
+    const scoreSha = entry.performSource?.scoreSha256 ?? entry.scoreSha256 ?? null;
+    if (scoreFile) {
+      const absScore = resolveWorkspaceRef(workspaceRoot, scoreFile);
+      if (!existsSync12(absScore)) {
+        return finish("missing", false, `\u5BF9\u7167\u8C31\u9762\u6587\u4EF6\u5DF2\u7F3A\u5931\uFF1A${shortFileLabel(absScore)}\uFF0C\u65E7\u6F14\u594F\u6838\u67E5\u4E0D\u53EF\u590D\u7528`, { products: prod });
+      }
+      if (scoreSha && fileSha256(absScore) !== scoreSha) {
+        return finish("stale", false, "\u5BF9\u7167\u8C31\u9762\u6587\u4EF6\u5DF2\u4FEE\u6539\uFF0C\u65E7\u7684\u6F14\u594F\u6838\u67E5\u7ED3\u679C\u5DF2\u8FC7\u671F", { products: prod });
+      }
+    }
+    if (entry.analysisSha256 && entry.analysisPath) {
+      const sigCheck = compareRecordedHashes(workspaceRoot, [[entry.analysisPath, entry.analysisSha256]]);
+      if (sigCheck.missing.length || sigCheck.changed.length) {
+        return finish(sigCheck.missing.length ? "missing" : "stale", false, staleMissingMessage("\u6F14\u594F\u6838\u67E5\u5BF9\u5E94\u7684\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u53EF\u7528", sigCheck), { products: prod });
+      }
+    }
+    return finish("valid", true, "\u88AB\u6D4B\u97F3\u9891\u3001\u5BF9\u7167\u8C31\u9762\u4E0E\u6F14\u594F\u6838\u67E5\u62A5\u544A\u5747\u5DF2\u6838\u5BF9\u65E0\u8BEF", { products: prod });
+  }
+  if (task === "coord") {
+    const detail = readCoordDetail(dir);
+    if (!detail) return finish("missing", false, "\u58F0\u90E8\u534F\u8C03\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u7B26");
+    const coordPath = join15(dir, "coord.json");
+    let pairs = [];
+    if (Array.isArray(entry.coordSources) && entry.coordSources.length) {
+      pairs = entry.coordSources.map((s) => [s.path, s.sha256]).filter(([, sha]) => Boolean(sha));
+    } else if (Array.isArray(detail.sources)) {
+      pairs = detail.sources.filter((s) => s?.path).map((s) => {
+        const rel = isAbsolute5(s.path) ? relativeCatalogPath(workspaceRoot, s.path) : s.path;
+        const cur = fileSha256(resolveWorkspaceRef(workspaceRoot, s.path));
+        const known = entry.source?.path && resolveWorkspaceRef(workspaceRoot, entry.source.path).toLowerCase() === resolveWorkspaceRef(workspaceRoot, s.path).toLowerCase() ? entry.source.sha256 : null;
+        return [s.path, known ?? null, rel];
+      }).filter(([, sha]) => Boolean(sha));
+    }
+    const coordSourcesList = Array.isArray(entry.coordSources) && entry.coordSources.length ? entry.coordSources.map((s) => ({ path: s.path, label: s.label })) : Array.isArray(detail.sources) ? detail.sources.map((s) => ({ path: s.path, label: s.label })) : [];
+    const missingPaths = [];
+    const changedPaths = [];
+    for (const s of coordSourcesList) {
+      const abs = resolveWorkspaceRef(workspaceRoot, s.path);
+      if (!existsSync12(abs)) missingPaths.push({ name: s.label || shortFileLabel(abs), path: rangeText(workspaceRoot, abs) });
+    }
+    const cCheck = compareRecordedHashes(workspaceRoot, pairs);
+    for (const m of missingPaths) if (!cCheck.missing.some((x) => x.path === m.path)) cCheck.missing.push(m);
+    if (cCheck.missing.length || cCheck.changed.length) {
+      const parts = [];
+      if (cCheck.missing.length) parts.push(`\u58F0\u90E8\u97F3\u9891\u5DF2\u7F3A\u5931\uFF1A${cCheck.missing.map((m) => m.name).join("\u3001")}`);
+      if (cCheck.changed.length) parts.push(`\u58F0\u90E8\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${cCheck.changed.map((m) => m.name).join("\u3001")}`);
+      return finish(cCheck.missing.length && !cCheck.changed.length ? "missing" : "stale", false, `\u534F\u8C03\u6027\u6BD4\u8F83\u6240\u7528\u6E90\u58F0\u90E8\u6587\u4EF6\u5DF2\u4E0D\u53EF\u7528\uFF08${parts.join("\uFF1B")}\uFF09\uFF0C\u65E7\u534F\u8C03\u62A5\u544A\u4E0D\u80FD\u518D\u7528`, {
+        products: { coord: rangeText(workspaceRoot, coordPath) },
+        affectedFiles: { missing: cCheck.missing, changed: cCheck.changed }
+      });
+    }
+    const laterCoord = modifiedAfterReport(workspaceRoot, coordSourcesList.map((s) => s.path), coordPath);
+    if (laterCoord.length) {
+      return finish("stale", false, `\u534F\u8C03\u58F0\u90E8\u6587\u4EF6\u5728\u6BD4\u8F83\u5B8C\u6210\u540E\u53C8\u88AB\u4FEE\u6539\uFF1A${laterCoord.map((m) => m.name).join("\u3001")}\uFF0C\u65E7\u534F\u8C03\u62A5\u544A\u4E0D\u80FD\u518D\u7528`, { products: { coord: rangeText(workspaceRoot, coordPath) } });
+    }
+    return finish("valid", true, `\u5168\u90E8 ${coordSourcesList.length || "N"} \u4E2A\u53C2\u4E0E\u58F0\u90E8\u7684\u6E90\u6587\u4EF6\u5185\u5BB9\u4E0E\u5B58\u5728\u6027\u5747\u5DF2\u6838\u5BF9\u65E0\u8BEF`, { products: { coord: rangeText(workspaceRoot, coordPath) } });
+  }
+  if (task === "checkup") {
+    const data = readJsonSyncSafe(join15(dir, "checkup.json"));
+    if (!data || data.version !== CHECKUP_VERSION) return finish("missing", false, "\u4F53\u68C0\u62A5\u544A\u4E0D\u5B58\u5728\u6216\u7248\u672C\u8FC7\u65E7");
+    const expectedF = currentCheckup?.expectedFingerprint ?? currentCheckup?.fingerprint;
+    const expectedR = currentCheckup?.expectedRequestKey ?? currentCheckup?.requestKey;
+    if (currentCheckup && (data.fingerprint !== expectedF || data.requestKey !== expectedR || expectedR && currentCheckup.requestKey !== expectedR || expectedF && currentCheckup.fingerprint !== expectedF)) {
+      return finish("stale", false, "\u5DE5\u7A0B\u7F16\u6392\u3001\u7D20\u6750\u3001\u8F68\u9053\u9009\u62E9\u6216\u65F6\u95F4\u8303\u56F4\u5DF2\u53D8\u5316\uFF0C\u65E7\u7684\u4F53\u68C0\u5DF2\u8FC7\u671F", { products: { report: rangeText(workspaceRoot, join15(dir, "checkup.md")), data: rangeText(workspaceRoot, join15(dir, "checkup.json")) } });
+    }
+    return finish("valid", true, "\u4F53\u68C0\u62A5\u544A\u5B8C\u6574", { products: { report: rangeText(workspaceRoot, join15(dir, "checkup.md")), data: rangeText(workspaceRoot, join15(dir, "checkup.json")) } });
+  }
+  if (task === "score_coord") {
+    const data = readJsonSyncSafe(join15(dir, "score-coord.json"));
+    if (!data?.scoreCoord) return finish("missing", false, "\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\u4E0D\u5B58\u5728");
+    if (entry.fingerprints?.score_coord) {
+      try {
+        const args = entry.requestArgs ?? {};
+        const fp = await scoreCoordFingerprint({ args, projectInfo: { projectId: entry.projectIds?.[0] }, workspaceRoot });
+        if (fp !== entry.fingerprints.score_coord) {
+          return finish("stale", false, "\u5DE5\u7A0B\u8C31\u9762\u3001\u7F16\u6392\u6216\u68C0\u67E5\u53C2\u6570\u5DF2\u53D8\u66F4\uFF0C\u9700\u8981\u91CD\u65B0\u81EA\u68C0", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+        }
+      } catch {
+        return finish("stale", false, "\u539F\u5DE5\u7A0B\u5DF2\u4E0D\u53EF\u8BFB\u53D6\uFF0C\u65E7\u81EA\u68C0\u7ED3\u679C\u65E0\u6CD5\u6838\u9A8C", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+      }
+    }
+    return finish("valid", true, "\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\u4E0E\u5F53\u524D\u5DE5\u7A0B/\u8C31\u9762\u4E00\u81F4", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+  }
+  return finish("unknown", false, "\u672A\u77E5\u4EFB\u52A1\u7C7B\u578B");
+}
+async function queryEarsHistory({ workspaceRoot, projectId = null, input = null, project = null, limit = 60 }) {
+  const index = await readIndex(workspaceRoot);
+  const legacy = await listLegacyEntries(workspaceRoot);
+  const projInfo = projectId || project ? await resolveProjectRef(workspaceRoot, projectId || project, { required: true }) : null;
+  const inputAbs = input ? isAbsolute5(input) ? resolve10(input) : resolve10(workspaceRoot, input) : null;
+  const inputSha = inputAbs && existsSync12(inputAbs) ? fileSha256(inputAbs) : null;
+  const inputProjectId = inputAbs ? await attributeProjectFromPath(workspaceRoot, inputAbs) : null;
+  const linkedProjectIds = /* @__PURE__ */ new Set();
+  if (projInfo) linkedProjectIds.add(projInfo.projectId);
+  if (inputProjectId) linkedProjectIds.add(inputProjectId);
+  const relatedSourcePaths = /* @__PURE__ */ new Set();
+  if (inputAbs) relatedSourcePaths.add(normPath(resolve10(inputAbs)).toLowerCase());
+  for (const link of index.links) {
+    if (projInfo && link.projectId === projInfo.projectId) {
+      if (link.sourcePath) relatedSourcePaths.add(normPath(resolveCatalogPath(workspaceRoot, link.sourcePath)).toLowerCase());
+    }
+  }
+  let earsJobDirMatch = null;
+  if (inputAbs) {
+    const earsRoot2 = earsCatalogRoot(workspaceRoot);
+    const direct = isInsideOrEqual(earsRoot2, inputAbs) ? inputAbs : resolve10(earsRoot2, String(input ?? ""));
+    if (isInsideOrEqual(earsRoot2, direct) && existsSync12(join15(direct, "score.json"))) earsJobDirMatch = direct;
+  }
+  const matchesEntry = (entry) => {
+    if (earsJobDirMatch && entry.outDir && isInsideOrEqual(resolveCatalogPath(workspaceRoot, entry.outDir), earsJobDirMatch) || earsJobDirMatch && isInsideOrEqual(earsJobDirMatch, resolveCatalogPath(workspaceRoot, entry.outDir ?? ""))) return true;
+    if (projInfo) {
+      if (entry.projectIds?.includes(projInfo.projectId) || entry.linkedProjectIds?.includes(projInfo.projectId)) return true;
+      if (entry.source?.sha256 && index.links.some((l) => l.projectId === projInfo.projectId && l.sourceSha256 && l.sourceSha256 === entry.source.sha256)) return true;
+      if (entry.source?.path && index.links.some((l) => l.projectId === projInfo.projectId && l.sourcePath && normPath(resolveCatalogPath(workspaceRoot, l.sourcePath)).toLowerCase() === normPath(entry.source.path).toLowerCase())) return true;
+      if (entry.source?.path && relatedSourcePaths.has(normPath(entry.source.path).toLowerCase())) return true;
+      if (entry.projectId === projInfo.projectId) return true;
+      return false;
+    }
+    if (inputAbs) {
+      const targetNorm = normPath(resolve10(inputAbs)).toLowerCase();
+      if (entry.source?.path && normPath(resolveCatalogPath(workspaceRoot, entry.source.path)).toLowerCase() === targetNorm) return true;
+      if (inputSha && entry.source?.sha256 === inputSha) return true;
+      if (inputProjectId && entry.projectIds?.includes(inputProjectId)) return true;
+      if (entry.outDir && normPath(resolveCatalogPath(workspaceRoot, entry.outDir)).toLowerCase() === targetNorm) return true;
+      if (entry.outDir && isInsidePath(resolveCatalogPath(workspaceRoot, entry.outDir), inputAbs)) return true;
+      return false;
+    }
+    return true;
+  };
+  const merged = [...index.entries, ...legacy.filter((leg) => !index.entries.some((e) => resolveCatalogPath(workspaceRoot, e.outDir) === resolveCatalogPath(workspaceRoot, leg.outDir)))];
+  const filtered = merged.filter(matchesEntry).sort((a, b) => String(b.updatedAt ?? b.createdAt ?? "").localeCompare(String(a.updatedAt ?? a.createdAt ?? "")));
+  const shown = filtered.slice(0, Math.max(1, Math.min(Number(limit) || 60, 200)));
+  const entries = [];
+  for (const entry of shown) {
+    const dirAbs = resolveCatalogPath(workspaceRoot, entry.outDir);
+    const presentTasks = (entry.tasks ?? []).filter((t) => t !== "history");
+    const taskStatus = [];
+    for (const task of presentTasks) {
+      const enrichedView = entry.legacy ? entry : enrichEntrySourceFingerprints(workspaceRoot, entry);
+      taskStatus.push(await validateTaskInEntry({
+        workspaceRoot,
+        entry: enrichedView,
+        task,
+        currentSourceSha: inputSha,
+        currentCheckup: task === "checkup" ? await checkupKeyForEntry(workspaceRoot, entry) : null
+      }));
+    }
+    const reusableTasks = taskStatus.filter((t) => t.usable).map((t) => t.task);
+    const autoTasks = taskStatus.filter((t) => t.usable && t.autoReusable !== false).map((t) => t.task);
+    const explicitOnlyTasks = taskStatus.filter((t) => t.usable && t.autoReusable === false).map((t) => t.task);
+    const staleTasks = taskStatus.filter((t) => !t.usable).map((t) => t.task);
+    const scoreDir = entryTaskDirsForScore(entry, workspaceRoot);
+    let earsJob = entry.earsJob ?? null;
+    if (!earsJob && scoreDir) earsJob = toEarsJobRef(workspaceRoot, scoreDir);
+    const hints = [];
+    if (autoTasks.length) hints.push(`\u53EF\u81EA\u52A8\u590D\u7528\uFF1A${autoTasks.join("\u3001")}\uFF08\u4F20 outDir="${entry.outDir}" \u6216\u76F8\u540C\u4EFB\u52A1\u53C2\u6570\uFF09`);
+    if (explicitOnlyTasks.length) hints.push(`\u53EF\u663E\u5F0F\u6309 outDir \u53D6\u7528\u4F46\u4E0D\u80FD\u81EA\u52A8\u590D\u7528\uFF08\u539F\u97F3\u9891\u5931\u8054\u6216\u65E0\u6CD5\u6838\u5B9E\uFF09\uFF1A${explicitOnlyTasks.join("\u3001")}${earsJob ? `\uFF1B\u8C31\u9762\u53EF\u4F20 earsJob="${earsJob}" \u7ED9 anyaudio_sing` : ""}`);
+    if (staleTasks.length) hints.push(`\u5931\u6548\u4E0D\u53EF\u7528\uFF1A${staleTasks.join("\u3001")}`);
+    if (!hints.length) hints.push(`\u6682\u65E0\u53EF\u53D6\u7528\u7684\u6210\u679C\uFF1B\u91CD\u8BD5\u53EF\u4F20 outDir="${entry.outDir}"`);
+    entries.push({
+      id: entry.id,
+      legacy: Boolean(entry.legacy),
+      status: entry.status ?? "ok",
+      tasks: presentTasks,
+      category: entry.category ?? taskCategoryOf(presentTasks),
+      outDir: entry.outDir,
+      createdAt: entry.createdAt ?? null,
+      updatedAt: entry.updatedAt ?? null,
+      projectIds: entry.projectIds ?? (entry.linkedProjectIds ?? (entry.projectId ? [entry.projectId] : [])),
+      linkedProjectIds: entry.linkedProjectIds ?? [],
+      source: entry.source ? { name: entry.source.name ?? basename9(entry.source.path ?? ""), path: entry.source.path ? relativeCatalogPath(workspaceRoot, entry.source.path) : null, sha256: entry.source.sha256 ?? null } : null,
+      earsJob,
+      reusable: entry.status === "ok" && reusableTasks.length > 0,
+      autoReusable: entry.status === "ok" && autoTasks.length > 0,
+      autoReusableTasks: autoTasks,
+      explicitOnlyTasks,
+      taskStatus,
+      reuseHint: hints.join("\uFF1B"),
+      ...entry.error ? { error: entry.error } : {}
+    });
+  }
+  const links = index.links.filter((link) => projInfo ? link.projectId === projInfo.projectId || inputSha && link.sourceSha256 === inputSha : inputSha ? link.sourceSha256 === inputSha : false).map((link) => ({
+    projectId: link.projectId,
+    sourceSha256: link.sourceSha256 ?? null,
+    sourcePath: link.sourcePath ?? null
+  }));
+  const summary = {
+    total: entries.length,
+    matchedTotal: filtered.length,
+    validTasks: entries.reduce((sum2, e) => sum2 + e.taskStatus.filter((t) => t.usable).length, 0),
+    staleOrMissingTasks: entries.reduce((sum2, e) => sum2 + e.taskStatus.filter((t) => !t.usable).length, 0),
+    legacy: entries.filter((e) => e.legacy).length
+  };
+  return {
+    ok: true,
+    tasks: [HISTORY_TASK],
+    projectId: projInfo?.projectId ?? null,
+    projectName: projInfo?.project?.name ?? null,
+    input: inputAbs ? relativeCatalogPath(workspaceRoot, inputAbs) : null,
+    count: entries.length,
+    summary,
+    links,
+    entries
+  };
+}
+async function checkupKeyForEntry(workspaceRoot, entry) {
+  const args = entry.requestArgs;
+  if (!entry.checkupRequestKey || !args) return null;
+  try {
+    const current = await computeCheckupKey({
+      workspaceRoot,
+      input: args.input ?? null,
+      project: args.project ?? null,
+      range: args.range ?? null,
+      compareWith: args.compareWith ?? null,
+      tracks: args.tracks ?? [],
+      clips: args.clips ?? [],
+      materials: args.materials ?? []
+    });
+    return { fingerprint: current.fingerprint, requestKey: current.requestKey, expectedFingerprint: entry.checkupFingerprint, expectedRequestKey: entry.checkupRequestKey };
+  } catch {
+    return { fingerprint: "__missing__", requestKey: "__missing__", expectedFingerprint: entry.checkupFingerprint, expectedRequestKey: entry.checkupRequestKey };
+  }
+}
+function entryTaskDirsForScore(entry, workspaceRoot) {
+  if (entry.taskDirs?.score) return resolveCatalogPath(workspaceRoot, entry.taskDirs.score);
+  const dir = resolveCatalogPath(workspaceRoot, entry.outDir);
+  return existsSync12(join15(dir, "score.json")) ? dir : null;
+}
+function toEarsJobRef(workspaceRoot, absDir) {
+  const root2 = earsCatalogRoot(workspaceRoot);
+  const rel = relative3(root2, resolve10(absDir));
+  return rel ? normPath(rel) : null;
+}
+async function saveScoreCoordResult(workspaceRoot, { dir, scoreCoord, fingerprint, requestArgs, projectIds = [] }) {
+  await mkdir10(dir, { recursive: true });
+  const payload = {
+    schema: SCORE_COORD_SCHEMA2,
+    version: 1,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    fingerprint,
+    projectIds,
+    scoreCoord
+  };
+  const target = join15(dir, "score-coord.json");
+  const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
+  await writeFile9(temporary, `${JSON.stringify(payload, null, 2)}
+`, "utf8");
+  await rename7(temporary, target);
+  const id = `entry-${shortId(dir, 16)}`;
+  await recordIndexEntry(workspaceRoot, {
+    id,
+    status: "ok",
+    tasks: ["score_coord"],
+    category: "score_coord",
+    outDir: dir,
+    dir,
+    taskDirs: { score_coord: dir },
+    fingerprints: { score_coord: fingerprint },
+    requestArgs,
+    projectIds
+  });
+  return { file: target, id };
+}
+
+// src/audio/ears-process.js
+var here = dirname12(fileURLToPath2(import.meta.url));
+var DEFAULT_WORKER = resolve11(here, "..", "..", "engine", "ears_worker.py");
+var ZH_WORKER = resolve11(here, "..", "..", "engine", "ears_funasr.py");
+var EARS_TASKS = ["separate", "transcribe", "score", "music", "perform", "coord"];
 var DEFAULT_TIMEOUT_MS = 45 * 60 * 1e3;
-var NATIVE_FORMATS = /* @__PURE__ */ new Set([".wav", ".flac"]);
+var NATIVE_FORMATS2 = /* @__PURE__ */ new Set([".wav", ".flac"]);
 function canRun(command) {
   if (!command) return false;
-  if (looksLikePath(command)) return existsSync5(command);
+  if (looksLikePath(command)) return existsSync13(command);
   try {
-    const result = spawnSync(command, ["-version"], { windowsHide: true, stdio: "ignore" });
+    const result = spawnSync2(command, ["-version"], { windowsHide: true, stdio: "ignore" });
     return result.status === 0;
   } catch {
     return false;
@@ -9213,43 +16852,57 @@ function resolveEarsConfig(options = {}) {
   };
 }
 function looksLikePath(value) {
-  return isAbsolute(value) || value.includes("/") || value.includes("\\");
+  return isAbsolute6(value) || value.includes("/") || value.includes("\\");
 }
 function readWorkerOutput(path6) {
   try {
-    return JSON.parse(readFileSync7(path6, "utf8"));
+    return JSON.parse(readFileSync11(path6, "utf8"));
   } catch {
     return null;
   }
 }
 async function runEarsJob(options = {}) {
   const config = resolveEarsConfig(options);
+  const allTasks = (options.allTasks ?? options.tasks ?? EARS_TASKS).filter((task) => EARS_TASKS.includes(task));
+  const requestedRun = options.runTasks ?? options.effectiveTasks;
+  const runList = Array.isArray(requestedRun) ? allTasks.filter((task) => requestedRun.includes(task)) : [...allTasks];
+  const tasks = runList;
+  if (!allTasks.length || !tasks.length && !Object.keys(options.reuse ?? {}).length) throw new EarsError("no task selected", { code: "BAD_TASKS" });
   const input = String(options.input ?? "").trim();
-  if (!input) throw new EarsError("input audio is required", { code: "INPUT_REQUIRED" });
-  const source = isAbsolute(input) ? input : resolve6(options.workspaceRoot ?? process.cwd(), input);
-  if (!existsSync5(source)) {
+  const coordOnly = allTasks.length === 1 && allTasks[0] === "coord";
+  const listedSource = coordOnly && !input && Array.isArray(options.sources) && options.sources.length >= 2 ? String(options.sources[0]?.path ?? "").trim() : "";
+  if (!input && !listedSource) {
+    throw new EarsError(
+      coordOnly ? "coord needs two or more audio sources when no input is given; alternatively give input and request separate with coord to reuse that job's stems" : "input audio is required",
+      { code: "INPUT_REQUIRED" }
+    );
+  }
+  const selectedInput = input || listedSource;
+  const source = isAbsolute6(selectedInput) ? selectedInput : resolve11(options.workspaceRoot ?? process.cwd(), selectedInput);
+  if (!existsSync13(source)) {
     throw new EarsError(`input audio not found: ${source}`, { code: "INPUT_NOT_FOUND" });
   }
-  const tasks = (options.tasks ?? EARS_TASKS).filter((task) => EARS_TASKS.includes(task));
-  if (tasks.length === 0) throw new EarsError("no task selected", { code: "BAD_TASKS" });
   const ffmpeg = options.ffmpeg ?? process.env.ANYAUDIO_FFMPEG ?? "ffmpeg";
-  if (!NATIVE_FORMATS.has(extname2(source).toLowerCase()) && !canRun(ffmpeg)) {
+  if (!NATIVE_FORMATS2.has(extname4(source).toLowerCase()) && !canRun(ffmpeg)) {
     throw new EarsError(
-      `this input (${extname2(source) || "unknown format"}) needs ffmpeg, which was not found. Install ffmpeg (or point ANYAUDIO_FFMPEG at it), or convert the file to WAV first.`,
+      `this input (${extname4(source) || "unknown format"}) needs ffmpeg, which was not found. Install ffmpeg (or point ANYAUDIO_FFMPEG at it), or convert the file to WAV first.`,
       { code: "FFMPEG_MISSING", hint: "install ffmpeg, or convert the audio to WAV" }
     );
   }
-  const outDir = options.outDir ? isAbsolute(options.outDir) ? options.outDir : resolve6(options.workspaceRoot ?? process.cwd(), options.outDir) : join8(options.workspaceRoot ?? process.cwd(), ".anyaudio", "ears", `${basename6(source).replace(/\.[^.]+$/, "")}-${Date.now()}`);
-  await mkdir5(outDir, { recursive: true });
+  const outDir = options.outDir ? isAbsolute6(options.outDir) ? options.outDir : resolve11(options.workspaceRoot ?? process.cwd(), options.outDir) : join16(options.workspaceRoot ?? process.cwd(), ".anyaudio", "ears", `${basename10(source).replace(/\.[^.]+$/, "")}-${Date.now()}`);
+  if (options.assertOutDir !== false && options.workspaceRoot) {
+    assertWorkspaceWritePath(options.workspaceRoot, outDir, "outDir");
+  }
+  await mkdir11(outDir, { recursive: true });
   if (!config.injected) {
-    if (looksLikePath(config.command) && !existsSync5(config.command)) {
+    if (looksLikePath(config.command) && !existsSync13(config.command)) {
       throw new EarsError(
         `ears runtime not found: ${config.command}
 Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run again.`,
         { code: "ENV_MISSING", component: "base", hint: "Settings \u2192 AnyAudio \u2192 Ears \u2192 install" }
       );
     }
-    if (!existsSync5(config.worker)) {
+    if (!existsSync13(config.worker)) {
       throw new EarsError(`ears worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
     }
   }
@@ -9260,12 +16913,13 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
     funasr: config.paths.funasr,
     zhPython: config.zhPython,
     zhWorker: config.zhWorker,
-    game: options.game ?? config.paths.game
+    game: options.game ?? config.paths.game,
+    music: options.musicDir ?? config.paths.music
   };
-  const englishReady = Boolean(effective.whisper && existsSync5(effective.whisper));
-  const legacyReady = Boolean(effective.whisperLegacy && existsSync5(effective.whisperLegacy));
+  const englishReady = Boolean(effective.whisper && existsSync13(effective.whisper));
+  const legacyReady = Boolean(effective.whisperLegacy && existsSync13(effective.whisperLegacy));
   const chineseReady = Boolean(
-    effective.zhPython && existsSync5(effective.zhPython) && config.paths.zhDeps && existsSync5(config.paths.zhDeps) && effective.zhWorker && existsSync5(effective.zhWorker) && ["asr", "vad", "punc"].every((key) => effective.funasr?.[key] && existsSync5(effective.funasr[key]))
+    effective.zhPython && existsSync13(effective.zhPython) && config.paths.zhDeps && existsSync13(config.paths.zhDeps) && effective.zhWorker && existsSync13(effective.zhWorker) && ["asr", "vad", "punc"].every((key) => effective.funasr?.[key] && existsSync13(effective.funasr[key]))
   );
   const language = String(options.language ?? "auto");
   const chineseNeed = {
@@ -9274,30 +16928,69 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
   };
   const englishNeed = { what: "the English transcription model", component: "transcribe" };
   const needs = {
-    separate: Boolean(effective.uvr && existsSync5(effective.uvr)) ? null : { what: "the separation model", component: "separate" },
+    separate: Boolean(effective.uvr && existsSync13(effective.uvr)) ? null : { what: "the separation model", component: "separate" },
     // A compatibility model may still read the track (the worker says so in its
     // answer), so it counts as "can start" here and never as accepted.
     transcribe: language === "zh" ? chineseReady || legacyReady ? null : chineseNeed : language === "en" ? englishReady || legacyReady ? null : englishNeed : englishReady || chineseReady || legacyReady ? null : { what: "a transcription model", component: "transcribe" },
-    score: Boolean(effective.game && existsSync5(effective.game)) ? null : { what: "the score model", component: "score" }
+    score: Boolean(effective.game && existsSync13(effective.game)) ? null : { what: "the score model", component: "score" },
+    // Beats and bars need both Beat This! graphs; the harmony stage itself needs no model.
+    music: effective.music && ["logmel.onnx", "beat_this_final0.onnx"].every((file) => existsSync13(join16(effective.music, file))) ? null : { what: "the beat model (Beat This!)", component: "music" }
   };
-  for (const task of tasks) {
-    const need = needs[task];
-    if (!need) continue;
-    throw new EarsError(
-      `${need.what} is not installed: open Settings \u2192 AnyAudio \u2192 Ears and install "${need.component}".`,
-      {
-        code: "MISSING_COMPONENT",
-        component: need.component,
-        hint: `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${need.component}`
-      }
-    );
+  const musicWithoutBeat = tasks.includes("music") && needs.music !== null;
+  const partial = Array.isArray(requestedRun) || options.tasks !== void 0 && options.continuePartial === true;
+  const missingTasks = tasks.filter((task) => task !== "music" && needs[task]);
+  const skippedTasks = partial ? missingTasks.map((task) => ({ task, component: needs[task].component, what: needs[task].what })) : [];
+  if (partial && skippedTasks.length) {
+    const missing = new Set(skippedTasks.map((entry) => entry.task));
+    const runnableTasks = tasks.filter((task) => !missing.has(task));
+    if (!runnableTasks.length) {
+      const first = skippedTasks[0];
+      throw new EarsError(
+        `${first.what} is not installed: open Settings \u2192 AnyAudio \u2192 Ears and install "${first.component}".`,
+        {
+          code: "MISSING_COMPONENT",
+          component: first.component,
+          skippedTasks,
+          hint: `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${first.component}`
+        }
+      );
+    }
+    tasks.splice(0, tasks.length, ...runnableTasks);
+  } else {
+    for (const task of tasks) {
+      if (partial) break;
+      if (task === "music") continue;
+      const need = needs[task];
+      if (!need) continue;
+      throw new EarsError(
+        `${need.what} is not installed: open Settings \u2192 AnyAudio \u2192 Ears and install "${need.component}".`,
+        {
+          code: "MISSING_COMPONENT",
+          component: need.component,
+          hint: `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${need.component}`
+        }
+      );
+    }
   }
-  const requestPath = join8(outDir, "job.json");
-  const resultPath = join8(outDir, "result.json");
+  if (musicWithoutBeat) {
+    options.onProgress?.({
+      phase: "music-fallback",
+      tasks,
+      outDir,
+      message: "beat model missing; returning harmony without tempo, beats, meter or bars"
+    });
+  }
+  const requestPath = join16(outDir, "job.json");
+  const resultPath = join16(outDir, "result.json");
   const job = {
     input: source,
     outDir,
+    // Only tasks not already satisfied by verified upstream folders run here;
+    // the worker also reads vocalPath/vocalFrom to adopt a verified stem without
+    // running separation again.
     tasks,
+    allTasks,
+    continuePartial: partial,
     language: options.language ?? "auto",
     lyrics: options.lyrics ?? "",
     triple: Boolean(options.triple),
@@ -9314,21 +17007,34 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
     funasrWorker: effective.zhWorker,
     cacheDir: config.paths.cache,
     game: effective.game,
+    music: effective.music,
+    musicFallback: musicWithoutBeat,
+    beat_model_available: needs.music === null,
+    score: options.scorePath ?? null,
+    scoreTracks: options.scoreTracks ?? null,
+    sources: options.sources ?? null,
+    lead: Number.isInteger(options.lead) ? options.lead : 0,
+    reuse: options.reuse && typeof options.reuse === "object" ? options.reuse : null,
+    backingPath: options.backingPath ?? null,
+    vocalPath: options.vocalPath ?? null,
+    useFolderSeparation: options.useFolderSeparation !== false,
+    forceSeparate: Boolean(options.forceSeparate),
+    skippedTasks,
     resultPath
   };
-  await writeFile4(requestPath, `${JSON.stringify(job, null, 2)}
+  await writeFile10(requestPath, `${JSON.stringify(job, null, 2)}
 `, "utf8");
-  await rm3(resultPath, { force: true });
+  await rm7(resultPath, { force: true });
   options.onProgress?.({ phase: "start", tasks, outDir, message: `running ${tasks.join(", ")}` });
   const started = Date.now();
-  const scratch = await mkdtemp3(join8(tmpdir4(), "anyaudio-ears-run-"));
-  const outPath = join8(scratch, "stdout");
-  const errPath = join8(scratch, "stderr");
+  const scratch = await mkdtemp4(join16(tmpdir5(), "anyaudio-ears-run-"));
+  const outPath = join16(scratch, "stdout");
+  const errPath = join16(scratch, "stderr");
   const out = await open3(outPath, "w");
   const err = await open3(errPath, "w");
   try {
     await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn5(config.command, [...config.args, "--request", requestPath], {
+      const child = spawn7(config.command, [...config.args, "--request", requestPath], {
         windowsHide: true,
         stdio: ["ignore", out.fd, err.fd]
       });
@@ -9361,107 +17067,156 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
   if (!result) {
     let detail = "";
     try {
-      detail = readFileSync7(errPath, "utf8");
+      detail = readFileSync11(errPath, "utf8");
     } catch {
     }
     try {
-      detail += readFileSync7(outPath, "utf8");
+      detail += readFileSync11(outPath, "utf8");
     } catch {
     }
-    await rm3(scratch, { recursive: true, force: true }).catch(() => {
+    await writeFile10(join16(outDir, "worker-failure.log"), detail.slice(-2e4) || "no worker output", "utf8").catch(() => {
     });
-    throw new EarsError(
+    await rm7(scratch, { recursive: true, force: true }).catch(() => {
+    });
+    const failure = new EarsError(
       `the ears worker produced no result${detail ? `: ${detail.trim().slice(-600)}` : ""}`,
       { code: "NO_RESULT" }
     );
+    throw failure;
   }
-  await rm3(scratch, { recursive: true, force: true }).catch(() => {
+  await rm7(scratch, { recursive: true, force: true }).catch(() => {
   });
+  if (partial && result.skipped?.length && (result.ok || musicWithoutBeat && result.code === "MISSING_COMPONENT" && result.component === "music" && result.partial?.music)) {
+    const products = { ...result.products ?? {}, ...result.partial?.products ?? {} };
+    const merged = { ...result, ...result.partial ?? {}, products, ok: true };
+    if (musicWithoutBeat && merged.music) merged.music = { ...merged.music, beatModelAvailable: false, harmonyDegraded: true };
+    const mergedSkipped = [...skippedTasks, ...result.skipped.filter((late) => !skippedTasks.some((seen) => seen.task === late.task)).map((entry) => musicWithoutBeat && entry.task === "music" ? { ...entry, component: "music", what: "the beat model (Beat This!)", degraded: true } : entry)];
+    return resultOut(mergeReusedIntoResult(merged, options.reusedProducts), mergedSkipped, outDir, requestPath, started);
+  }
+  if (musicWithoutBeat && result.ok) {
+    const musicGap = { task: "music", component: "music", what: "the beat model (Beat This!)", missing: true, degraded: true };
+    return resultOut(mergeReusedIntoResult({
+      ...result,
+      ...result.music ? { music: { ...result.music, beatModelAvailable: false, harmonyDegraded: true } } : {}
+    }, options.reusedProducts), [...skippedTasks, ...skippedTasks.some((entry) => entry.task === "music") ? [] : [musicGap]], outDir, requestPath, started);
+  }
   if (!result.ok) {
     const hint = result.component ? ` Install it in Settings \u2192 AnyAudio \u2192 Ears \u2192 ${result.component}.` : "";
-    throw new EarsError(`${result.error ?? "the ears worker failed"}${hint}`, {
+    const failure = new EarsError(`${result.error ?? "the ears worker failed"}${hint}`, {
       code: result.code ?? "TASK_FAILED",
       component: result.component,
       hint: result.component ? `Settings \u2192 AnyAudio \u2192 Ears \u2192 install ${result.component}` : void 0
     });
+    throw failure;
   }
-  return { ...result, outDir, requestPath, seconds: result.seconds ?? Math.round((Date.now() - started) / 1e3) };
+  return resultOut(mergeReusedIntoResult(result, options.reusedProducts), skippedTasks, outDir, requestPath, started);
+}
+function mergeReusedIntoResult(result, reusedProducts) {
+  if (!reusedProducts || typeof reusedProducts !== "object") return result;
+  const products = { ...reusedProducts };
+  for (const key of Object.keys(products)) {
+    if (key.startsWith("__") || products[key] === void 0) delete products[key];
+  }
+  return {
+    ...result,
+    products: { ...products, ...result.products ?? {} },
+    reuse: { ...reusedProducts.__reuse ?? {}, ...result.reuse ?? {} },
+    ...!result.transcribe && reusedProducts.__transcribeInfo?.transcribe ? { transcribe: reusedProducts.__transcribeInfo.transcribe } : {},
+    ...result.language || reusedProducts.__transcribeInfo?.language ? { language: result.language || reusedProducts.__transcribeInfo?.language } : {},
+    ...result.wordCount !== void 0 || reusedProducts.__transcribeInfo?.words ? { wordCount: result.wordCount ?? reusedProducts.__transcribeInfo?.words?.length } : {}
+  };
+}
+function resultOut(result, skipped, outDir, requestPath, started) {
+  return {
+    ...result,
+    ok: true,
+    ...skipped.length ? { skippedTasks: skipped } : {},
+    outDir,
+    requestPath,
+    seconds: result.seconds ?? Math.round((Date.now() - started) / 1e3)
+  };
 }
 
 // src/audio/ears-score-ref.js
-import { existsSync as existsSync6, realpathSync, statSync as statSync3 } from "node:fs";
-import { readFile as readFile3 } from "node:fs/promises";
-import { basename as basename7, isAbsolute as isAbsolute2, join as join9, relative, resolve as resolve7, sep } from "node:path";
-var EARS_JOB_DIR = join9(".anyaudio", "ears");
-var MAX_JOB_NAME = 120;
+import { existsSync as existsSync14, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
+import { readFile as readFile11 } from "node:fs/promises";
+import { basename as basename11, isAbsolute as isAbsolute7, join as join17, relative as relative4, resolve as resolve12, sep as sep3 } from "node:path";
+var EARS_JOB_DIR = join17(".anyaudio", "ears");
+var MAX_JOB_NAME = 240;
 var MAX_SCORE_BYTES = 32 * 1024 * 1024;
 var MAX_NOTES = 2e4;
 var MAX_LYRIC_LENGTH = 64;
-var EPS = 1e-6;
+var EPS3 = 1e-6;
 var SPLIT_MARKER_SEC = 1e-3;
 function earsJobsRoot(workspaceRoot) {
-  return join9(resolve7(workspaceRoot), EARS_JOB_DIR);
+  return join17(resolve12(workspaceRoot), EARS_JOB_DIR);
 }
 function realPath(path6) {
   try {
-    return realpathSync.native(path6);
+    return realpathSync2.native(path6);
   } catch {
-    return realpathSync(path6);
+    return realpathSync2(path6);
   }
 }
 function inside(parent, child) {
-  const rel = relative(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel) && !rel.includes(`..${sep}`);
+  const rel = relative4(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute7(rel) && !rel.includes(`..${sep3}`);
 }
 function normalizeEarsJobName(value) {
-  const name = String(value ?? "").trim();
-  if (!name) throw new Error("earsJob \u9700\u8981 .anyaudio/ears/ \u4E0B\u7684\u4EFB\u52A1\u6587\u4EF6\u5939\u540D");
+  let name = String(value ?? "").trim();
+  if (!name) throw new Error("earsJob \u9700\u8981 .anyaudio/ears/ \u4E0B\u7684\u4EFB\u52A1\u76EE\u5F55\u76F8\u5BF9\u8DEF\u5F84\u6216\u65E7\u4EFB\u52A1\u540D");
   if (name.length > MAX_JOB_NAME) throw new Error(`earsJob \u540D\u79F0\u592A\u957F\uFF08\u4E0A\u9650 ${MAX_JOB_NAME} \u5B57\u7B26\uFF09`);
-  if (name.includes("..") || name === "." || name === "..") throw new Error("earsJob \u4E0D\u80FD\u5305\u542B ..");
-  if (/[\\/]/.test(name) || isAbsolute2(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("\\\\")) {
-    throw new Error("earsJob \u53EA\u80FD\u662F\u4EFB\u52A1\u6587\u4EF6\u5939\u540D\uFF0C\u4E0D\u80FD\u662F\u8DEF\u5F84");
+  if (name.endsWith("/score.json")) name = name.slice(0, -"/score.json".length);
+  if (name === "." || name === ".." || name.split("/").includes("..")) throw new Error("earsJob \u4E0D\u80FD\u5305\u542B ..");
+  if (name.includes("\\") || isAbsolute7(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("/")) {
+    throw new Error("earsJob \u53EA\u80FD\u662F .anyaudio/ears/ \u5185\u7684\u76F8\u5BF9\u76EE\u5F55\u8DEF\u5F84\uFF08\u7528 / \u5206\u9694\uFF09\uFF0C\u4E0D\u80FD\u662F\u7EDD\u5BF9\u8DEF\u5F84\u6216\u53CD\u659C\u6760\u8DEF\u5F84");
   }
   if (/[\u0000-\u001f<>:"|?*]/.test(name)) throw new Error("earsJob \u542B\u6709\u4E0D\u80FD\u7528\u4E8E\u6587\u4EF6\u540D\u7684\u5B57\u7B26");
-  if (/[. ]$/.test(name)) throw new Error("earsJob \u4E0D\u80FD\u4EE5\u70B9\u6216\u7A7A\u683C\u7ED3\u5C3E");
-  return name;
+  const parts = name.split("/").filter(Boolean);
+  if (!parts.length || parts.some((part) => part === "." || part === ".." || /[. ]$/.test(part))) {
+    throw new Error("earsJob \u542B\u6709\u65E0\u6548\u76EE\u5F55\u6BB5\uFF0C\u4E0D\u80FD\u4EE5\u70B9\u6216\u7A7A\u683C\u7ED3\u5C3E");
+  }
+  return parts.join("/");
 }
 function resolveEarsJobDir(workspaceRoot, value) {
   const name = normalizeEarsJobName(value);
   const root2 = earsJobsRoot(workspaceRoot);
-  if (!existsSync6(root2)) throw new Error(`\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\uFF1A${root2}`);
-  const dir = join9(root2, name);
-  if (!existsSync6(dir)) throw new Error(`\u6CA1\u6709\u8FD9\u4E2A\u8033\u6735\u4EFB\u52A1\uFF1A.anyaudio/ears/${name}`);
-  if (!statSync3(dir).isDirectory()) throw new Error(`.anyaudio/ears/${name} \u4E0D\u662F\u4EFB\u52A1\u76EE\u5F55`);
+  if (!existsSync14(root2)) throw new Error(`\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\uFF1A${root2}`);
+  const dir = resolve12(root2, name);
+  if (!existsSync14(dir)) throw new Error(`\u6CA1\u6709\u8FD9\u4E2A\u8033\u6735\u4EFB\u52A1\uFF1A.anyaudio/ears/${name}`);
+  if (!statSync4(dir).isDirectory()) throw new Error(`.anyaudio/ears/${name} \u4E0D\u662F\u4EFB\u52A1\u76EE\u5F55`);
   const realRoot = realPath(root2);
   const realDir = realPath(dir);
   if (!inside(realRoot, realDir)) throw new Error(`\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\u4E0D\u5728\u5DE5\u4F5C\u533A\u7684 .anyaudio/ears \u91CC\uFF1A${realDir}`);
-  const scorePath = join9(realDir, "score.json");
-  if (!existsSync6(scorePath)) throw new Error(`\u4EFB\u52A1 ${name} \u6CA1\u6709 score.json\uFF1A\u5148\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1`);
-  return { name, dir: realDir, root: realRoot, scorePath };
+  const scorePath = join17(realDir, "score.json");
+  if (!existsSync14(scorePath)) throw new Error(`\u4EFB\u52A1 ${name} \u6CA1\u6709 score.json\uFF1A\u5148\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1`);
+  const realScore = realPath(scorePath);
+  if (!inside(realRoot, realScore)) throw new Error(`\u8033\u6735\u8C31\u9762\u6587\u4EF6\u4E0D\u5728\u5DE5\u4F5C\u533A\u7684 .anyaudio/ears \u91CC\uFF1A${realScore}`);
+  return { name, dir: realDir, root: realRoot, scorePath: realScore };
 }
 function earsJobNameOfDir(workspaceRoot, dir) {
   try {
     const root2 = realPath(earsJobsRoot(workspaceRoot));
-    const real = realPath(resolve7(dir));
-    const rel = relative(root2, real);
-    if (!rel || rel.startsWith("..") || isAbsolute2(rel) || rel.includes(sep)) return null;
+    const real = realPath(resolve12(dir));
+    if (!inside(root2, real)) return null;
+    const rel = relative4(root2, real).split(sep3).join("/");
     normalizeEarsJobName(rel);
     return rel;
   } catch {
     return null;
   }
 }
-async function readJson(path6, label) {
+async function readJson2(path6, label) {
   let size = 0;
   try {
-    size = statSync3(path6).size;
+    size = statSync4(path6).size;
   } catch {
     throw new Error(`${label} \u8BFB\u4E0D\u5230\uFF1A${path6}`);
   }
   if (size > MAX_SCORE_BYTES) throw new Error(`${label} \u592A\u5927\uFF08${size} \u5B57\u8282\uFF09`);
   let text4;
   try {
-    text4 = await readFile3(path6, "utf8");
+    text4 = await readFile11(path6, "utf8");
   } catch (error) {
     throw new Error(`${label} \u8BFB\u4E0D\u5230\uFF1A${error.message}`);
   }
@@ -9515,7 +17270,7 @@ function readPhrase(raw, index) {
 }
 async function loadEarsScore(workspaceRoot, earsJobValue) {
   const job = resolveEarsJobDir(workspaceRoot, earsJobValue);
-  const document2 = await readJson(job.scorePath, "score.json");
+  const document2 = await readJson2(job.scorePath, "score.json");
   if (!document2 || typeof document2 !== "object" || Array.isArray(document2)) {
     throw new Error("score.json \u4E0D\u662F\u8C31\u9762\u5BF9\u8C61");
   }
@@ -9528,12 +17283,12 @@ async function loadEarsScore(workspaceRoot, earsJobValue) {
   if (document2.notes.length > MAX_NOTES) throw new Error(`score.json \u7684\u97F3\u7B26\u8D85\u8FC7 ${MAX_NOTES} \u4E2A`);
   const notes = document2.notes.map((raw, index) => readNote(raw, index));
   for (let i = 1; i < notes.length; i++) {
-    if (notes[i].start < notes[i - 1].start - EPS) {
+    if (notes[i].start < notes[i - 1].start - EPS3) {
       throw new Error("score.json \u7684\u97F3\u7B26\u6CA1\u6709\u6309\u65F6\u95F4\u6392\u5E8F\uFF0C\u4E0D\u80FD\u6309\u7D22\u5F15\u6539\u8BCD");
     }
   }
-  const reportPath = join9(job.dir, "report.json");
-  const report = existsSync6(reportPath) ? await readJson(reportPath, "report.json") : null;
+  const reportPath = join17(job.dir, "report.json");
+  const report = existsSync14(reportPath) ? await readJson2(reportPath, "report.json") : null;
   const phraseSource = Array.isArray(document2.review) && document2.review.length ? document2.review : Array.isArray(report?.phrases_detail) && report.phrases_detail.length ? report.phrases_detail : null;
   if (!phraseSource) {
     throw new Error(
@@ -9557,9 +17312,9 @@ async function loadEarsScore(workspaceRoot, earsJobValue) {
     return best;
   };
   for (const note2 of notes) {
-    while (cursor < phrases.length - 1 && note2.start >= phrases[cursor].end + EPS) cursor++;
+    while (cursor < phrases.length - 1 && note2.start >= phrases[cursor].end + EPS3) cursor++;
     let phrase = phrases[cursor];
-    if (note2.start < phrase.start - EPS || note2.start >= phrase.end + EPS) {
+    if (note2.start < phrase.start - EPS3 || note2.start >= phrase.end + EPS3) {
       stray.push({ index: note2.index, start: note2.start, phrase: phrase.index });
       phrase = nearest(note2.start);
       stray[stray.length - 1].phrase = phrase.index;
@@ -9677,8 +17432,8 @@ function assembleSingingNotes(loaded, options = {}) {
   for (const phrase of sungPhrases) {
     if (previousEnd !== null) {
       const gap = phrase.start - previousEnd;
-      if (gap > 1e-3) emitted.push([round4(previousEnd), round4(gap), null, ""]);
-      else emitted.push([round4(Math.max(0, phrase.start - SPLIT_MARKER_SEC)), SPLIT_MARKER_SEC, null, ""]);
+      if (gap > 1e-3) emitted.push([round42(previousEnd), round42(gap), null, ""]);
+      else emitted.push([round42(Math.max(0, phrase.start - SPLIT_MARKER_SEC)), SPLIT_MARKER_SEC, null, ""]);
     }
     for (const note2 of phrase.notes) emitted.push([note2.start, note2.dur, note2.midi, note2.lyric]);
     previousEnd = Math.max(phrase.end, ...phrase.notes.map((note2) => note2.start + note2.dur));
@@ -9753,267 +17508,34 @@ function summarizeEarsScore(loaded) {
     warnings: loaded.warnings
   };
 }
-function round4(value) {
+function round42(value) {
   return Math.round(Number(value) * 1e4) / 1e4;
 }
 
-// src/tools/shared.js
-init_wav();
-import { spawn as spawn6, spawnSync as spawnSync2 } from "node:child_process";
-import { existsSync as existsSync7 } from "node:fs";
-import { copyFile as copyFile3, mkdir as mkdir6, readFile as readFile4, stat as stat6, writeFile as writeFile5 } from "node:fs/promises";
-import { basename as basename8, dirname as dirname6, isAbsolute as isAbsolute3, join as join10, relative as relative2, resolve as resolve8 } from "node:path";
-var workingDirectoryService;
-async function workspaceRootOf(exec) {
-  const agent = exec?.agent;
-  if (workingDirectoryService && agent) {
-    try {
-      const cwd = await workingDirectoryService.ensure(agent, exec.signal);
-      if (typeof cwd === "string" && cwd.trim()) return resolve8(cwd);
-    } catch {
-    }
-  }
-  const candidates = [
-    agent?.session?.header?.cwd,
-    agent?.workspaceRoot,
-    agent?.session?.workspaceRoot,
-    agent?.session?.workspace?.path,
-    agent?.workspace?.path,
-    process.env.DSH_WORKSPACE,
-    process.env.DSH_WORKSPACE_ROOT
-  ];
-  for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.trim()) return resolve8(candidate);
-  }
-  return null;
-}
-function outputDir(workspaceRoot) {
-  return join10(workspaceRoot, ".anyaudio", "out");
-}
-function scratchDir(workspaceRoot) {
-  return join10(workspaceRoot, ".anyaudio", "tmp");
-}
-function scratchPath(workspaceRoot, defaultName) {
-  return join10(scratchDir(workspaceRoot), defaultName);
-}
-function deliveryPath({ workspaceRoot, outputDir: configuredDir, requested, stagedPath }) {
-  if (typeof requested === "string" && requested.trim()) {
-    return isAbsolute3(requested) ? requested : resolve8(workspaceRoot, requested);
-  }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve8(workspaceRoot, String(configuredDir).trim()) : null;
-  if (!base) return null;
-  return join10(base, basename8(stagedPath));
-}
-async function deliverCopy(from, to) {
-  if (!to) return null;
-  if (resolve8(from) === resolve8(to)) return to;
-  await mkdir6(dirname6(to), { recursive: true });
-  await copyFile3(from, to);
-  return to;
-}
-function requireProjectId(args, toolName) {
-  const projectId = typeof args?.projectId === "string" ? args.projectId.trim() : "";
-  if (projectId) return projectId;
-  throw new Error(
-    `${toolName} writes into a clip bay project: pass "projectId". Run anyaudio_project mode:"create" first when this task has no project yet, then pass the id it returns \u2014 the result has to be something the person can open and adjust.`
-  );
-}
-function relativeToWorkspace(workspaceRoot, path6) {
-  if (!workspaceRoot) return path6;
-  const rel = relative2(workspaceRoot, path6);
-  return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : path6;
-}
-function resolveOutputPath({ workspaceRoot, outputDir: configuredDir, requested, defaultName }) {
-  if (typeof requested === "string" && requested.trim()) {
-    if (isAbsolute3(requested)) return requested;
-    if (!workspaceRoot) {
-      throw new Error(`cannot resolve relative output "${requested}" without a workspace folder; pass an absolute path`);
-    }
-    return resolve8(workspaceRoot, requested);
-  }
-  if (!workspaceRoot) {
-    throw new Error(`cannot determine this session's workspace folder; pass "output" as an absolute path (for example <project>/.anyaudio/out/${defaultName})`);
-  }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve8(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
-  return join10(base, defaultName);
-}
-async function writeWavFile(path6, channels, sampleRate, bitDepth = 16) {
-  await mkdir6(dirname6(path6), { recursive: true });
-  const buffer = encodeWav({ sampleRate, channels, bitDepth });
-  await writeFile5(path6, buffer);
-  const info = await stat6(path6);
-  return { path: path6, bytes: info.size };
-}
-async function readJsonParam(value, what, { workspaceRoot } = {}) {
-  if (value && typeof value === "object") return value;
-  if (typeof value === "string") {
-    if (value.trim().startsWith("{") || value.trim().startsWith("[")) {
-      try {
-        return JSON.parse(value);
-      } catch (error) {
-        throw new Error(`${what} is not parseable JSON: ${error.message}`);
-      }
-    }
-    const file = isAbsolute3(value) ? value : resolve8(workspaceRoot ?? process.cwd(), value);
-    let text4;
-    try {
-      text4 = await readFile4(file, "utf8");
-    } catch (error) {
-      throw new Error(`${what} must be a JSON object or a readable .json file; could not read ${file}: ${error.message}`);
-    }
-    try {
-      return JSON.parse(text4);
-    } catch (error) {
-      throw new Error(`${what} file ${file} is not parseable JSON: ${error.message}`);
-    }
-  }
-  throw new Error(`${what} is required`);
-}
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes)) return "unknown size";
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
-}
-function seconds(value, fallback) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-}
-var ffmpegCache;
-function probeBinary(command) {
-  try {
-    const result = spawnSync2(command, ["-hide_banner", "-version"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
-    if (result.status === 0) {
-      const version = String(result.stdout ?? "").split("\n")[0]?.trim() ?? "ffmpeg";
-      return { command, version };
-    }
-  } catch {
-  }
-  return null;
-}
-function probePythonFfmpeg() {
-  for (const python of ["python", "python3", "py"]) {
-    try {
-      const result = spawnSync2(python, ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
-      if (result.status !== 0) continue;
-      const candidate = String(result.stdout ?? "").trim().split("\n")[0];
-      if (candidate && existsSync7(candidate)) {
-        const probe2 = probeBinary(candidate);
-        if (probe2) return probe2;
-      }
-    } catch {
-    }
-  }
-  return null;
-}
-function findFfmpeg() {
-  if (ffmpegCache !== void 0) return ffmpegCache;
-  const candidates = [process.env.ANYAUDIO_FFMPEG, process.env.FFMPEG_PATH, "ffmpeg"].filter(Boolean);
-  for (const command of candidates) {
-    const probe2 = probeBinary(command);
-    if (probe2) {
-      ffmpegCache = probe2;
-      return ffmpegCache;
-    }
-  }
-  ffmpegCache = probePythonFfmpeg();
-  return ffmpegCache;
-}
-function abortError() {
-  const error = new Error("the media process was cancelled");
-  error.name = "AbortError";
-  return error;
-}
-function killTree(child) {
-  if (!child?.pid) return;
-  if (process.platform === "win32") {
-    try {
-      spawnSync2("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-      return;
-    } catch {
-    }
-  }
-  try {
-    child.kill("SIGKILL");
-  } catch {
-  }
-}
-function runFfmpeg(command, args, { timeoutMs = 6e5, signal } = {}) {
-  return new Promise((resolvePromise, reject) => {
-    if (signal?.aborted) {
-      reject(abortError());
-      return;
-    }
-    const child = spawn6(command, args, { windowsHide: true });
-    let stderr = "";
-    let stdout = "";
-    let settled = false;
-    const settle = (run3) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      run3();
-    };
-    const onAbort = () => {
-      killTree(child);
-      settle(() => reject(abortError()));
-    };
-    const timer = setTimeout(() => {
-      killTree(child);
-      settle(() => reject(new Error(`ffmpeg timed out after ${Math.round(timeoutMs / 1e3)}s`)));
-    }, timeoutMs);
-    signal?.addEventListener("abort", onAbort, { once: true });
-    child.stdout?.on("data", (chunk2) => {
-      stdout += chunk2;
-    });
-    child.stderr?.on("data", (chunk2) => {
-      stderr += chunk2;
-    });
-    child.on("error", (error) => {
-      settle(() => reject(error));
-    });
-    child.on("close", (code) => {
-      if (code === 0) settle(() => resolvePromise({ stdout, stderr }));
-      else settle(() => reject(new Error(`ffmpeg exited with code ${code}: ${stderr.trim().split("\n").slice(-3).join(" ")}`)));
-    });
-  });
-}
-function nowStamp() {
-  const now = /* @__PURE__ */ new Date();
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-}
-var textBlocks = (text4) => [{ type: "text", text: text4 }];
-var textRenderer = (summarize) => (args, value) => textBlocks(summarize(args, value));
-function jsonSafe(value) {
-  if (Array.isArray(value)) return value.map(jsonSafe);
-  if (value !== null && typeof value === "object") {
-    const out = {};
-    for (const [key, item] of Object.entries(value)) {
-      if (item === void 0 || typeof item === "function") continue;
-      out[key] = jsonSafe(item);
-    }
-    return out;
-  }
-  if (typeof value === "number") return Number.isFinite(value) ? value : -120;
-  return value;
-}
-function finalizeTool(definition) {
-  const execute = definition.execute;
-  return {
-    ...definition,
-    execute: async (args, exec) => jsonSafe(await execute(args, exec))
-  };
-}
-
 // src/tools/ears.js
+var CHECKUP_TASK = "checkup";
+var DEFAULT_TASKS = ["separate", "transcribe", "score"];
+var ALL_TASKS = [...EARS_TASKS, CHECKUP_TASK, SCORE_COORD_TASK, HISTORY_TASK];
+var TASK_LABEL = {
+  separate: "\u4EBA\u58F0\u4E0E\u5176\u4F59\u58F0\u97F3\u5206\u8F68",
+  transcribe: "\u542C\u5199\uFF08\u5E26\u65F6\u95F4\uFF09",
+  score: "\u8BC6\u8C31\u4E0E\u6302\u8BCD",
+  music: "\u62CD\u70B9\u3001\u5C0F\u8282\u4E0E\u548C\u58F0",
+  perform: "\u6F14\u594F\u6838\u67E5\uFF08\u8C31\u9762 \xD7 \u97F3\u9891\uFF09",
+  coord: "\u534F\u8C03\u6027\uFF08\u58F0\u90E8\u4E4B\u95F4\uFF09",
+  checkup: "\u58F0\u97F3\u4F53\u68C0",
+  score_coord: "\u8C31\u9762\u81EA\u68C0",
+  history: "\u5386\u53F2\u6210\u679C\u67E5\u8BE2"
+};
 var STEP_LABEL = {
   fingerprint: "\u6838\u9A8C",
   separate: "\u5206\u8F68",
   decode: "\u8BFB\u97F3\u9891",
   transcribe: "\u542C\u5199",
-  score: "\u8BC6\u8C31"
+  score: "\u8BC6\u8C31",
+  music: "\u97F3\u4E50\u5206\u6790",
+  perform: "\u6F14\u594F\u6838\u67E5",
+  coord: "\u534F\u8C03\u6027"
 };
 var BASE_LABEL = "\u8033\u6735\u57FA\u7840\u73AF\u5883";
 var COMPONENT_LABEL = {
@@ -10021,7 +17543,8 @@ var COMPONENT_LABEL = {
   separate: "\u5206\u8F68",
   transcribe: "\u82F1\u6587\u542C\u5199\uFF08Whisper Medium\uFF09",
   "transcribe-zh": "\u4E2D\u6587\u542C\u5199\uFF08FunASR\uFF09",
-  score: "\u8BC6\u8C31"
+  score: "\u8BC6\u8C31",
+  music: "\u8282\u62CD\u4E0E\u5C0F\u8282\uFF08Beat This!\uFF09"
 };
 var SEPARATION_REASON = {
   "input-changed": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u7684\u4EBA\u58F0\u4E0D\u662F\u4ECE\u5F53\u524D\u97F3\u9891\u5206\u79BB\u51FA\u6765\u7684\uFF08\u6E90\u6587\u4EF6\u88AB\u6362\u8FC7\u6216\u6539\u8FC7\uFF09",
@@ -10039,11 +17562,13 @@ var SEPARATION_REASON = {
   "no-separation": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u6CA1\u6709\u5206\u8F68",
   "no-words": "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u6CA1\u6709\u542C\u5199"
 };
-var jobRunner = (options) => runEarsJob(options);
+var defaultJobRunner = (options) => runEarsJob(options);
+var jobRunner = defaultJobRunner;
 function describeInstall(status) {
   const missing = [];
   if (!status?.base?.installed) missing.push(BASE_LABEL);
   for (const component of status?.components ?? []) {
+    if (component.id === "music") continue;
     if (!component.installed) missing.push(COMPONENT_LABEL[component.id] ?? component.id);
   }
   return missing;
@@ -10077,14 +17602,207 @@ function transcribeSummary(result) {
     ...message ? { message } : {}
   };
 }
-function jobDirFor(workspaceRoot, source, requested) {
+function jobDirFor(workspaceRoot, source, requested, { suffix = "" } = {}) {
   const value = typeof requested === "string" ? requested.trim() : "";
-  if (value) return isAbsolute4(value) ? value : resolve9(workspaceRoot, value);
-  const stem = basename9(source).replace(/\.[^.]+$/, "") || "job";
-  return join11(workspaceRoot, ".anyaudio", "ears", `${stem}-${Date.now()}`);
+  if (value) return isAbsolute8(value) ? value : resolve13(workspaceRoot, value);
+  const stem = basename12(source).replace(/\.[^.]+$/, "") || "job";
+  return join18(workspaceRoot, ".anyaudio", "ears", `${stem}${suffix}-${Date.now()}`);
 }
-function displayPath(workspaceRoot, path6) {
+function summarizeCheckup(result) {
+  if (!result) return null;
+  const metrics = result.analysis.metrics;
+  const longestSilence = [...metrics.silence ?? []].sort((left, right) => right.seconds - left.seconds)[0] ?? null;
+  return {
+    label: result.analysis.label,
+    origin: result.analysis.origin,
+    timeOrigin: result.analysis.timeOrigin,
+    timeOriginLabel: result.analysis.timeOriginLabel,
+    range: { fromSec: metrics.fromSec, toSec: metrics.toSec },
+    durationSec: metrics.durationSec,
+    loudness: {
+      integratedLufs: metrics.integratedLufs,
+      ungatedLufs: metrics.ungatedLufs,
+      shortTermMaxLufs: metrics.shortTermMaxLufs,
+      shortTermMaxAtSec: metrics.shortTermMaxAtSec
+    },
+    peaks: {
+      samplePeakDb: metrics.samplePeakDb,
+      samplePeakAtSec: metrics.samplePeakAtSec,
+      truePeakDb: metrics.truePeakDb,
+      truePeakMethod: metrics.truePeakMethod,
+      clipRuns: metrics.clipRunTotal,
+      firstClipAtSec: metrics.clipRuns?.[0]?.startSec ?? null
+    },
+    rmsDb: metrics.rmsDb,
+    channels: metrics.channels,
+    balance: metrics.balance,
+    silence: {
+      count: metrics.silenceTotal,
+      seconds: Number((metrics.silence ?? []).reduce((sum2, run3) => sum2 + run3.seconds, 0).toFixed(2)),
+      longest: longestSilence
+    },
+    transients: (metrics.transients ?? []).slice(0, 6),
+    findings: (result.analysis.findings ?? []).slice(0, 8),
+    project: result.analysis.project ? {
+      id: result.analysis.project.id,
+      name: result.analysis.project.name,
+      modifiedAt: result.analysis.project.modifiedAt,
+      hasDraft: result.analysis.project.hasDraft,
+      soloActive: result.analysis.project.soloActive,
+      selection: result.analysis.project.selection,
+      tracks: result.analysis.project.tracks.map((track) => ({
+        id: track.id,
+        name: track.name,
+        muted: track.muted,
+        solo: track.solo,
+        audible: track.audible
+      }))
+    } : null,
+    file: result.analysis.file ?? null,
+    material: result.analysis.material ?? null,
+    comparison: result.comparison ? {
+      otherLabel: result.comparison.otherLabel,
+      comparable: result.comparison.comparable,
+      reason: result.comparison.reason ?? null,
+      window: result.comparison.window ?? null,
+      alignment: result.comparison.alignment ?? null,
+      differences: result.comparison.differences ?? [],
+      conditions: result.comparison.conditions ?? [],
+      limits: result.comparison.limits ?? [],
+      findings: result.comparison.findings ?? []
+    } : null,
+    warnings: result.warnings ?? [],
+    report: result.report,
+    data: result.data,
+    outDir: result.outDir,
+    reused: Boolean(result.reused),
+    slice: Boolean(result.slice),
+    seconds: result.seconds
+  };
+}
+function displayPath2(workspaceRoot, path6) {
   return path6 ? relativeToWorkspace(workspaceRoot, path6) ?? path6 : void 0;
+}
+function scoreDataHashOf(scoreData) {
+  return hashJson(scoreData);
+}
+async function findVerifiedSeparationDir(workspaceRoot, sourceSha) {
+  if (!sourceSha) return null;
+  const index = await readIndex(workspaceRoot);
+  for (const entry of [...index.entries].reverse()) {
+    if (entry.status !== "ok" || !entry.tasks?.includes("separate")) continue;
+    const dir = entryTaskDir(entry, "separate", workspaceRoot);
+    if (!existsSync15(join18(dir, "stems", "backing.wav"))) continue;
+    const manifest = readJsonSyncSafe(join18(dir, "separation.json"));
+    if (manifest?.input?.sha256 === sourceSha && manifest?.backing?.sha256) return dir;
+  }
+  return null;
+}
+function listArgs(value) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  return Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean) : [];
+}
+function rangeArgs(value) {
+  if (!value || typeof value !== "object") return null;
+  const startSec = Number(value.startSec ?? value.fromSec);
+  const endSec = Number(value.endSec ?? value.toSec);
+  if (!Number.isFinite(startSec) || !Number.isFinite(endSec)) return null;
+  return { startSec, endSec };
+}
+function compareArgs(value) {
+  if (!value || typeof value !== "object") return null;
+  const input = typeof value.input === "string" ? value.input.trim() : "";
+  const project = typeof value.project === "string" ? value.project.trim() : "";
+  const materials = listArgs(value.materials);
+  if (!input && !project) return null;
+  return {
+    ...input ? { input } : {},
+    ...project ? { project } : {},
+    ...listArgs(value.tracks).length ? { tracks: listArgs(value.tracks) } : {},
+    ...listArgs(value.clips).length ? { clips: listArgs(value.clips) } : {},
+    ...materials.length ? { materials } : {},
+    ...value.label ? { label: String(value.label) } : {},
+    ...rangeArgs(value.range) ? { range: rangeArgs(value.range) } : {}
+  };
+}
+function historyLines(value) {
+  const lines = [];
+  if (value.projectId) lines.push(`\u5386\u53F2\u6210\u679C\u67E5\u8BE2\uFF1A\u5DE5\u7A0B\u300C${value.projectName ?? value.projectId}\u300D\uFF08${value.projectId}\uFF09`);
+  else if (value.input) lines.push(`\u5386\u53F2\u6210\u679C\u67E5\u8BE2\uFF1A${value.input}`);
+  else lines.push("\u5386\u53F2\u6210\u679C\u67E5\u8BE2\uFF08\u5168\u90E8\u8BB0\u5F55\uFF09");
+  lines.push(`\u5171\u5339\u914D ${value.summary?.matchedTotal ?? value.entries.length} \u6B21\u4EFB\u52A1\u8BB0\u5F55\uFF0C\u672C\u9875 ${value.entries.length} \u6761\uFF1B\u53EF\u7528\u4EFB\u52A1 ${value.summary?.validTasks ?? 0} \u9879\uFF0C\u5931\u6548/\u4E0D\u53EF\u7528 ${value.summary?.staleOrMissingTasks ?? 0} \u9879\uFF08\u5176\u4E2D\u65E7\u5E73\u94FA\u4EFB\u52A1 ${value.summary?.legacy ?? 0} \u6761\uFF09\u3002`);
+  for (const entry of value.entries) {
+    lines.push(`- [${entry.legacy ? "\u65E7\u5E73\u94FA" : entry.status === "ok" ? "\u5B8C\u6210" : entry.status}] ${entry.outDir}\uFF08${(entry.tasks ?? []).join("\u3001")}\uFF1B\u66F4\u65B0\u4E8E ${entry.updatedAt ?? "\u672A\u77E5"}\uFF09`);
+    if (entry.earsJob) lines.push(`  \u8C31\u9762\u5F15\u7528 earsJob="${entry.earsJob}"`);
+    for (const item of entry.taskStatus ?? []) {
+      const mark = item.usable ? item.autoReusable === false ? "\u53EF\u53D6\u7528(\u539F\u97F3\u9891\u65E0\u6CD5\u6838\u5B9E\uFF0C\u52FF\u81EA\u52A8\u590D\u7528)" : "\u53EF\u590D\u7528" : item.status === "stale" ? "\u5DF2\u8FC7\u671F" : "\u4E0D\u53EF\u7528";
+      lines.push(`  \xB7 ${item.label}\uFF1A${mark} \u2014 ${item.reason}\uFF08${item.dir}\uFF09`);
+    }
+    lines.push(`  \u590D\u7528\u5EFA\u8BAE\uFF1A${entry.reuseHint}`);
+    if (entry.error?.message) lines.push(`  \u4E0A\u6B21\u5931\u8D25\uFF1A${entry.error.code ?? ""} ${entry.error.message}`);
+  }
+  if (!value.entries.length) lines.push("\u6CA1\u6709\u627E\u5230\u76F8\u5173\u5386\u53F2\u4EFB\u52A1\u8BB0\u5F55\uFF1B\u53EF\u76F4\u63A5\u5F00\u59CB\u65B0\u7684\u5206\u6790\u3002");
+  return lines;
+}
+function checkupLines(checkup) {
+  const lines = [];
+  const metric = (value, unit = "") => value === null || value === void 0 ? "\u2014" : `${value}${unit}`;
+  const origin = checkup.timeOrigin === "project" ? "\u5DE5\u7A0B\u79D2" : "\u6587\u4EF6\u79D2";
+  lines.push(`\u58F0\u97F3\u4F53\u68C0\uFF1A${checkup.label}`);
+  lines.push(`\u5206\u6790\u8303\u56F4\uFF1A${checkup.range.fromSec}s \u2013 ${checkup.range.toSec}s\uFF08${origin}\uFF1B${checkup.timeOriginLabel}\uFF09`);
+  lines.push(`\u54CD\u5EA6\uFF1A${metric(checkup.loudness.integratedLufs, " LUFS")}\uFF08ITU-R BS.1770-4\uFF1B\u6700\u54CD 100 \u6BEB\u79D2 ${metric(checkup.loudness.shortTermMaxLufs, " LUFS")} @ ${checkup.loudness.shortTermMaxAtSec}s\uFF09\uFF1BRMS \u4EC5\u4F5C\u53C2\u8003 ${metric(checkup.rmsDb, " dBFS")}`);
+  lines.push(`\u5CF0\u503C\uFF1A\u91C7\u6837 ${metric(checkup.peaks.samplePeakDb, " dBFS")}\uFF0C\u771F\u5CF0\u503C ${metric(checkup.peaks.truePeakDb, " dBTP")}\uFF08${checkup.peaks.truePeakMethod}\uFF09\uFF1B\u8D34\u9876 ${checkup.peaks.clipRuns} \u5904${checkup.peaks.firstClipAtSec !== null ? `\uFF08\u9996\u6B21 ${checkup.peaks.firstClipAtSec}s\uFF09` : ""}`);
+  const channelText = (checkup.channels ?? []).map((channel) => `${channel.name} \u5CF0\u503C ${channel.peakDb} / RMS ${channel.rmsDb} dBFS`).join("\uFF0C");
+  if (channelText) lines.push(`\u58F0\u9053\uFF1A${channelText}`);
+  if (checkup.balance) {
+    lines.push(`\u5DE6\u53F3\uFF1A\u5DEE ${checkup.balance.balanceDb} dB\uFF08${checkup.balance.silentChannel ? `${checkup.balance.silentChannel} \u58F0\u9053\u51E0\u4E4E\u65E0\u58F0` : checkup.balance.louder === "balanced" ? "\u57FA\u672C\u5E73\u8861" : `${checkup.balance.louder} \u4FA7\u66F4\u54CD`}\uFF09\uFF1B\u76F8\u5173\u7CFB\u6570 ${metric(checkup.balance.correlation)}`);
+  }
+  lines.push(`\u9759\u97F3\uFF1A${checkup.silence.count} \u6BB5\uFF0C\u5408\u8BA1 ${checkup.silence.seconds} \u79D2${checkup.silence.longest ? `\uFF08\u6700\u957F ${checkup.silence.longest.startSec}\u2013${checkup.silence.longest.endSec}s\uFF09` : ""}\uFF1B\u5B64\u7ACB\u5C16\u5CF0 ${checkup.transients.length} \u5904`);
+  if (checkup.material) {
+    lines.push(`\u7D20\u6750\uFF1A${checkup.material.id}\uFF08\u5DE5\u7A0B ${checkup.material.projectId}\uFF09\u7684\u539F\u59CB\u6587\u4EF6\uFF1B\u8FD9\u6B21\u6CA1\u6709\u6E32\u67D3\u5DE5\u7A0B\u8F68\u9053\uFF0C\u7247\u6BB5\u4E0A\u7684\u88C1\u526A\u3001\u589E\u76CA\u548C\u6548\u679C\u90FD\u6CA1\u6709\u5E94\u7528`);
+  } else if (checkup.project) {
+    const audible = checkup.project.tracks.filter((track) => track.audible).map((track) => track.name);
+    const silent = checkup.project.tracks.filter((track) => !track.audible).map((track) => track.name);
+    lines.push(`\u5DE5\u7A0B\uFF1A${checkup.project.name}\uFF08${checkup.project.id}\uFF09\uFF0C\u5DF2\u4FDD\u5B58\u7248\u672C\u4FEE\u6539\u4E8E ${checkup.project.modifiedAt}`);
+    lines.push(`\u53C2\u4E0E\u6E32\u67D3\uFF1A${audible.join("\u3001") || "\u65E0"}${silent.length ? `\uFF1B\u672A\u53C2\u4E0E\uFF1A${silent.join("\u3001")}` : ""}`);
+    if (checkup.project.selection.explicitClips) lines.push(`\u7247\u6BB5\u8D77\u70B9\uFF1A\u5DE5\u7A0B ${checkup.project.selection.clipStartSec}s`);
+  } else if (checkup.file) {
+    lines.push(`\u6587\u4EF6\uFF1A${checkup.file.name}\uFF0C${checkup.file.sampleRate ?? "\u2014"} Hz\uFF0C${checkup.file.channels ?? "\u2014"} \u58F0\u9053${checkup.file.downmixed ? "\uFF08\u5DF2\u4E0B\u6DF7\u7ACB\u4F53\u58F0\uFF09" : ""}`);
+  }
+  if (checkup.findings.length) {
+    lines.push(checkup.reused ? "\u7591\u70B9\uFF08\u6CBF\u7528\u5DF2\u5B58\u4E0B\u7684\u4F53\u68C0\uFF09\uFF1A" : "\u7591\u70B9\uFF08\u53EF\u76F4\u63A5\u590D\u542C\uFF09\uFF1A");
+    for (const finding of checkup.findings.slice(0, 6)) {
+      const replay = finding.replay ? `\uFF08\u590D\u542C ${finding.replay.fromSec}\u2013${finding.replay.toSec}s\uFF09` : "";
+      lines.push(`- ${finding.atSec}s ${finding.fact}${replay}`);
+      if (finding.doubt) lines.push(`  \u7591\u70B9\uFF1A${finding.doubt}`);
+    }
+  } else {
+    lines.push('\u6CA1\u6709\u53D1\u73B0\u9700\u8981\u590D\u542C\u7684\u95EE\u9898\uFF1B\u8FD9\u53EA\u662F"\u6CA1\u6D4B\u5230\u5DF2\u77E5\u5F02\u5E38"\u3002');
+  }
+  if (checkup.comparison) {
+    const comparison = checkup.comparison;
+    if (!comparison.comparable) {
+      lines.push(`\u7248\u672C\u5BF9\u7167\uFF1A\u65E0\u6CD5\u5BF9\u7167\uFF08${comparison.reason}\uFF09`);
+    } else {
+      const window2 = comparison.window;
+      lines.push(`\u7248\u672C\u5BF9\u7167\uFF1A\u4E0E ${comparison.otherLabel} \u6BD4 ${window2.seconds}s\uFF08\u4E3B\u7248\u672C ${window2.main.fromSec}\u2013${window2.main.toSec}s\uFF0C\u5BF9\u7167 ${window2.other.fromSec}\u2013${window2.other.toSec}s\uFF09`);
+      lines.push(`\u5BF9\u9F50\uFF1A${comparison.alignment.note}`);
+      for (const difference of comparison.differences.slice(0, 6)) {
+        if (difference.delta === null || difference.delta === void 0) continue;
+        lines.push(`- ${difference.name}\uFF1A${difference.a}${difference.unit} \u2192 ${difference.b}${difference.unit}\uFF08${difference.delta > 0 ? "+" : ""}${difference.delta}\uFF09`);
+      }
+      const mismatched = comparison.conditions.filter((condition) => !condition.same);
+      if (mismatched.length) lines.push(`\u53EF\u6BD4\u6761\u4EF6\u4E0D\u4E00\u81F4\uFF1A${mismatched.map((condition) => condition.condition).join("\u3001")}`);
+      const limits = comparison.limits.slice(0, 3);
+      if (limits.length) lines.push(`\u5BF9\u7167\u5C40\u9650\uFF1A${limits.join(" ")}`);
+    }
+  }
+  for (const warning of checkup.warnings ?? []) lines.push(`\u6CE8\u610F\uFF1A${warning}`);
+  if (checkup.report) lines.push(`\u5B8C\u6574\u62A5\u544A\uFF1A${checkup.report}${checkup.data ? `\uFF08\u660E\u7EC6 ${checkup.data}\uFF09` : ""}`);
+  return lines;
 }
 function timingLine(timings) {
   if (!timings) return null;
@@ -10096,7 +17814,7 @@ function timingLine(timings) {
 }
 function readWorkerFailure(outDir, error) {
   try {
-    const payload = JSON.parse(readFileSync8(join11(outDir, "result.json"), "utf8"));
+    const payload = JSON.parse(readFileSync12(join18(outDir, "result.json"), "utf8"));
     if (!payload || payload.ok !== false) return null;
     if (error?.code && payload.code !== error.code) return null;
     return payload;
@@ -10108,7 +17826,7 @@ function failureMessage({ error, status, outDir, workspaceRoot, separated, vocal
   const code = error?.code ?? workerFailure?.code ?? "TASK_FAILED";
   const component = error?.component ?? workerFailure?.component ?? null;
   const reason = workerFailure?.reason ?? null;
-  const display = (path6) => displayPath(workspaceRoot, path6);
+  const display = (path6) => displayPath2(workspaceRoot, path6);
   const lines = [];
   if (code === "SEPARATION_STALE") {
     const why = SEPARATION_REASON[reason] ?? "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u5DF2\u6709\u7684\u5206\u8F68\u4E0D\u80FD\u518D\u7528\u6765\u5206\u6790\u5F53\u524D\u97F3\u9891";
@@ -10120,7 +17838,13 @@ function failureMessage({ error, status, outDir, workspaceRoot, separated, vocal
     lines.push(`\u6B63\u786E\u505A\u6CD5\uFF1A\u5E26 outDir="${display(outDir)}" \u91CD\u8DD1\u542C\u5199\uFF08tasks \u542B transcribe\uFF09\uFF0C\u8BC6\u8C31\u4F1A\u63A5\u7740\u7528\u8FD9\u6B21\u7684\u542C\u5199\u3002`);
   } else if (code === "MISSING_COMPONENT") {
     const missing = describeInstall(status);
-    lines.push(`\u8033\u6735\u7F3A\u5C11${COMPONENT_LABEL[component] ?? "\u9700\u8981\u7684\u7EC4\u4EF6"}\uFF0C\u8FD9\u6B21\u6CA1\u6709\u5F00\u59CB\u3002`);
+    lines.push(`\u8033\u6735\u7F3A\u5C11${COMPONENT_LABEL[component] ?? "\u9700\u8981\u7684\u7EC4\u4EF6"}\uFF0C${workerFailure?.skipped?.length ? "\u90E8\u5206\u68C0\u67E5\u6CA1\u6709\u6267\u884C" : "\u8FD9\u6B21\u6CA1\u6709\u5F00\u59CB"}\u3002`);
+    for (const entry of workerFailure?.skipped ?? []) {
+      lines.push(`\u672A\u6267\u884C\uFF1A${TASK_LABEL[entry.task] ?? entry.task}\uFF08\u7F3A\u300C${COMPONENT_LABEL[entry.component] ?? entry.component}\u300D\uFF09\u3002`);
+    }
+    for (const [key, value] of Object.entries(workerFailure?.products ?? {})) {
+      if (typeof value === "string") lines.push(`\u5DF2\u4FDD\u7559\uFF1A${TASK_LABEL[key] ?? key} \u2192 ${display(value)}`);
+    }
     if (missing.length) lines.push(`\u8FD8\u6CA1\u88C5\uFF1A${missing.join("\u3001")}\u3002\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u6309\u9700\u52FE\u9009\u540E\u4E00\u952E\u5B89\u88C5\u3002`);
     else lines.push("\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u88C5\u597D\u5BF9\u5E94\u7EC4\u4EF6\u540E\u91CD\u8BD5\u3002");
   } else if (code === "ENV_MISSING") {
@@ -10154,18 +17878,94 @@ function failureMessage({ error, status, outDir, workspaceRoot, separated, vocal
 }
 var earsToolDefinition = finalizeTool({
   name: "anyaudio_ears",
-  description: 'Analyse local audio. Choose tasks independently or combine them in order: separate (vocal and backing stems), transcribe (timed words), score (vocal notes with lyrics, phrase boundaries and alignment flags). Results are local files and timing data. No project or voicebank is required. For a vocal score from a mixed song run all three. For a dry vocal use transcribe + score. For dialogue or timed words use transcribe only. For stems alone use separate. Use language:"zh" for Chinese or "en" for English, "auto" if unknown. Chinese is read by FunASR and English by Whisper Medium. A leftover Whisper small is a compatibility fallback. The result identifies the engine that actually read the words. The upgrade hint applies only when the old small ran. Default workspace jobs return product paths and, for a score, earsJob and a compact handoff with note ranges, unmatched words and warnings. The reference is accepted by anyaudio_sing. Check analysis for the actual signal used. To retry the same input pass retry.outDir as outDir. Missing components are named under Settings \u2192 AnyAudio \u2192 \u8033\u6735. Never download models yourself.',
+  description: 'Analyse local audio. Supply input (file path) or project (saved project id for checkup, score_coord, or music with one materials id). Optional projectId explicitly links an analysis or original song to an existing project (results go under .anyaudio/ears/projects/) without replacing project as audio input. tasks:["history"] is standalone: pass projectId or input (or neither for recent jobs); refresh:true forces recalculation of non-history checks and never changes history queries. Results return earsJob when a score exists; pass earsJob to anyaudio_sing, or its outDir back to query/retry. tasks:["coord"] alone may pass sources:[{path,label}] (2+) without input; sources with other tasks is invalid. Choose tasks independently or combine them: separate (vocal and backing stems), transcribe (timed words), score (vocal notes with lyrics and review flags), music (BPM, beats, bars, key, chords and bass), perform (score vs audio), coord (parts vs parts), checkup (levels). Results are local files and timing data. No project or voicebank is required. For a vocal score from a mixed song run all three. For a dry vocal use transcribe + score. For dialogue or timed words use transcribe only. For stems alone use separate. music answers "what chord is under these words": run tasks:["music"] on the song or accompaniment, then pass range and the same outDir to read chords, bass and bars without analysing again. Read harmony from the accompaniment: prefer separated backing or original accompaniment material over a mix (lead vocal bends chords). Meter is given only when strong-beat marks support one, else meter is not identified. Doubled beat intervals are split only when grid and onsets support it (marked fill-half); unconfirmed stretches are reported as uncertain (possibly a real tempo change). Silent beats have no chord or bass. Whole-song key and local key are separate. The optional beat model (Beat This!) is installed under Settings \u2192 AnyAudio \u2192 \u8033\u6735, never download it yourself: when absent, music still returns the key and fixed-window chord/bass candidates (analysisUnit "fixed-window", harmonyDegraded true, no BPM/beats/meter/bars). checkup renders a saved project: pass project:"<id>" with optional tracks, clips, materials (original file), range and compareWith. Trims, speed, effects, mute and solo apply to the saved project.json; an unsaved draft is reported, never substituted. Needs no model, never edits the project; loudness is LUFS (BS.1770-4), reported apart from RMS. Agent-run only: no clip-bay button or panel. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Use language:"zh" (FunASR) or "en" (Whisper Medium), "auto" if unknown. Chinese is read by FunASR and English by Whisper Medium. A leftover Whisper small is a compatibility fallback. The result identifies the engine that actually read the words. The upgrade hint applies only when the old small ran. Default workspace jobs return product paths and, for a score, earsJob and a compact handoff with note ranges, unmatched words and warnings. Check analysis for the actual signal used. To retry pass retry.outDir as outDir. Missing components are named under Settings \u2192 AnyAudio \u2192 \u8033\u6735. Never download models yourself. "score_coord" is a standalone pure-score task: use tasks:["score_coord"] alone, with no audio input, model, ears runtime or settings check, and exactly one of score (path), scoreData (inline original or exported score object) or project (saved id). Optional scoreTracks and range limit it. It reads only committed project.json and frozen score snapshots (applying mute/solo, start and in/out trims), returns scoreCoord with summary, issues, coverage and limits, and never replaces perform/coord on audio.',
   parameters: {
     type: "object",
     properties: {
       input: {
         type: "string",
-        description: "Local audio to listen to: absolute path, or a path relative to the workspace."
+        description: "Local audio file (absolute or workspace-relative). Not needed for project checkup, coord with 2+ sources, or standalone score_coord (which rejects audio input). Perform needs input plus score."
+      },
+      project: {
+        type: "string",
+        description: 'Saved project id (from anyaudio_project read). For standalone tasks:["score_coord"], one of its three exclusive inputs: reads committed project.json and frozen score snapshots with mute/solo and clip start/trims applied; no audio rendered. For checkup, renders committed project.json (trims, speed, effects, mute/solo apply). With tasks:["music"] pass one materials id (original accompaniment). Distinct from projectId.'
+      },
+      tracks: {
+        type: "array",
+        items: { type: "string" },
+        description: "Project tracks to include (ids or names). Omit for the whole mix. A muted track stays muted; a solo track still wins."
+      },
+      clips: {
+        type: "array",
+        items: { type: "string" },
+        description: "Project clips to analyse on their own (ids). The clip keeps its gain, fades, effects and place in project time."
+      },
+      materials: {
+        type: "array",
+        items: { type: "string" },
+        description: 'Give one project material id to hear the untouched original file (no trim, gain, fades or effects), or with tasks:["music"] to read harmony from the original accompaniment.'
+      },
+      range: {
+        type: "object",
+        description: 'Only part of it: {"startSec":34,"endSec":36} (project seconds for project, file seconds for file; time origin stated). For score_coord limits score seconds (project seconds in project mode). With tasks ["music"] reads that span from the music.json this task already wrote (read from the music.json this task already wrote) without re-analysing.',
+        properties: {
+          startSec: { type: "number" },
+          endSec: { type: "number" }
+        },
+        required: ["startSec", "endSec"]
+      },
+      compareWith: {
+        type: "object",
+        description: "A second version to compare against the input/project: another file, another saved project, or one of its materials, with its own optional range. Both sides are measured over the same window length, starting at each side's own window start; when the two time origins differ (project seconds vs material seconds) the report says they are aligned by window start, not the same instant.",
+        properties: {
+          input: { type: "string" },
+          project: { type: "string" },
+          tracks: { type: "array", items: { type: "string" } },
+          clips: { type: "array", items: { type: "string" } },
+          materials: {
+            type: "array",
+            items: { type: "string" },
+            description: "One material of that project, heard as the untouched original."
+          },
+          label: { type: "string", description: "How to name this version in the report." },
+          range: {
+            type: "object",
+            properties: { startSec: { type: "number" }, endSec: { type: "number" } }
+          }
+        }
       },
       tasks: {
         type: "array",
-        items: { type: "string", enum: EARS_TASKS },
-        description: "Default: all three in order. For a mixed song select separate alone for stems or all three for a vocal score. A dry vocal needs transcribe + score. Dialogue needs transcribe only. Selecting score alone runs transcription as needed."
+        items: { type: "string", enum: ALL_TASKS },
+        description: `Default: separate+transcribe+score. Mixed song: all three (or separate alone for stems). Dry vocal: transcribe + score. Dialogue: transcribe only. score alone pulls in transcription. checkup measures levels without any model (combinable on file input). score_coord must be used alone as tasks:["score_coord"] with exactly one of score, scoreData or project (optional scoreTracks/range); no audio, model or runtime, never combined with other tasks. music returns BPM, beats, bars, key, chords/bass and supports range follow-up; reads separated backing if present else input, and only takes project + one materials id. Without beat model, music only degrades to fixed-window harmony (harmonyDegraded). perform checks input against score (a .score.json) with optional scoreTracks. coord compares sources [{path,label}] (2+; input optional) for timing and held clashes; to reuse a separated job's stems pass original input, its outDir and separate+coord. Use same outDir + range to query a finished job. history is standalone (tasks:["history"] only): projectId or input (or neither for recent jobs); refresh is ignored for history, and refresh:true on analysis forces recalculation. Explicit tasks are independent: missing-model tasks go to skipped, others still run. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Before delivering finished original music or a rearrangement, run music on actual audio for tempo and harmony, perform against score (mix vs whole score, real stems vs own part) and coord between real stems; resolve doubts and re-check (if a model is missing, name the skipped or degraded check and keep the others). Do not blame doubts on overtones without evidence; correct a misattributed analysis or report before re-checking and leave what cannot be verified unresolved. After changes re-run affected checks.`
+      },
+      score: {
+        type: "string",
+        description: "Score path: for perform, an AnyAudio .score.json with input audio; for score_coord, original score or exported earScore JSON path (alone, never with scoreData or project). Use earScore from anyaudio_music for render checks (MIDI not read; import into a project instead)."
+      },
+      scoreData: {
+        type: "object",
+        additionalProperties: true,
+        description: "score_coord only: inline original or exported earScore object {title?,tracks:[{name,notes,drums?,...}]} (notes as [startSec,durSec,midiOrChord,velocity?,articulation?] or exported rows). Sole input without score or project; never written to disk."
+      },
+      scoreTracks: {
+        type: "array",
+        items: { type: "string" },
+        description: `Only these original score track names (e.g. ["\u6728\u5409\u4ED6\u626B\u5F26"]). For perform, pick a stem's voice; for score_coord (incl. project mode), restrict checked voices. Omit for all.`
+      },
+      sources: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { path: { type: "string" }, label: { type: "string" } },
+          required: ["path"],
+          additionalProperties: false
+        },
+        description: "coord only: 2+ {path,label} parts to compare; first is reference unless lead is set, and input is then optional for coord alone. If input is also given, coord compares these sources rather than job stems. Other tasks refuse sources."
+      },
+      lead: {
+        type: "number",
+        description: "coord: index into sources of the part treated as the lead. Default 0."
       },
       language: {
         type: "string",
@@ -10180,12 +17980,20 @@ var earsToolDefinition = finalizeTool({
         type: "boolean",
         description: "Three-pass separation (slower, fewer artefacts in the vocal). Default false: one pass."
       },
+      projectId: {
+        type: "string",
+        description: "Optional saved project id: explicitly associates this check/original song with an existing project (linking multiple projects to one source, results under .anyaudio/ears/projects/.../) without replacing project as audio input. For history, pass projectId or input. Distinct from project (which renders/reads that project for checkup, score_coord or music+materials)."
+      },
+      refresh: {
+        type: "boolean",
+        description: 'Force recalculation of non-history tasks instead of reusing a matching result (e.g. after file replacement or failure). Ignored by tasks:["history"].'
+      },
       outDir: {
         type: "string",
-        description: "Job folder. Omit to start a new job under .anyaudio/ears/<name>-<timestamp>; pass the previous answer's retry.outDir to retry that same task and reuse the already separated vocal (finished stages are reused, with no second separation). This is also how to confirm which vocal the score came from; a retry that omits it starts a new job."
+        description: "Job folder inside current workspace (outside refused). Omit for default .anyaudio/ears/{sources|projects|temp}/... layout. Pass previous retry.outDir to retry that same task and reuse separated vocal (confirm which vocal the score came from); pass completed job outDir with range to query stored results."
       }
     },
-    required: ["input"]
+    required: []
   },
   output: {
     schema: {
@@ -10238,7 +18046,7 @@ var earsToolDefinition = finalizeTool({
           }
         },
         notesNote: { type: "string" },
-        earsJob: { type: "string", description: "Job folder name to pass to anyaudio_sing as earsJob (present when the job sits under .anyaudio/ears/)." },
+        earsJob: { type: "string", description: "Relative directory path under .anyaudio/ears/ (or legacy folder name) to pass to anyaudio_sing as earsJob or back to anyaudio_ears for queries; present whenever the job produced a score." },
         handoff: {
           oneOf: [{ type: "object" }, { type: "null" }],
           description: "Compact score handoff and review evidence: note/phrase counts, per-phrase note index ranges with text, words that found no note, flags and automatic review operations. The reference preserves the source score without copying notes."
@@ -10263,6 +18071,54 @@ var earsToolDefinition = finalizeTool({
           ]
         },
         timings: { type: "object", additionalProperties: true, description: "Seconds per stage plus the total." },
+        music: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: `Music analysis summary: BPM from the tidy beat grid, how many beats the model found and how many were fill candidates, beats per bar with meterIdentified saying whether a bar length was actually supported by the downbeat marks or is the four-beat default, the key and its two runners-up, the bar count, the number of chord changes, the opening bars with their chord candidates, the count of beats whose two best chords are too close to call, which signal was read (sourceKind "backing" = this job's separated accompaniment, "input" = the file itself), and the notes that state the limits. When the beat model is missing, harmonyDegraded is true, analysisUnit is "fixed-window", and bpm, beats, bars and meter fields are null: only key, bass and fixed-window chord candidates are measured. `
+        },
+        musicQuery: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Answer for a requested range: the chords overlapping it with their seconds and bar, every bar it touches with its chord and candidates, the bass notes inside it, the key at its start, and the beats whose margin needs re-listening. In degraded fixed-window music, harmonyDegraded is true and bar/meter are null; read file seconds only, not bars or beats."
+        },
+        perform: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Playback check of a score against audio: how many attacks the score asks for, how many were on time / late / early / missing, pitch classes that differ at an attack, onsets the score does not ask for, the overall offset and drift with the windows behind it, the first issues with their expected and measured values, and the limits that say what this cannot judge."
+        },
+        performQuery: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Answer for one range of a performance check: the attacks and issues inside it, counted per verdict."
+        },
+        coord: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Coordination between parts: the median lag and drift against each other part with the flagged 4 s windows, held harmonic clashes with the lead note, backing tones and duration, the dissonances that resolved before counting, and the stretches where no verdict was possible."
+        },
+        coordQuery: {
+          description: "Range answer for a coordination report: sustained clashes, repeated short clashes, high-confidence misaligned windows and low-confidence (periodic or weak) windows. A low-confidence window is not a misalignment. A short friction is not a sustained clash.",
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }]
+        },
+        history: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: 'Returned for tasks:["history"]: matched job records with per-task validity (valid/stale/missing/failed), product paths, outDir, earsJob and reuse suggestions.'
+        },
+        projectId: {
+          oneOf: [{ type: "string" }, { type: "null" }],
+          description: "Explicitly linked project id when one was given or automatically attributed from a project file path."
+        },
+        scoreCoordReused: {
+          type: "boolean",
+          description: 'True when tasks:["score_coord"] was answered from an unchanged stored result.'
+        },
+        scoreCoord: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: 'Pure score-to-score coordination from tasks:["score_coord"] only: summary, issues (each with kind, startSec, endSec, tracks, notes, evidence), coverage, limits, and source (kind "score", "scoreData" or "project"; project mode also reports counts, reconstructed voices, usable and ignored clips inside coverage.project). It is not an audio performance or acoustic clash measurement. No audio, model or worker ran; no job files are produced.'
+        },
+        musicSource: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Set when the music analysis read a project material (for example the original accompaniment) instead of an input file."
+        },
+        checkup: {
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+          description: "Sound check-up: what was analysed (saved project, clip, tracks, range, time origin), loudness in LUFS with RMS kept separate, peaks and suspected clipping, silence runs, isolated spikes, channel balance, findings that each carry a time to re-listen, an optional A/B comparison measured over one equal window (with its alignment, conditions and limits), and the paths of the full local report (checkup.md / checkup.json). reused:true means the answer came from an identical earlier request; a different range or comparison is always measured again."
+        },
         reuse: { oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }], description: "What was reused: the separation and/or the transcript." },
         retry: {
           type: "object",
@@ -10273,12 +18129,28 @@ var earsToolDefinition = finalizeTool({
             note: { type: "string" }
           }
         },
+        skipped: {
+          type: "array",
+          description: "Explicit tasks skipped or partially degraded because their own model is not installed. Other requested checks still ran; each entry names the task, readable label, component, how to install it, and whether music returned harmony without beats (degraded).",
+          items: {
+            type: "object",
+            properties: { task: { type: "string" }, label: { type: "string" }, component: { type: "string" }, install: { type: "string" }, degraded: { type: "boolean" } }
+          }
+        },
         installHint: { type: "string" },
         workspaceRoot: { type: "string" }
       }
     },
     render: textRenderer((args, value) => {
+      if (value.tasks?.includes(HISTORY_TASK)) return historyLines(value).join("\n");
+      if (value.scoreCoord) {
+        const lines2 = scoreCoordLines(value.scoreCoord);
+        if (value.scoreCoordReused) lines2.push("\uFF08\u8C31\u9762\u81EA\u68C0\u590D\u7528\uFF1A\u5DE5\u7A0B\u8C31\u9762\u4E0E\u53C2\u6570\u672A\u53D8\uFF0C\u76F4\u63A5\u8FD4\u56DE\u5DF2\u5B58\u4E0B\u7684\u81EA\u68C0\u7ED3\u679C\uFF09");
+        if (value.earsJob) lines2.push(`\u5173\u8054\u8C31\u9762 earsJob="${value.earsJob}"\uFF08\u53EF\u4F20\u56DE\u67E5\u8BE2\u6216\u4EA4 anyaudio_sing\uFF09`);
+        return lines2.join("\n");
+      }
       const lines = [];
+      if (value.checkup) lines.push(...checkupLines(value.checkup));
       if (value.analysis) {
         const how = value.analysis.reused ? "\uFF08\u590D\u7528\u5DF2\u6709\u5206\u8F68\uFF09" : value.analysis.kind === "vocal" ? "\uFF08\u672C\u6B21\u5206\u79BB\uFF09" : "";
         lines.push(`\u5206\u6790\u6765\u6E90\uFF1A${value.analysis.label}${how}`);
@@ -10288,6 +18160,15 @@ var earsToolDefinition = finalizeTool({
         lines.push(`\u542C\u5199\u5F15\u64CE\uFF1A${value.transcribe.label}${when}`);
         if (value.transcribe.message) lines.push(value.transcribe.message);
       }
+      for (const line of musicLines(value.music, { materialFile: value.musicSource?.file })) lines.push(line);
+      for (const line of musicQueryLines(value.musicQuery)) lines.push(line);
+      if (value.products?.music) lines.push(value.music?.analysisUnit === "fixed-window" ? `\u97F3\u4E50\u660E\u7EC6\uFF1A${value.products.music}\uFF08\u56FA\u5B9A\u65F6\u95F4\u7A97\u7684\u548C\u5F26\u5019\u9009\u3001\u4F4E\u97F3\u4E0E\u4F4E\u628A\u63E1\u7A97\u90FD\u5728\u91CC\u9762\uFF09` : `\u97F3\u4E50\u660E\u7EC6\uFF1A${value.products.music}\uFF08\u9010\u62CD\u3001\u9010\u5C0F\u8282\u3001\u5019\u9009\u4E0E\u4F4E\u628A\u63E1\u62CD\u90FD\u5728\u91CC\u9762\uFF09`);
+      for (const line of performLines(value.perform)) lines.push(line);
+      for (const line of performQueryLines(value.performQuery)) lines.push(line);
+      if (value.products?.perform) lines.push(`\u6F14\u594F\u660E\u7EC6\uFF1A${value.products.perform}\uFF08\u9010\u5904\u8D77\u97F3\u3001\u8BC1\u636E\u4E0E\u672A\u77E5\u90FD\u5728\u91CC\u9762\uFF09`);
+      for (const line of coordLines(value.coord)) lines.push(line);
+      for (const line of coordQueryLines(value.coordQuery)) lines.push(line);
+      if (value.products?.coord) lines.push(`\u534F\u8C03\u660E\u7EC6\uFF1A${value.products.coord}`);
       if (value.timings) {
         const spent = timingLine(value.timings);
         if (spent) lines.push(`\u5206\u6B65\u8017\u65F6\uFF1A${spent}`);
@@ -10299,8 +18180,9 @@ var earsToolDefinition = finalizeTool({
       if (value.products?.stems) lines.push(`\u5206\u8F68\uFF1A${value.products.stems.vocal} / ${value.products.stems.backing}`);
       if (value.products?.words) lines.push(`\u542C\u5199\uFF1A${value.wordCount ?? 0} \u4E2A\u8BCD \u2192 ${value.products.words}`);
       if (value.products?.score) lines.push(`\u8C31\u9762\u6587\u4EF6\uFF1A${value.products.score}`);
+      if (value.projectId) lines.push(`\u5173\u8054\u5DE5\u7A0B projectId="${value.projectId}"\uFF08\u5386\u53F2\u67E5\u8BE2\uFF1A\u4F20 projectId \u6216 input \u914D tasks:["history"]\uFF09`);
       if (value.earsJob) {
-        lines.push(`\u8C31\u9762\u5F15\u7528 earsJob="${value.earsJob}"\uFF0C\u5171 ${value.handoff?.notes ?? 0} \u4E2A\u97F3\u3002\u5982\u9700\u6F14\u5531\uFF0Canyaudio_sing \u53EF\u76F4\u63A5\u5F15\u7528\uFF0C\u4E0D\u8981\u624B\u6284\u97F3\u7B26\u3002`);
+        lines.push(`\u8C31\u9762\u5F15\u7528 earsJob="${value.earsJob}"\uFF0C\u5171 ${value.handoff?.notes ?? 0} \u4E2A\u97F3\u3002\u53EF\u4F20\u56DE\u67E5\u8BE2\u6216\u4EA4 anyaudio_sing \u6F14\u5531\uFF0C\u4E0D\u8981\u624B\u6284\u97F3\u7B26\u3002`);
         if (value.handoff?.phrases_detail?.length) {
           const ranges = value.handoff.phrases_detail.slice(0, 30).map((p) => `${p.index}:${p.from}-${p.to}`);
           lines.push(`\u5206\u53E5\u4E0E\u97F3\u7B26\u4E0B\u6807\uFF1A${ranges.join("\uFF0C")}${value.handoff.phrases_detail.length > 30 ? " \u2026" : ""}`);
@@ -10316,6 +18198,19 @@ var earsToolDefinition = finalizeTool({
         lines.push("\u7591\u70B9\uFF1A");
         for (const flag2 of value.flags.slice(0, 6)) lines.push(`- \u7B2C ${flag2.phrase} \u53E5\uFF1A${flag2.kind} ${flag2.detail ?? ""}`.trim());
       }
+      if (value.skipped?.length) {
+        const degraded = value.skipped.filter((entry) => entry.degraded);
+        const absent = value.skipped.filter((entry) => !entry.degraded);
+        if (degraded.length) {
+          lines.push("\u90E8\u5206\u68C0\u67E5\u5DF2\u5B8C\u6210\uFF1B\u4EE5\u4E0B\u9879\u76EE\u7F3A\u5C11\u6A21\u578B\uFF0C\u672A\u6267\u884C\u5B8C\u6574\u7684\u62CD\u70B9\u3001\u5C0F\u8282\u4E0E\u548C\u58F0\u68C0\u67E5\u3002");
+          lines.push("\u548C\u58F0\u5206\u6790\u5DF2\u8FD4\u56DE\uFF0C\u4F46\u8282\u62CD\u90E8\u5206\u672A\u8BA1\u7B97\uFF08\u7F3A\u5C11 Beat This!\uFF09\uFF1A");
+          for (const entry of degraded) lines.push(`- \u672A\u6267\u884C\uFF1A\u62CD\u70B9\u3001\u5C0F\u8282\u4E0E\u548C\u58F0\u7684\u8282\u62CD\u90E8\u5206\u3002\u5DF2\u964D\u7EA7\uFF1A${entry.label}\u53EA\u8F93\u51FA\u56FA\u5B9A\u65F6\u95F4\u7A97\u7684\u548C\u58F0\u3001\u4F4E\u97F3\u4E0E\u8C03\u6027\uFF0C\u4E0D\u8F93\u51FA\u62CD\u901F\u3001\u62CD\u70B9\u3001\u62CD\u53F7\u6216\u5C0F\u8282\u3002${entry.install}`);
+        }
+        if (absent.length) {
+          lines.push("\u90E8\u5206\u68C0\u67E5\u5DF2\u5B8C\u6210\uFF1B\u4EE5\u4E0B\u9879\u76EE\u7F3A\u5C11\u6A21\u578B\uFF0C\u6CA1\u6709\u6267\u884C\uFF1A");
+          for (const entry of absent) lines.push(`- \u672A\u6267\u884C\uFF1A${entry.label}\u3002${entry.install}`);
+        }
+      }
       if (value.installHint) lines.push(value.installHint);
       lines.push(`\u7528\u65F6 ${value.seconds}s\uFF0C\u4EA7\u7269\u76EE\u5F55 ${value.outDir}`);
       if (value.retry?.outDir) {
@@ -10327,49 +18222,645 @@ var earsToolDefinition = finalizeTool({
   async execute(args, exec) {
     const workspaceRoot = await workspaceRootOf(exec) ?? process.cwd();
     const input = typeof args.input === "string" ? args.input.trim() : "";
-    if (!input) throw new Error('anyaudio_ears needs "input": a local audio file path');
-    const sourcePath = isAbsolute4(input) ? input : resolve9(workspaceRoot, input);
-    const jobDir = jobDirFor(workspaceRoot, sourcePath, args.outDir);
-    const tasks = Array.isArray(args.tasks) && args.tasks.length ? args.tasks.filter((task) => EARS_TASKS.includes(task)) : [...EARS_TASKS];
-    if (tasks.length === 0) {
-      throw new Error(`anyaudio_ears: "tasks" must contain at least one of ${EARS_TASKS.join(", ")}`);
+    const projectRef = typeof args.project === "string" ? args.project.trim() : "";
+    const projectIdArg = typeof args.projectId === "string" ? args.projectId.trim() : "";
+    const refresh = args.refresh === true;
+    const requested = Array.isArray(args.tasks) && args.tasks.length ? args.tasks.filter((task) => ALL_TASKS.includes(task)) : [...DEFAULT_TASKS];
+    if (requested.length === 0) {
+      throw new Error(`anyaudio_ears: "tasks" \u9700\u8981\u4E00\u4E2A\u4EE5\u4E0A\uFF1A${ALL_TASKS.join(", ")}`);
+    }
+    const rawTaskList = Array.isArray(args.tasks) ? args.tasks : [];
+    if (rawTaskList.some((task) => !ALL_TASKS.includes(task))) {
+      throw new Error(`anyaudio_ears: \u672A\u77E5\u7684 tasks \u9879 ${rawTaskList.filter((task) => !ALL_TASKS.includes(task)).join("\u3001")}\uFF08\u53EF\u9009\uFF1A${ALL_TASKS.join(", ")}\uFF09`);
+    }
+    if (requested.includes(HISTORY_TASK)) {
+      if (requested.length !== 1) {
+        throw new Error('tasks:["history"] \u662F\u72EC\u7ACB\u7684\u5386\u53F2\u67E5\u8BE2\uFF0C\u4E0D\u80FD\u4E0E\u5176\u4ED6\u5206\u6790\u4EFB\u52A1\u6DF7\u7528\u3002');
+      }
+      const inputAbs = input ? isAbsolute8(input) ? input : resolve13(workspaceRoot, input) : null;
+      return queryEarsHistory({
+        workspaceRoot,
+        projectId: projectIdArg || null,
+        input: inputAbs || input || null,
+        project: projectRef || null
+      });
+    }
+    let explicitProject = null;
+    if (projectIdArg) {
+      explicitProject = await resolveProjectRef(workspaceRoot, projectIdArg);
+    }
+    if (requested.includes(SCORE_COORD_TASK)) {
+      if (requested.length !== 1) {
+        throw new Error('score_coord \u662F\u72EC\u7ACB\u7684\u7EAF\u8C31\u9762\u4EFB\u52A1\uFF0C\u53EA\u80FD\u5199\u6210 tasks:["score_coord"]\uFF0C\u4E0D\u80FD\u4E0E checkup\u3001music\u3001perform\u3001coord\u3001separate\u3001transcribe\u3001score\u3001history \u7B49\u5176\u5B83\u4EFB\u52A1\u6DF7\u7528\u3002');
+      }
+      const started = Date.now();
+      const scoreCoord = await runScoreCoord(args, { workspaceRoot });
+      const scoreCoordProjectId = typeof args.project === "string" && args.project.trim() ? args.project.trim() : explicitProject?.projectId ?? null;
+      const scope = scoreCoordProjectId ? await describeScope({ workspaceRoot, projectRef: scoreCoordProjectId }) : { project: null, projectId: null, partLabel: "score" };
+      const fingerprint = await scoreCoordFingerprint({ args, projectInfo: scope, workspaceRoot });
+      const placement = scope.projectId ? "projects" : "sources";
+      const label = scope.project ? scope.project.name : args.score ? basename12(args.score).replace(/\.[^.]+$/, "") : args.scoreData?.title || "score";
+      const key = scoreFingerprintKey(fingerprint);
+      const located = defaultJobDir({
+        workspaceRoot,
+        scope,
+        tasks: [SCORE_COORD_TASK],
+        fingerprintKey: key,
+        placement,
+        sourceLabel: label,
+        sourceKey: fingerprint
+      });
+      const index = await readIndex(workspaceRoot);
+      const storedEntry = !refresh ? [...index.entries].reverse().find((entry) => entry.status === "ok" && entry.tasks?.includes("score_coord") && entry.fingerprints?.score_coord === fingerprint) : null;
+      let scoreCoordResult = null;
+      let reused = false;
+      let outDir = located.dir;
+      let scoreCoordFile = null;
+      if (storedEntry) {
+        const dir = entryTaskDir(storedEntry, "score_coord", workspaceRoot);
+        const stored = readJsonSafeSync(join18(dir, "score-coord.json"));
+        if (stored?.scoreCoord) {
+          scoreCoordResult = stored.scoreCoord;
+          reused = true;
+          outDir = dir;
+          scoreCoordFile = join18(dir, "score-coord.json");
+        }
+      }
+      if (!scoreCoordResult) {
+        scoreCoordResult = scoreCoord;
+        const saved = await saveScoreCoordResult(workspaceRoot, {
+          dir: outDir,
+          scoreCoord: scoreCoordResult,
+          fingerprint,
+          requestArgs: {
+            score: args.score,
+            scoreTracks: listArgs(args.scoreTracks),
+            range: args.range,
+            project: args.project,
+            hasScoreData: Boolean(args.scoreData),
+            ...args.scoreData && !args.scoreDataSha256 ? { scoreDataSha256: scoreDataHashOf(args.scoreData) } : {}
+          },
+          projectIds: scope.projectId ? [scope.projectId] : []
+        });
+        scoreCoordFile = saved.file;
+      }
+      return {
+        ok: true,
+        tasks: [SCORE_COORD_TASK],
+        seconds: Number(((Date.now() - started) / 1e3).toFixed(3)),
+        outDir: displayPath2(workspaceRoot, outDir),
+        products: { scoreCoord: displayPath2(workspaceRoot, scoreCoordFile) },
+        scoreCoord: scoreCoordResult,
+        scoreCoordReused: reused,
+        projectId: scope.projectId ?? null,
+        ...scoreCoordFile ? { retry: { outDir: displayPath2(workspaceRoot, outDir), separated: false, note: "\u4F20 outDir \u53EF\u5B9A\u4F4D\u672C\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\uFF1B\u8C31\u9762\u6216\u5DE5\u7A0B\u672A\u53D8\u65F6\u76F8\u540C\u53C2\u6570\u81EA\u52A8\u590D\u7528\u3002" } } : {},
+        workspaceRoot
+      };
+    }
+    const wantsCheckup = requested.includes(CHECKUP_TASK);
+    const tasks = requested.filter((task) => EARS_TASKS.includes(task));
+    const coordOnly = tasks.length === 1 && tasks[0] === "coord";
+    const hasSources = Array.isArray(args.sources) && args.sources.length > 0;
+    if (hasSources && !tasks.includes("coord")) {
+      throw new Error('sources \u53EA\u4F9B coord\uFF08\u58F0\u90E8\u534F\u8C03\uFF09\u4F7F\u7528\uFF1B\u5206\u8F68\u3001\u542C\u5199\u3001\u8BC6\u8C31\u3001\u97F3\u4E50\u5206\u6790\u3001\u6F14\u594F\u6838\u67E5\u548C\u4F53\u68C0\u4E0D\u4F1A\u8BFB\u53D6\u5B83\u3002\u8981\u6BD4\u8F83\u8FD9\u4E9B\u58F0\u90E8\uFF0C\u8BF7\u5355\u72EC\u8C03\u7528 tasks:["coord"]\u3002');
+    }
+    if (!input && !projectRef && !coordOnly) {
+      throw new Error('anyaudio_ears \u9700\u8981 input\uFF08\u672C\u5730\u97F3\u9891\u6587\u4EF6\u8DEF\u5F84\uFF09\u6216 project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u3002\u53EA\u6709 tasks:["coord"] \u53EF\u4EE5\u76F4\u63A5\u4F20 sources\uFF08\u4E24\u6761\u4EE5\u4E0A\u97F3\u9891\uFF09\uFF0C\u4E0D\u4F20 input\u3002');
+    }
+    let sourcePath = input ? isAbsolute8(input) ? input : resolve13(workspaceRoot, input) : "";
+    const musicOnly = tasks.length === 1 && tasks[0] === "music";
+    const ffmpeg = findFfmpeg();
+    let described = null;
+    if (projectRef && musicOnly) {
+      const picked = listArgs(args.materials);
+      if (picked.length !== 1) {
+        throw new Error("\u7528\u5DE5\u7A0B\u505A\u97F3\u4E50\u5206\u6790\u65F6\uFF0C\u8BF7\u7528 materials \u6307\u5B9A\u4E00\u4E2A\u7D20\u6750 id\uFF08\u901A\u5E38\u662F\u300C\u539F\u4F34\u594F\u300D\u90A3\u4E2A\u7D20\u6750\uFF09\u3002");
+      }
+      try {
+        described = await describeSource({
+          workspaceRoot,
+          project: projectRef,
+          materials: picked,
+          ffmpeg
+        });
+      } catch (error) {
+        if (error?.name === "CheckupError") {
+          const failure = new Error(error.message);
+          failure.code = error.code;
+          throw failure;
+        }
+        throw error;
+      }
+      described = { ...described, materialId: picked[0] };
+    } else if (projectRef && tasks.length) {
+      throw new Error(
+        '\u5DE5\u7A0B\u53EA\u80FD\u505A\u4F53\u68C0\u3001\u8C31\u9762\u81EA\u68C0\u6216\u97F3\u4E50\u5206\u6790\uFF1A\u5E26 project \u65F6 tasks \u53EA\u80FD\u662F ["checkup"]\u3001["score_coord"] \u6216 ["music"]\uFF08\u914D materials\uFF09\u3002\u5206\u8F68\u3001\u542C\u5199\u3001\u8BC6\u8C31\u3001\u6F14\u594F\u6838\u67E5\u548C\u58F0\u90E8\u534F\u8C03\u9700\u8981\u5177\u4F53\u97F3\u9891\uFF0C\u8BF7\u7528 input \u6307\u5B9A\u7D20\u6750\u6587\u4EF6\uFF1Bcoord \u4E5F\u53EF\u5355\u72EC\u4F20 sources\u3002'
+      );
+    }
+    if (!input && tasks.length && !described && !coordOnly) {
+      throw new Error('anyaudio_ears \u9700\u8981 input\uFF08\u672C\u5730\u97F3\u9891\u6587\u4EF6\u8DEF\u5F84\uFF09\u624D\u80FD\u5206\u8F68\u3001\u542C\u5199\u3001\u8BC6\u8C31\u6216\u505A\u97F3\u4E50\u5206\u6790\uFF1B\u6F14\u594F\u6838\u67E5\u9700\u8981 input \u548C score\u3002\u53EA\u6709 tasks:["coord"] \u53EF\u76F4\u63A5\u7528 sources\uFF08\u4E24\u6761\u4EE5\u4E0A\u97F3\u9891\uFF09\uFF0C\u4E0D\u5FC5\u4F20 input\u3002');
     }
     const effectiveTasks = tasks.includes("score") && !tasks.includes("transcribe") ? ["transcribe", ...tasks] : tasks;
     const sortedTasks = EARS_TASKS.filter((task) => effectiveTasks.includes(task));
     const { config } = await readConfig();
     const language = args.language ?? config.ears?.language ?? "auto";
     const status = await earsStatus();
-    const ffmpeg = findFfmpeg();
-    let result;
-    try {
-      result = await jobRunner({
-        input: sourcePath,
-        outDir: jobDir,
-        tasks: sortedTasks,
-        language,
-        lyrics: typeof args.lyrics === "string" ? args.lyrics : "",
-        triple: Boolean(args.triple),
-        ffmpeg: ffmpeg?.command ?? "ffmpeg",
-        workspaceRoot
-      });
-    } catch (error) {
-      const vocalPath = join11(jobDir, "stems", "vocal.wav");
-      const failure = new Error(failureMessage({
-        error,
-        status,
-        outDir: jobDir,
-        workspaceRoot,
-        separated: existsSync8(vocalPath),
-        vocalPath,
-        workerFailure: readWorkerFailure(jobDir, error)
-      }));
-      if (error?.code) failure.code = error.code;
-      throw failure;
+    const checkupOnly = wantsCheckup && sortedTasks.length === 0;
+    let musicSource = described?.file?.path ?? sourcePath;
+    const scorePath = (() => {
+      const raw = typeof args.score === "string" ? args.score.trim() : "";
+      if (!raw) return null;
+      const absolute = isAbsolute8(raw) ? raw : resolve13(workspaceRoot, raw);
+      if (!existsSync15(absolute)) throw new Error(`\u627E\u4E0D\u5230\u8C31\u9762\u6587\u4EF6\uFF1A${raw}`);
+      return absolute;
+    })();
+    if (sortedTasks.includes("perform") && !scorePath) {
+      throw new Error("perform\uFF08\u6F14\u594F\u6838\u67E5\uFF09\u9700\u8981 score\uFF1A\u4F20\u4E00\u4E2A AnyAudio .score.json \u7684\u8DEF\u5F84\uFF08\u97F3\u4E50\u5DE5\u5177\u8FD4\u56DE\u7684 earScore.path\uFF0C\u6216\u5DE5\u7A0B\u91CC\u7684 .score.json\uFF09\uFF0C\u5E76\u7528 input \u6307\u5B9A\u88AB\u6838\u67E5\u7684\u97F3\u9891\u3002");
     }
-    const products = result.products ?? {};
+    const sourceList = Array.isArray(args.sources) && args.sources.length ? args.sources.map((entry, index) => {
+      const raw = typeof entry === "string" ? entry : entry?.path;
+      if (typeof raw !== "string" || !raw.trim()) throw new Error(`sources[${index}] \u7F3A\u5C11 path`);
+      const absolute = isAbsolute8(raw) ? raw : resolve13(workspaceRoot, raw);
+      if (!existsSync15(absolute)) throw new Error(`\u627E\u4E0D\u5230\u97F3\u9891\uFF1A${raw}`);
+      const label = typeof entry === "object" && entry?.label ? String(entry.label) : basename12(absolute);
+      return { path: absolute, label };
+    }) : null;
+    if (tasks.includes("coord") && sourceList && sourceList.length < 2) {
+      throw new Error("coord \u7684 sources \u9700\u8981\u4E24\u6761\u4EE5\u4E0A\u97F3\u9891\uFF08\u4F8B\u5982\u4EBA\u58F0\u4E0E\u4F34\u594F\uFF09\uFF1B\u53EA\u6709\u4E00\u6761\u65F6\u8BF7\u8865\u5168\u7B2C\u4E8C\u6761\uFF0C\u6216\u8005\u7701\u7565 sources \u5E76\u4F20 input\u3001outDir \u4E0E\u8BE5\u5206\u8F68\u4EFB\u52A1\u4E00\u8D77\u590D\u7528\u3002");
+    }
+    if (coordOnly && !musicSource) {
+      if (!sourceList) {
+        throw new Error("\u53EA\u505A coord \u4E14\u4E0D\u4F20 input \u65F6\uFF0C\u8BF7\u7528 sources \u6307\u5B9A\u4E24\u6761\u4EE5\u4E0A\u97F3\u9891\u3002\u8981\u590D\u7528\u5DF2\u6709\u5206\u8F68\uFF0C\u8BF7\u628A\u8BE5\u5F55\u97F3\u4F5C\u4E3A input\u3001\u8BE5\u4EFB\u52A1\u7684 outDir \u548C\u6240\u5728\u4EFB\u52A1\u7684\u76F8\u5BF9\u8DEF\u5F84\u4F20\u7ED9 outDir\uFF0C\u5E76\u5728 tasks \u4E2D\u4FDD\u7559 separate \u4E0E coord\u3002");
+      }
+      sourcePath = sourceList[0].path;
+      musicSource = sourcePath;
+    }
+    const autoProjectId = input && sourcePath ? await attributeProjectFromPath(workspaceRoot, sourcePath) : null;
+    const sourcesCommonProjectId = sourceList && coordOnly ? await commonProjectIdOfSources(workspaceRoot, sourceList.map((s) => s.path)) : null;
+    const projectOwnedAudio = Boolean(projectRef || autoProjectId || sourcesCommonProjectId);
+    const linkedProjectId = explicitProject?.projectId ?? (projectRef ? (await resolveProjectRef(workspaceRoot, projectRef).catch(() => null))?.projectId : null) ?? autoProjectId ?? sourcesCommonProjectId ?? null;
+    const placementScope = projectOwnedAudio && !explicitProject ? "projects" : projectOwnedAudio && linkedProjectId && !explicitProject ? "projects" : "sources";
+    const explicitJobDir = args.outDir ? resolveExplicitOutDir(workspaceRoot, args.outDir) : null;
+    const defaultOutDir = args.outDir ? jobDirFor(workspaceRoot, musicSource || projectRef, args.outDir) : null;
+    const sourceSha = musicSource && existsSync15(musicSource) ? fileSha256(musicSource) : null;
+    const pathsForModels = earsPaths(earsRoot());
+    const lyrics = typeof args.lyrics === "string" ? args.lyrics : "";
+    const triple = Boolean(args.triple);
+    const scoreTracks = listArgs(args.scoreTracks);
+    const wantsVoice = sortedTasks.includes("transcribe") || sortedTasks.includes("score");
+    const wantsBackingTask = sortedTasks.includes("music") || sortedTasks.includes("perform");
+    const isCustomRunner = jobRunner !== defaultJobRunner;
+    const canRunSeparateNow = isCustomRunner || Boolean(status?.ready?.separate) || Boolean(pathsForModels.uvr && existsSync15(pathsForModels.uvr));
+    const separateSpec = buildTaskFingerprints({
+      tasks: ["separate"],
+      sourcePath: musicSource,
+      sourceSha256: sourceSha,
+      triple,
+      modelPaths: { uvr: pathsForModels.uvr }
+    }).fps.separate;
+    let reusedSepDir = null;
+    let backingPath = null;
+    let backingKey = null;
+    let vocalKey = null;
+    let expectedVocalSha = null;
+    let expectedBackingSha = null;
+    if (!refresh && explicitJobDir) {
+      const manifest = readJsonSyncSafe(join18(explicitJobDir, "separation.json"));
+      if (manifest?.input?.sha256 === sourceSha && existsSync15(join18(explicitJobDir, "stems", "vocal.wav")) && (wantsVoice || wantsBackingTask || sortedTasks.includes("separate"))) {
+        reusedSepDir = explicitJobDir;
+      }
+    }
+    if (sortedTasks.includes("separate") && !refresh && !reusedSepDir) {
+      const foundSep = await findReusableByFingerprint(workspaceRoot, {
+        tasks: ["separate"],
+        fingerprints: { separate: separateSpec },
+        expectedSourceSha: sourceSha
+      });
+      if (foundSep.foundDirs.separate) reusedSepDir = foundSep.foundDirs.separate;
+    }
+    const separateWillRun = sortedTasks.includes("separate") && !reusedSepDir && (refresh || canRunSeparateNow);
+    if (!reusedSepDir && !sortedTasks.includes("separate") && (wantsVoice || wantsBackingTask) && !(explicitJobDir && !existsSync15(join18(explicitJobDir, "stems", "vocal.wav"))) && !(explicitJobDir && sortedTasks.length === 1 && sortedTasks[0] === "music" && existsSync15(join18(explicitJobDir, "music.json")) && !refresh)) {
+      const upstreamDir = await findVerifiedSeparationDir(workspaceRoot, sourceSha);
+      if (upstreamDir) {
+        const candVocal = join18(upstreamDir, "stems", "vocal.wav");
+        const manifest = readJsonSyncSafe(join18(upstreamDir, "separation.json"));
+        const usableVocal = existsSync15(candVocal) && (!manifest?.vocal?.sha256 || fileSha256(candVocal) === manifest.vocal.sha256);
+        if (usableVocal) reusedSepDir = upstreamDir;
+      }
+    }
+    let folderMusicPin = null;
+    const priorFolderMusic = !refresh && explicitJobDir && sortedTasks.length === 1 && sortedTasks[0] === "music" ? readMusicDetail(explicitJobDir) : null;
+    if (priorFolderMusic?.source?.kind === "input") {
+      folderMusicPin = { kind: "input", backingPath: null, backingSha: null };
+      backingPath = null;
+      expectedBackingSha = null;
+      backingKey = null;
+    } else if (priorFolderMusic?.source?.kind === "backing") {
+      const folderBacking = join18(explicitJobDir, "stems", "backing.wav");
+      if (existsSync15(folderBacking)) {
+        const bSha = fileSha256(folderBacking);
+        folderMusicPin = { kind: "backing", backingPath: folderBacking, backingSha: bSha };
+        backingPath = folderBacking;
+        expectedBackingSha = bSha;
+        reusedSepDir = explicitJobDir;
+      }
+    }
+    const planVocal = wantsVoice && Boolean(reusedSepDir || separateWillRun);
+    const planBacking = wantsBackingTask && Boolean(folderMusicPin ? folderMusicPin.kind === "backing" : reusedSepDir || separateWillRun);
+    if (reusedSepDir && (planVocal || planBacking) && !folderMusicPin) {
+      const hashes = separationSignalHashes(reusedSepDir);
+      if (planVocal) expectedVocalSha = hashes.vocalSha || fileSha256(join18(reusedSepDir, "stems", "vocal.wav"));
+      if (planBacking) {
+        backingPath = join18(reusedSepDir, "stems", "backing.wav");
+        expectedBackingSha = hashes.backingSha || (existsSync15(backingPath) ? fileSha256(backingPath) : null);
+      }
+    }
+    if (folderMusicPin?.kind === "backing") expectedBackingSha = folderMusicPin.backingSha;
+    vocalKey = planVocal && expectedVocalSha ? expectedVocalSha : null;
+    backingKey = planBacking ? expectedBackingSha : null;
+    const initialFingerprints = buildTaskFingerprints({
+      tasks: sortedTasks,
+      sourcePath: musicSource,
+      sourceSha256: sourceSha,
+      backingKey: null,
+      backingSha: expectedBackingSha,
+      vocalSha: planVocal ? expectedVocalSha : null,
+      language,
+      lyrics,
+      triple,
+      range: rangeArgs(args.range),
+      scorePath,
+      scoreTracks,
+      sources: sourceList,
+      lead: Number.isInteger(args.lead) ? args.lead : 0,
+      modelPaths: {
+        uvr: pathsForModels.uvr,
+        game: pathsForModels.game,
+        music: pathsForModels.music,
+        transcribeKey: `${language}:${lyrics ? "lyrics" : "no-lyrics"}`
+      }
+    });
+    const signalKeyKnown = {
+      transcribe: !planVocal || Boolean(expectedVocalSha),
+      score: !planVocal || Boolean(expectedVocalSha),
+      music: !planBacking || Boolean(expectedBackingSha),
+      perform: !planBacking || Boolean(expectedBackingSha)
+    };
+    const expectedSignals = {
+      transcribe: planVocal ? { kind: "vocal", sha256: expectedVocalSha } : { kind: "mix", sha256: sourceSha },
+      score: planVocal ? { kind: "vocal", sha256: expectedVocalSha } : { kind: "mix", sha256: sourceSha },
+      music: planBacking ? { kind: "backing", sha256: expectedBackingSha } : { kind: "input", sha256: sourceSha },
+      perform: planBacking ? { kind: "backing", sha256: expectedBackingSha } : { kind: "input", sha256: sourceSha }
+    };
+    let checkupKeyInfo = null;
+    if (wantsCheckup) {
+      try {
+        checkupKeyInfo = await computeCheckupKey({
+          workspaceRoot,
+          input: sourcePath || null,
+          project: projectRef || void 0,
+          range: rangeArgs(args.range),
+          compareWith: compareArgs(args.compareWith),
+          tracks: listArgs(args.tracks),
+          clips: listArgs(args.clips),
+          materials: listArgs(args.materials),
+          ffmpeg
+        });
+      } catch (error) {
+        if (error?.name === "CheckupError") {
+          const failure = new Error(error.message);
+          failure.code = error.code;
+          throw failure;
+        }
+        throw error;
+      }
+    }
+    let partLabel = null;
+    const tracksArg = listArgs(args.tracks);
+    if (listArgs(args.materials).length && linkedProjectId) {
+      const pid = projectRef || linkedProjectId;
+      partLabel = await materialLabelInProject(workspaceRoot, pid, null).catch(() => null);
+      try {
+        const { readMaterialIndex: readMaterialIndex2 } = await Promise.resolve().then(() => (init_store(), store_exports));
+        const ix = await readMaterialIndex2(workspaceRoot, pid);
+        const names = listArgs(args.materials).map((id) => ix.materials?.find((m) => m.id === id)?.label || id);
+        partLabel = names.length === 1 ? names[0] : `${names.length}\u4E2A\u7D20\u6750`;
+      } catch {
+      }
+    } else if (tracksArg.length && linkedProjectId && !sourceList) {
+      partLabel = tracksArg.length === 1 ? `\u8F68-${tracksArg[0]}` : `${tracksArg.length}\u8F68-${tracksArg[0]}`;
+    } else if (tasks.includes("perform")) {
+      if (scoreTracks.length) partLabel = scoreTracks.length === 1 ? scoreTracks[0] : `${scoreTracks.length}\u58F0\u90E8`;
+      else if (scorePath) {
+        const trackNames = readJsonSafeSync(scorePath)?.tracks?.map((t) => t.name).filter(Boolean) ?? [];
+        if (trackNames.length === 1) partLabel = trackNames[0];
+        else if (trackNames.length > 1) partLabel = `${trackNames[0]}\u7B49${trackNames.length}\u58F0\u90E8`;
+      }
+      if (!partLabel && linkedProjectId) {
+        partLabel = await materialLabelForPathInProject(workspaceRoot, linkedProjectId, musicSource);
+      }
+      if (!partLabel) partLabel = musicSource ? basename12(musicSource).replace(/\.[^.]+$/, "") : "\u6F14\u594F";
+    } else if (sourceList && coordOnly) {
+      const labels = sourceList.map((s) => s.label || basename12(s.path).replace(/\.[^.]+$/, ""));
+      partLabel = labels.slice(0, 2).join("\u4E0E");
+    } else if (projectRef && tasks.length === 1 && tasks[0] === "music") {
+      partLabel = "\u4F34\u594F";
+    } else if (projectRef) {
+      partLabel = "\u5168\u6DF7";
+    }
+    const fingerprintForDir = checkupKeyInfo ? checkupKeyInfo.requestKey : initialFingerprints.fps[sortedTasks[0]] ?? sourceSha ?? "x";
+    let jobDir = args.outDir ? explicitJobDir : null;
+    if (!jobDir) {
+      const placed = defaultJobDirHelper({
+        workspaceRoot,
+        projectId: placementScope === "projects" ? linkedProjectId : null,
+        linkProjectId: explicitProject?.projectId ?? null,
+        sourcePath: musicSource || projectRef,
+        tasks: sortedTasks.length ? sortedTasks : [CHECKUP_TASK],
+        fingerprintKey: fingerprintForDir,
+        partLabel,
+        checkupOnly,
+        coordOnly,
+        hasExplicitSources: Boolean(sourceList && coordOnly)
+      });
+      jobDir = placed.dir;
+    }
+    let checkup = null;
+    if (wantsCheckup) {
+      try {
+        if (refresh) {
+          jobDir = freshVersionDir(jobDir, checkupKeyInfo.requestKey);
+        } else if (!explicitJobDir) {
+          const idx = await readIndex(workspaceRoot);
+          const matching = [...idx.entries].reverse().find((e) => e.status === "ok" && e.tasks?.includes(CHECKUP_TASK) && e.checkupRequestKey === checkupKeyInfo.requestKey);
+          if (matching) {
+            const cand = entryTaskDir(matching, "checkup", workspaceRoot);
+            if (existsSync15(join18(cand, "checkup.json"))) jobDir = cand;
+          } else if (existsSync15(join18(jobDir, "checkup.json"))) {
+            jobDir = freshVersionDir(jobDir, checkupKeyInfo.requestKey);
+          }
+        }
+        checkup = await runCheckup({
+          workspaceRoot,
+          input: sourcePath,
+          project: projectRef || void 0,
+          compareWith: compareArgs(args.compareWith),
+          range: rangeArgs(args.range),
+          tracks: tracksArg,
+          clips: listArgs(args.clips),
+          materials: listArgs(args.materials),
+          ffmpeg,
+          jobDir,
+          reuseDir: explicitJobDir ?? jobDir
+        });
+        const storedKey = checkup.requestKey ?? checkupKeyInfo.requestKey;
+        const allLinkedIds = [.../* @__PURE__ */ new Set([
+          ...projectRef ? [projectRef] : [],
+          ...explicitProject ? [explicitProject.projectId] : []
+        ])];
+        await recordIndexEntry(workspaceRoot, {
+          id: `entry-${shortId(checkup.outDir, 16)}`,
+          status: "ok",
+          tasks: [CHECKUP_TASK],
+          category: CHECKUP_TASK,
+          outDir: checkup.outDir,
+          dir: checkup.outDir,
+          taskDirs: { checkup: checkup.outDir },
+          projectIds: projectRef ? [projectRef] : projectOwnedAudio && linkedProjectId ? [linkedProjectId] : [],
+          linkedProjectIds: allLinkedIds,
+          checkupFingerprint: checkup.fingerprint ?? checkupKeyInfo.fingerprint,
+          checkupRequestKey: storedKey,
+          source: sourcePath ? { path: sourcePath, name: basename12(sourcePath), sha256: sourceSha } : null,
+          fingerprints: { checkup: storedKey },
+          requestArgs: {
+            input: sourcePath || null,
+            project: projectRef || null,
+            range: rangeArgs(args.range),
+            compareWith: compareArgs(args.compareWith),
+            tracks: tracksArg,
+            clips: listArgs(args.clips),
+            materials: listArgs(args.materials)
+          }
+        });
+        const linkIdsForCheck = [.../* @__PURE__ */ new Set([
+          ...linkedProjectId && !projectRef ? [linkedProjectId] : [],
+          ...explicitProject ? [explicitProject.projectId] : []
+        ])];
+        for (const pid of linkIdsForCheck) {
+          if (sourceSha || sourcePath) {
+            await recordSourceProjectLink(workspaceRoot, { projectId: pid, sourcePath: sourcePath || musicSource, sourceSha256: sourceSha });
+          }
+        }
+      } catch (error) {
+        if (error?.name === "CheckupError") {
+          const failure = new Error(error.message);
+          failure.code = error.code;
+          throw failure;
+        }
+        throw error;
+      }
+    }
+    if (checkupOnly) {
+      const shown = (path6) => displayPath2(workspaceRoot, path6);
+      return {
+        ok: true,
+        project: projectRef || null,
+        projectId: linkedProjectId,
+        input: sourcePath ? relativeToWorkspace(workspaceRoot, sourcePath) : void 0,
+        outDir: shown(checkup.outDir),
+        tasks: [CHECKUP_TASK],
+        seconds: checkup.seconds,
+        checkup: summarizeCheckup(checkup),
+        warnings: checkup.warnings ?? [],
+        retry: {
+          outDir: shown(checkup.outDir),
+          separated: false,
+          note: "\u5B8C\u5168\u76F8\u540C\u7684\u65F6\u95F4\u8303\u56F4\u4E0E\u53C2\u6570\u4F1A\u628A outDir \u539F\u6837\u4F20\u56DE\u5E76\u76F4\u63A5\u590D\u7528\u5DF2\u5B58\u62A5\u544A\uFF1B\u6362\u533A\u95F4\u6216\u5E26\u65B0 range \u8FFD\u95EE\u4F1A\u6309\u65B0\u533A\u95F4\u91CD\u65B0\u6D4B\u91CF\uFF0C\u5E76\u5199\u5165\u8BE5\u76EE\u5F55\u7684\u65B0\u7248\u672C\u62A5\u544A\u3002"
+        },
+        workspaceRoot
+      };
+    }
+    const storedMusic = !refresh && sortedTasks.length === 1 && sortedTasks[0] === "music" && explicitJobDir ? readMusicDetail(explicitJobDir) : null;
+    const storedMusicSignalSha = (() => {
+      if (!storedMusic?.source) return null;
+      if (storedMusic.source.path) {
+        const recorded = isAbsolute8(storedMusic.source.path) ? storedMusic.source.path : resolve13(explicitJobDir, storedMusic.source.path);
+        return fileSha256(recorded);
+      }
+      if (storedMusic.source.sha256) return storedMusic.source.sha256;
+      if (storedMusic.source.kind === "backing") {
+        return backingPath && existsSync15(backingPath) ? fileSha256(backingPath) : "legacy-backing-unverified";
+      }
+      return sourceSha;
+    })();
+    const expectedFolderSignalSha = folderMusicPin?.kind === "backing" ? folderMusicPin.backingSha : backingPath && existsSync15(backingPath) ? fileSha256(backingPath) : sourceSha;
+    const storedMusicMatches = Boolean(storedMusic && storedMusicSignalSha && (storedMusicSignalSha === expectedFolderSignalSha || storedMusicSignalSha === "legacy-backing-unverified"));
+    let reuseMap = {};
+    let foundDirs = {};
+    let remainingTasks = [...sortedTasks];
+    if (reusedSepDir) {
+      foundDirs.separate = reusedSepDir;
+      reuseMap.separate = reusedSepDir;
+      if (sortedTasks.includes("separate")) remainingTasks = remainingTasks.filter((t) => t !== "separate");
+    }
+    if (!refresh) {
+      const remainingLookup = remainingTasks.filter((t) => signalKeyKnown[t] !== false);
+      const found = remainingLookup.length ? await findReusableByFingerprint(workspaceRoot, {
+        tasks: remainingLookup,
+        fingerprints: initialFingerprints.fps,
+        expectedSourceSha: sourceSha,
+        expectedSignals
+      }) : { foundDirs: {} };
+      for (const task of remainingLookup) {
+        if (found.foundDirs[task]) {
+          foundDirs[task] = found.foundDirs[task];
+          remainingTasks = remainingTasks.filter((t) => t !== task);
+        }
+      }
+    }
+    for (const task of Object.keys(foundDirs)) reuseMap[task] = foundDirs[task];
+    const resolved = resolveWorkerReuse({ tasks: sortedTasks.filter((t) => foundDirs[t]), foundDirs, workspaceRoot });
+    const effectiveRunnerTasks = remainingTasks;
+    const storedMusicHit = Boolean(storedMusic && storedMusicMatches && !refresh);
+    let result;
+    if (storedMusicHit) {
+      result = {
+        ok: true,
+        input: musicSource,
+        outDir: explicitJobDir,
+        tasks: sortedTasks,
+        durationSec: storedMusic.source?.durationSec,
+        products: { music: storedMusic.file },
+        music: musicSummary(storedMusic),
+        seconds: 0,
+        timings: {},
+        reuse: { separation: reusedSepDir ? "reused-separation" : "none", music: "reused" }
+      };
+    } else {
+      try {
+        if (!effectiveRunnerTasks.length) {
+          result = combineReusedResults({ workspaceRoot, source: musicSource, outDir: jobDir, sortedTasks, foundDirs, language, planVocal, planBacking });
+        } else {
+          result = await jobRunner({
+            input: musicSource,
+            outDir: jobDir,
+            tasks: remainingTasks,
+            allTasks: sortedTasks,
+            runTasks: remainingTasks,
+            effectiveTasks: remainingTasks,
+            reuse: reuseMap,
+            reusedProducts: resolved.reusedProducts,
+            backingPath: planBacking && backingPath ? backingPath : null,
+            vocalPath: planVocal && reusedSepDir ? join18(reusedSepDir, "stems", "vocal.wav") : null,
+            useFolderSeparation: folderMusicPin ? folderMusicPin.kind === "backing" : Boolean(planVocal || planBacking || reusedSepDir || separateWillRun),
+            forceSeparate: refresh && remainingTasks.includes("separate"),
+            language,
+            lyrics,
+            triple,
+            ffmpeg: ffmpeg?.command ?? "ffmpeg",
+            workspaceRoot,
+            scorePath: scorePath ?? void 0,
+            scoreTracks: scoreTracks.length ? scoreTracks : void 0,
+            sources: sourceList,
+            lead: Number.isInteger(args.lead) ? args.lead : 0,
+            continuePartial: true
+          });
+        }
+      } catch (error) {
+        const failedTasks = effectiveRunnerTasks.length ? effectiveRunnerTasks : sortedTasks;
+        const vocalPath = join18(jobDir, "stems", "vocal.wav");
+        await recordIndexEntry(workspaceRoot, {
+          id: `entry-${shortId(jobDir, 16)}-${Date.now().toString(36)}`,
+          status: "failed",
+          failedTask: error?.component || failedTasks[0] || "task",
+          tasks: sortedTasks,
+          category: jobCategoryOf(sortedTasks),
+          outDir: jobDir,
+          dir: jobDir,
+          projectIds: linkedProjectId ? [linkedProjectId] : [],
+          source: musicSource ? { path: musicSource, name: basename12(musicSource), sha256: sourceSha } : null,
+          fingerprints: initialFingerprints.fps,
+          error: { code: error?.code ?? "TASK_FAILED", message: String(error?.message ?? "").slice(0, 400) }
+        }).catch(() => {
+        });
+        await writeFile11(join18(jobDir, "failure.json"), `${JSON.stringify({
+          ok: false,
+          code: error?.code ?? "TASK_FAILED",
+          failedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          tasks: failedTasks,
+          error: error?.message,
+          retry: { outDir: displayPath2(workspaceRoot, jobDir), tasks: sortedTasks }
+        }, null, 2)}
+`, "utf8").catch(() => {
+        });
+        const failure = new Error(failureMessage({
+          error,
+          status,
+          outDir: jobDir,
+          workspaceRoot,
+          separated: existsSync15(vocalPath),
+          vocalPath,
+          workerFailure: readWorkerFailure(jobDir, error)
+        }));
+        if (error?.code) failure.code = error.code;
+        throw failure;
+      }
+    }
+    const products = { ...result.products ?? {} };
+    for (const [t, dir] of Object.entries(foundDirs)) {
+      if (!sortedTasks.includes(t)) continue;
+      if (t === "separate" && (!products.stems || !existsSync15(products.stems.vocal))) {
+        products.stems = { vocal: join18(dir, "stems", "vocal.wav"), backing: join18(dir, "stems", "backing.wav"), peak: void 0, reused: true };
+      } else if (t === "transcribe" && (!products.words || !existsSync15(products.words))) products.words = join18(dir, "words.json");
+      else if (t === "score" && (!products.score || !existsSync15(products.score))) {
+        products.score = join18(dir, "score.json");
+        if (existsSync15(join18(dir, "report.json"))) products.report = join18(dir, "report.json");
+        if (existsSync15(join18(dir, "singing_notes.json"))) products.singingNotes = join18(dir, "singing_notes.json");
+        if (existsSync15(join18(dir, "notes.json"))) products.notes = join18(dir, "notes.json");
+      } else if (t === "music" && (!products.music || !existsSync15(products.music))) products.music = join18(dir, "music.json");
+      else if (t === "perform" && (!products.perform || !existsSync15(products.perform))) products.perform = join18(dir, "perform.json");
+      else if (t === "coord" && (!products.coord || !existsSync15(products.coord))) products.coord = join18(dir, "coord.json");
+    }
+    if (foundDirs.transcribe && !remainingTasks.includes("transcribe") && (!result.reuse?.words || result.reuse?.words === "reused")) {
+      const wDoc = readJsonSafeSync(products.words);
+      if (wDoc?.engine) {
+        result.transcribe = { engine: wDoc.engine, compliant: wDoc.compliant !== false, language: wDoc.language ?? language };
+        result.language = result.language ?? wDoc.language ?? language;
+        result.wordCount = result.wordCount ?? wDoc.words?.length;
+        result.reuse = { ...result.reuse ?? {}, words: "reused" };
+      }
+    }
+    const returnedSignalKind = (() => {
+      if (products.score && existsSync15(products.score)) {
+        const report = products.report && existsSync15(products.report) ? readJsonSafeSync(products.report) : null;
+        if (report?.analysis?.kind) return report.analysis.kind;
+      }
+      if (products.words && existsSync15(products.words)) {
+        const meta = readJsonSafeSync(join18(dirname13(products.words), "words.meta.json"));
+        if (meta?.analysis?.kind) return meta.analysis.kind;
+      }
+      return result.analysis?.kind ?? (planVocal ? "vocal" : "mix");
+    })();
+    if (result.analysis && returnedSignalKind !== result.analysis.kind) {
+      result.analysis = {
+        ...result.analysis,
+        kind: returnedSignalKind,
+        path: returnedSignalKind === "vocal" && products.stems?.vocal ? products.stems.vocal : result.analysis.path,
+        reused: true
+      };
+    }
     const resultOutDir = result.outDir ?? jobDir;
-    const relative3 = (path6) => path6 ? relativeToWorkspace(workspaceRoot, path6) : void 0;
-    const display = (path6) => displayPath(workspaceRoot, path6);
+    const relative5 = (path6) => path6 ? relativeToWorkspace(workspaceRoot, path6) : void 0;
+    const display = (path6) => displayPath2(workspaceRoot, path6);
+    const musicDetail = products.music || storedMusic ? await readMusicDetail(products.music ? dirname13(products.music) : resultOutDir) ?? storedMusic : null;
+    const music = musicDetail ? musicSummary(musicDetail) : null;
+    const musicQuery = musicDetail && rangeArgs(args.range) ? queryMusic(musicDetail, rangeArgs(args.range)) : null;
+    const performDetail = products.perform ? await readPerformDetail(dirname13(products.perform)) : null;
+    const perform = performDetail ? performSummary(performDetail) : null;
+    const performQuery = performDetail && rangeArgs(args.range) ? queryPerform(performDetail, rangeArgs(args.range)) : null;
+    const coordDetail = products.coord ? await readCoordDetail(dirname13(products.coord)) : null;
+    const coord = coordDetail ? coordSummary(coordDetail) : null;
+    const coordQuery = coordDetail && rangeArgs(args.range) ? queryCoord(coordDetail, rangeArgs(args.range)) : null;
     const analysis = result.analysis ? {
       kind: result.analysis.kind,
       label: result.analysis.kind === "vocal" ? "\u5DF2\u5206\u79BB\u4EBA\u58F0" : "\u539F\u66F2",
@@ -10380,8 +18871,11 @@ var earsToolDefinition = finalizeTool({
       note: result.analysis.kind === "vocal" ? result.analysis.origin === "legacy" ? "\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u91CC\u65E9\u5148\u5206\u8F68\u7684\u4EBA\u58F0\u6309\u65E7\u8BB0\u5F55\u6838\u9A8C\u901A\u8FC7\uFF0C\u672C\u6B21\u76F4\u63A5\u590D\u7528\u5B83\u3002" : result.analysis.reused ? "\u672C\u6B21\u7528\u7684\u662F\u8FD9\u4E2A\u4EFB\u52A1\u5DF2\u5206\u79BB\u597D\u7684\u4EBA\u58F0\uFF0C\u6CA1\u6709\u91CD\u65B0\u5206\u8F68\u3002" : "\u672C\u6B21\u7528\u7684\u662F\u521A\u5206\u79BB\u51FA\u7684\u4EBA\u58F0\u3002" : "\u672C\u6B21\u5206\u6790\u7684\u662F\u539F\u66F2\uFF1A\u8FD9\u4E2A\u4EFB\u52A1\u6CA1\u6709\u5206\u8F68\uFF0C\u542C\u5199\u548C\u8BC6\u8C31\u8BFB\u7684\u5C31\u662F\u539F\u6587\u4EF6\u3002"
     } : null;
     const warnings = [];
-    if (analysis?.kind === "mix" && !sortedTasks.includes("separate")) {
-      warnings.push("\u672C\u6B21\u6CA1\u6709\u5206\u8F68\uFF0C\u542C\u5199/\u8BC6\u8C31\u8BFB\u7684\u662F\u539F\u66F2\uFF1B\u5982\u679C\u6E90\u6587\u4EF6\u662F\u6DF7\u5408\u6B4C\u66F2\u3001\u8981\u6293\u4E3B\u5531\uFF0C\u5EFA\u8BAE\u5148\u5206\u8F68\uFF0C\u518D\u5E26\u540C\u4E00\u4E2A outDir \u91CD\u8BD5\u3002");
+    if (analysis?.kind === "mix" && sortedTasks.some((t) => t === "transcribe" || t === "score")) {
+      warnings.push(sortedTasks.includes("separate") ? "\u672C\u6B21\u5206\u8F68\u6CA1\u6709\u5B8C\u6210\uFF08\u89C1 skipped\uFF09\uFF0C\u542C\u5199/\u8BC6\u8C31\u5B9E\u9645\u8BFB\u7684\u662F\u539F\u66F2\uFF1B\u5982\u9700\u4EBA\u58F0\u8C31\uFF0C\u8BF7\u5148\u88C5\u5206\u8F68\u7EC4\u4EF6\u540E\u5E26\u540C\u4E00\u4E2A outDir \u91CD\u8BD5\u3002" : "\u672C\u6B21\u6CA1\u6709\u5206\u8F68\uFF0C\u542C\u5199/\u8BC6\u8C31\u8BFB\u7684\u662F\u539F\u66F2\uFF1B\u5982\u679C\u6E90\u6587\u4EF6\u662F\u6DF7\u5408\u6B4C\u66F2\u3001\u8981\u6293\u4E3B\u5531\uFF0C\u5EFA\u8BAE\u5148\u5206\u8F68\uFF0C\u518D\u5E26\u540C\u4E00\u4E2A outDir \u91CD\u8BD5\u3002");
+    }
+    if (music?.sourceKind === "input" && !described) {
+      warnings.push('\u8FD9\u6B21\u97F3\u4E50\u5206\u6790\u8BFB\u7684\u662F\u8F93\u5165\u6587\u4EF6\u672C\u8EAB\uFF0C\u4E0D\u662F\u5206\u8F68\u4F34\u594F\uFF1A\u6DF7\u97F3\u91CC\u7684\u4E3B\u5531\u4F1A\u628A\u548C\u5F26\u5224\u65AD\u5E26\u504F\u3002\u8981\u66F4\u7A33\uFF0C\u5148\u5355\u72EC\u5206\u8F68\u518D\u5E26\u540C\u4E00\u4E2A outDir \u8DD1 tasks:["music"]\uFF0C\u6216\u7528\u5DE5\u7A0B\u91CC\u300C\u539F\u4F34\u594F\u300D\u90A3\u4E2A\u7D20\u6750\u505A\u6765\u6E90\u3002');
     }
     if (analysis?.modelChanged) {
       warnings.push("\u5206\u79BB\u6A21\u578B\u5728\u5206\u8F68\u4E4B\u540E\u53D8\u8FC7\uFF1B\u8FD9\u6B21\u4ECD\u7528\u5DF2\u6838\u9A8C\u7684\u4EBA\u58F0\u3002\u8981\u6309\u65B0\u6A21\u578B\u91CD\u65B0\u5206\u8F68\uFF0C\u5E26 outDir \u4F20 tasks \u542B separate\u3002");
@@ -10396,15 +18890,16 @@ var earsToolDefinition = finalizeTool({
       note: separated ? "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u5206\u8F68\u548C\u5DF2\u5B8C\u6210\u7684\u6B65\u9AA4\u4F1A\u590D\u7528\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u5206\u8F68\u3002" : "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u4F1A\u63A5\u7740\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u7EE7\u7EED\u3002"
     };
     let handoff = null;
-    const jobName = result.outDir ? earsJobNameOfDir(workspaceRoot, result.outDir) : null;
+    const scoreDir = products.score && existsSync15(products.score) ? dirname13(products.score) : resultOutDir;
+    const jobName = scoreDir ? earsJobNameOfDir(workspaceRoot, scoreDir) : null;
     if (products.score && jobName) {
       try {
         const loaded = await loadEarsScore(workspaceRoot, jobName);
         const summary = summarizeEarsScore(loaded);
         handoff = {
           ...summary,
-          scoreFile: relative3(summary.scoreFile) ?? summary.scoreFile,
-          reportFile: relative3(loaded.reportPath) ?? void 0
+          scoreFile: relative5(summary.scoreFile) ?? summary.scoreFile,
+          reportFile: relative5(loaded.reportPath) ?? void 0
         };
       } catch (error) {
         warnings.push(`\u8033\u6735\u8C31\u9762\u6CA1\u80FD\u5EFA\u7ACB\u5F15\u7528\uFF1A${error.message}`);
@@ -10412,18 +18907,110 @@ var earsToolDefinition = finalizeTool({
     } else if (products.score) {
       warnings.push("\u4EA7\u7269\u76EE\u5F55\u4E0D\u5728 .anyaudio/ears/ \u4E0B\uFF0C\u65E0\u6CD5\u751F\u6210 earsJob \u5F15\u7528\uFF1B\u5DF2\u6309\u65E7\u65B9\u5F0F\u8FD4\u56DE notes");
     }
-    let singingNotes = [];
-    if (!handoff && products.singingNotes && existsSync8(products.singingNotes)) {
+    const presentResultTasks = sortedTasks.filter((task) => {
+      if (task === "separate") return Boolean(products.stems?.vocal) || result.separation?.reused;
+      if (task === "transcribe") return Boolean(products.words) || result.transcribe;
+      if (task === "score") return Boolean(products.score);
+      if (task === "music") return Boolean(musicDetail);
+      if (task === "perform") return Boolean(performDetail);
+      if (task === "coord") return Boolean(coordDetail);
+      return false;
+    });
+    const okTasks = presentResultTasks.filter((t) => !(result.skippedTasks ?? []).some((s) => s.task === t && !s.degraded));
+    const taskDirs = { ...foundDirs ?? {} };
+    if (!taskDirs.separate && products.stems?.vocal && existsSync15(products.stems.vocal)) taskDirs.separate = dirname13(dirname13(products.stems.vocal));
+    if (products.words) taskDirs.transcribe = dirname13(products.words);
+    if (products.score) taskDirs.score = dirname13(products.score);
+    if (products.music) taskDirs.music = dirname13(products.music);
+    if (products.perform) taskDirs.perform = dirname13(products.perform);
+    if (products.coord) taskDirs.coord = dirname13(products.coord);
+    if (okTasks.length) {
+      const reusedProjectIds = [];
       try {
-        const { readFile: readFile19 } = await import("node:fs/promises");
-        singingNotes = JSON.parse(await readFile19(products.singingNotes, "utf8"));
+        const idx = await readIndex(workspaceRoot);
+        for (const e of idx.entries) {
+          if (e.status === "ok" && e.outDir && Object.values(foundDirs ?? {}).some((d) => resolveCatalogPathLocal(workspaceRoot, e.outDir) === resolve13(d))) {
+            for (const pid of e.projectIds ?? []) reusedProjectIds.push(pid);
+          }
+        }
+      } catch {
+      }
+      const finalFingerprints = computeFinalFingerprints({
+        initialFingerprints,
+        okTasks,
+        products,
+        foundDirs,
+        remainingTasks,
+        resultOutDir,
+        scoreDir,
+        planVocal,
+        language,
+        lyrics,
+        triple,
+        scorePath,
+        scoreTracks,
+        sourceList,
+        args,
+        pathsForModels,
+        sourceSha
+      });
+      await recordIndexEntry(workspaceRoot, {
+        id: `entry-${shortId(resultOutDir, 16)}-${Date.now().toString(36)}`,
+        runKey: `run:${resultOutDir}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
+        status: "ok",
+        tasks: okTasks,
+        category: jobCategoryOf(okTasks),
+        outDir: resultOutDir,
+        dir: resultOutDir,
+        taskDirs,
+        earsJob: handoff?.earsJob ?? null,
+        projectIds: [.../* @__PURE__ */ new Set([...linkedProjectId ? [linkedProjectId] : [], ...described?.project?.id ? [described.project.id] : []])],
+        linkedProjectIds: [.../* @__PURE__ */ new Set([
+          ...linkedProjectId ? [linkedProjectId] : [],
+          ...explicitProject ? [explicitProject.projectId] : [],
+          ...described?.project?.id ? [described.project.id] : [],
+          ...reusedProjectIds
+        ])],
+        source: coordOnly && !input ? null : sourcePath || musicSource ? { path: sourcePath || musicSource, name: basename12(sourcePath || musicSource), sha256: fileSha256(sourcePath || musicSource) } : null,
+        analysisSha256: result.analysis?.sha256 ?? null,
+        analysisPath: result.analysis?.path ?? null,
+        scorePath: scorePath ?? null,
+        scoreSha256: scorePath ? fileSha256(scorePath) : null,
+        fingerprints: Object.fromEntries(okTasks.map((task) => [task, finalFingerprints[task]]).filter(([, v]) => Boolean(v)))
+      }).catch(() => {
+      });
+      const linkIds = [.../* @__PURE__ */ new Set([
+        ...linkedProjectId ? [linkedProjectId] : [],
+        ...explicitProject ? [explicitProject.projectId] : [],
+        ...reusedProjectIds
+      ])];
+      for (const pid of linkIds) {
+        if (sourceSha) await recordSourceProjectLink(workspaceRoot, { projectId: pid, sourcePath: sourcePath || musicSource, sourceSha256: sourceSha }).catch(() => {
+        });
+      }
+    }
+    let singingNotes = [];
+    if (!handoff && products.singingNotes && existsSync15(products.singingNotes)) {
+      try {
+        const { readFile: readFile22 } = await import("node:fs/promises");
+        singingNotes = JSON.parse(await readFile22(products.singingNotes, "utf8"));
       } catch {
         singingNotes = [];
       }
     }
     return {
       ok: true,
-      input: relative3(result.input) ?? result.input,
+      projectId: linkedProjectId ?? described?.project?.id ?? null,
+      ...result.skippedTasks?.length ? {
+        skipped: result.skippedTasks.map((entry) => ({
+          task: entry.task,
+          label: TASK_LABEL[entry.task] ?? entry.task,
+          component: entry.component,
+          ...entry.degraded ? { degraded: true } : {},
+          install: `\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u6309\u9700\u5B89\u88C5\u300C${COMPONENT_LABEL[entry.component] ?? entry.component}\u300D\u540E\u53EF\u5355\u72EC\u91CD\u8DD1 ${entry.task}${entry.degraded ? "\uFF08\u5DF2\u6709\u548C\u58F0\u53EF\u7528\uFF0C\u4E0D\u9700\u8981\u91CD\u65B0\u5206\u6790\u624D\u7B97\u770B\u5230\u5B83\uFF09" : ""}\u3002`
+        }))
+      } : {},
+      input: result.input ? relative5(result.input) ?? result.input : void 0,
       outDir: display(resultOutDir),
       tasks: sortedTasks,
       durationSec: result.durationSec,
@@ -10435,56 +19022,230 @@ var earsToolDefinition = finalizeTool({
       wordCount: result.wordCount,
       seconds: result.seconds,
       products: {
-        stems: products.stems ? { vocal: relative3(products.stems.vocal), backing: relative3(products.stems.backing), peak: products.stems.peak } : void 0,
-        analysis: relative3(products.analysis),
-        words: relative3(products.words),
-        notes: relative3(products.notes),
-        score: relative3(products.score),
-        singingNotes: relative3(products.singingNotes),
-        report: relative3(products.report),
-        pitch: relative3(products.pitch)
+        stems: products.stems ? { vocal: relative5(products.stems.vocal), backing: relative5(products.stems.backing), peak: products.stems.peak } : void 0,
+        analysis: relative5(products.analysis),
+        words: relative5(products.words),
+        notes: relative5(products.notes),
+        score: relative5(products.score),
+        singingNotes: relative5(products.singingNotes),
+        report: relative5(products.report),
+        pitch: relative5(products.pitch),
+        music: relative5(products.music),
+        perform: relative5(products.perform),
+        coord: relative5(products.coord)
       },
       score: result.score,
+      // Beats, bars, key and the chord under every beat/bar. `null` means no music
+      // analysis ran in this job, never an empty answer.
+      music: music ?? void 0,
+      musicQuery: musicQuery ?? void 0,
+      perform: perform ?? void 0,
+      performQuery: performQuery ?? void 0,
+      coord: coord ?? void 0,
+      coordQuery: coordQuery ?? void 0,
+      musicSource: described ? { kind: "material", materialId: described.materialId, file: relative5(described.file?.path) } : void 0,
       missing: result.missing,
       flags: result.flags,
-      // A handoff reference replaces the note list on purpose: copying a whole
-      // score by hand is what loses the phrase boundaries.
+      // earsJob is returned whenever a score exists (or a matching score was reused).
       earsJob: handoff?.earsJob,
       handoff,
       warnings,
       analysis,
+      checkup: summarizeCheckup(checkup),
       timings: result.timings,
       reuse: result.reuse,
       retry,
       // The four-field notes anyaudio_sing takes, unchanged: [startSec, durSec, midi, lyric].
       // Only filled when no reference can be made (custom outDir outside the workspace ears folder).
       notes: handoff ? [] : singingNotes,
-      notesNote: handoff ? `\u8C31\u9762\u5F15\u7528 earsJob="${handoff.earsJob}"\uFF0C\u5171 ${handoff.notes} \u4E2A\u97F3\uFF0C\u53EF\u7528\u4E8E anyaudio_sing\u3002` : products.score ? `\u8C31\u9762\u6587\u4EF6\uFF1A${relative3(products.score)}\uFF1B\u53EF\u76F4\u63A5\u628A notes \u4F20\u7ED9 anyaudio_sing\u3002` : void 0,
+      notesNote: handoff ? `\u8C31\u9762\u5F15\u7528 earsJob="${handoff.earsJob}"\uFF0C\u5171 ${handoff.notes} \u4E2A\u97F3\uFF0C\u53EF\u7528\u4E8E anyaudio_sing\u3002` : products.score ? `\u8C31\u9762\u6587\u4EF6\uFF1A${relative5(products.score)}\uFF1B\u53EF\u76F4\u63A5\u628A notes \u4F20\u7ED9 anyaudio_sing\u3002` : void 0,
       installHint: describeInstall(status).length ? `\u672A\u5B89\u88C5\u7684\u8033\u6735\u7EC4\u4EF6\uFF1A${describeInstall(status).join("\u3001")}\uFF08\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735\uFF09` : void 0,
       workspaceRoot
     };
   }
 });
+function scoreFingerprintKey(fingerprint) {
+  return String(fingerprint).slice(0, 10);
+}
+var readJsonSafeSync = readJsonSyncSafe;
+function jobCategoryOf(tasks) {
+  return tasks.length === 1 ? tasks[0] : tasks.join("+").length <= 60 ? tasks.join("+") : `${tasks[0]}+${tasks.length - 1}\u9879`;
+}
+function freshVersionDir(baseDir2, requestKey) {
+  let candidate = `${baseDir2}-${String(requestKey || "").slice(0, 10)}-${Date.now().toString(36).slice(-4)}`;
+  let suffix = 2;
+  while (existsSync15(join18(candidate, "checkup.json"))) {
+    candidate = `${baseDir2}-${String(requestKey || "").slice(0, 8)}-r${suffix}`;
+    suffix++;
+  }
+  return candidate;
+}
+function defaultJobDirHelper({ workspaceRoot, projectId, sourcePath, tasks, fingerprintKey, partLabel, checkupOnly, coordOnly, hasExplicitSources }) {
+  const scope = {
+    projectId,
+    project: null,
+    partLabel: partLabel || "mix"
+  };
+  if (projectId && existsSync15(join18(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"))) {
+    try {
+      const doc = JSON.parse(readFileSync12(join18(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"), "utf8"));
+      scope.project = doc;
+    } catch {
+    }
+  }
+  const placement = projectId ? "projects" : coordOnly && hasExplicitSources ? "temp" : "sources";
+  const label = partLabel && placement === "projects" ? partLabel : sourcePath ? basename12(sourcePath).replace(/\.[^.]+$/, "") : "job";
+  const performPart = tasks.includes("perform") ? partLabel : null;
+  return defaultJobDir({
+    workspaceRoot,
+    scope: { ...scope, partLabel: label },
+    tasks,
+    fingerprintKey,
+    placement,
+    sourceLabel: label,
+    partLabel: performPart,
+    sourceKey: placement === "sources" && !projectId ? `song:${hashFileKey(sourcePath) ?? resolve13(sourcePath ?? "x")}` : `${sourcePath ? resolve13(sourcePath) : ""}:${projectId ?? ""}:${label}`
+  });
+}
+function resolveCatalogPathLocal(workspaceRoot, p) {
+  return isAbsolute8(p) ? resolve13(p) : resolve13(workspaceRoot, p);
+}
+async function materialLabelForPathInProject(workspaceRoot, projectId, path6) {
+  if (!path6 || !projectId) return null;
+  try {
+    const { readMaterialIndex: readMaterialIndex2 } = await Promise.resolve().then(() => (init_store(), store_exports));
+    const ix = await readMaterialIndex2(workspaceRoot, projectId);
+    const norm = resolve13(path6).toLowerCase();
+    const hit = (ix.materials ?? []).find((m) => join18(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename12(m.file)).replace(/\\/g, "/").toLowerCase() === norm.replace(/\\/g, "/"));
+    return hit ? hit.label || hit.file || null : null;
+  } catch {
+    return null;
+  }
+}
+function hashFileKey(path6) {
+  try {
+    return fileSha256(path6)?.slice(0, 16) ?? null;
+  } catch {
+    return null;
+  }
+}
+function computeFinalFingerprints({ initialFingerprints, okTasks, products, foundDirs, resultOutDir, scoreDir, planVocal, language, lyrics, triple, scorePath, scoreTracks, sourceList, args, pathsForModels, sourceSha }) {
+  const finalFingerprints = { ...initialFingerprints.fps };
+  const fpOpts = {
+    language,
+    lyrics,
+    triple,
+    scorePath,
+    scoreTracks,
+    sources: sourceList,
+    lead: Number.isInteger(args.lead) ? args.lead : 0,
+    modelPaths: { uvr: pathsForModels.uvr, game: pathsForModels.game, music: pathsForModels.music, transcribeKey: `${language}:${lyrics ? "lyrics" : "no-lyrics"}` }
+  };
+  const transcribeDirForMeta = foundDirs.transcribe && existsSync15(join18(foundDirs.transcribe, "words.meta.json")) ? foundDirs.transcribe : resultOutDir;
+  const wordsMetaForFp = readJsonSyncSafe(join18(transcribeDirForMeta, "words.meta.json"));
+  const scoreReportForFp = scoreDir && existsSync15(join18(scoreDir, "report.json")) ? readJsonSyncSafe(join18(scoreDir, "report.json")) : null;
+  const scoreDocForFp = products.score && existsSync15(products.score) ? readJsonSyncSafe(products.score) : null;
+  const actualVoiceKind = wordsMetaForFp?.analysis?.kind ?? scoreReportForFp?.analysis?.kind ?? scoreDocForFp?.meta?.analysis?.kind ?? (planVocal ? "vocal" : "mix");
+  const actualVocalSha = (wordsMetaForFp?.analysis?.kind === "vocal" ? wordsMetaForFp.analysis.sha256 : null) || (scoreReportForFp?.analysis?.kind === "vocal" ? scoreReportForFp.analysis.sha256 : null) || (scoreDocForFp?.meta?.analysis?.kind === "vocal" ? scoreDocForFp.meta.analysis.sha256 : null);
+  const isVocalSignal = actualVoiceKind === "vocal" && Boolean(actualVocalSha);
+  if (okTasks.includes("transcribe")) {
+    finalFingerprints.transcribe = buildTaskFingerprints({
+      ...fpOpts,
+      tasks: ["transcribe"],
+      sourceSha256: sourceSha,
+      vocalSha: isVocalSignal ? actualVocalSha : null
+    }).fps.transcribe;
+  }
+  if (okTasks.includes("score")) {
+    finalFingerprints.score = buildTaskFingerprints({
+      ...fpOpts,
+      tasks: ["score"],
+      sourceSha256: sourceSha,
+      vocalSha: isVocalSignal ? actualVocalSha : null
+    }).fps.score;
+  }
+  if (okTasks.includes("music")) {
+    const mDet = readMusicDetail(products.music ? dirname13(products.music) : resultOutDir);
+    if (mDet?.source?.kind === "backing" && mDet.source.sha256) {
+      finalFingerprints.music = buildTaskFingerprints({ ...fpOpts, tasks: ["music"], sourceSha256: sourceSha, backingSha: mDet.source.sha256 }).fps.music;
+    } else if (mDet?.source?.kind === "input") {
+      finalFingerprints.music = buildTaskFingerprints({ ...fpOpts, tasks: ["music"], sourceSha256: sourceSha }).fps.music;
+    }
+  }
+  if (okTasks.includes("perform")) {
+    const pfPath = products.perform ?? join18(resultOutDir, "perform.json");
+    const pfDet = readJsonSyncSafe(pfPath);
+    if (pfDet?.audio?.path) {
+      const absA = isAbsolute8(pfDet.audio.path) ? pfDet.audio.path : resolve13(dirname13(pfPath), pfDet.audio.path);
+      const aSha = fileSha256(absA);
+      if (aSha) {
+        finalFingerprints.perform = buildTaskFingerprints({
+          ...fpOpts,
+          tasks: ["perform"],
+          sourceSha256: sourceSha,
+          backingSha: pfDet.audio.kind === "backing" ? aSha : null
+        }).fps.perform;
+      }
+    }
+  }
+  return finalFingerprints;
+}
+function combineReusedResults({ workspaceRoot, source, outDir, sortedTasks, foundDirs, language, planVocal = false, planBacking = false }) {
+  const taskDirs = Object.fromEntries(Object.entries(foundDirs));
+  const merged = resolveWorkerReuse({ tasks: sortedTasks, foundDirs: taskDirs, workspaceRoot });
+  const products = {};
+  for (const [k2, v] of Object.entries(merged.reusedProducts)) {
+    if (!k2.startsWith("__")) products[k2] = v;
+  }
+  const transcribeDoc = merged.reusedProducts.__transcribeInfo;
+  const signalKind = planVocal || taskDirs.separate ? planVocal ? "vocal" : planBacking && taskDirs.separate ? "vocal" : "mix" : "mix";
+  const sepDir = taskDirs.separate;
+  return {
+    ok: true,
+    __synthetic: true,
+    input: source,
+    outDir,
+    tasks: sortedTasks,
+    products,
+    seconds: 0,
+    timings: {},
+    language: transcribeDoc?.language ?? language,
+    wordCount: transcribeDoc?.words?.length ?? void 0,
+    transcribe: transcribeDoc?.transcribe ? { ...transcribeDoc.transcribe } : void 0,
+    analysis: products.score || products.words ? {
+      kind: signalKind,
+      path: signalKind === "vocal" && sepDir ? join18(sepDir, "stems", "vocal.wav") : source,
+      reused: Boolean(sepDir && signalKind === "vocal"),
+      origin: "reuse",
+      modelChanged: null
+    } : void 0,
+    score: products.score ? (() => {
+      const doc = readJsonSafeSync(products.score);
+      return doc ? { notes: doc.notes?.length ?? 0, phrases: doc.review?.length ?? 0, words: doc.meta?.words ?? 0, matched: doc.meta?.matched ?? 0, missing: 0, flags: 0 } : void 0;
+    })() : void 0,
+    reuse: { separation: sepDir ? "reused-separation" : "none", words: products.words ? "reused" : "none", shared: true }
+  };
+}
 
 // src/status.js
 init_storage();
-import { mkdir as mkdir7, readFile as readFile5, rename as rename5, writeFile as writeFile6 } from "node:fs/promises";
-import { dirname as dirname7 } from "node:path";
+import { mkdir as mkdir13, readFile as readFile12, rename as rename8, writeFile as writeFile12 } from "node:fs/promises";
+import { dirname as dirname14 } from "node:path";
 
 // src/file-lock.js
-import { closeSync as closeSync2, openSync as openSync2, rmSync as rmSync2, statSync as statSync4 } from "node:fs";
-var sleep2 = (ms) => new Promise((resolve17) => setTimeout(resolve17, ms));
+import { closeSync as closeSync3, openSync as openSync3, rmSync as rmSync2, statSync as statSync5 } from "node:fs";
+var sleep2 = (ms) => new Promise((resolve21) => setTimeout(resolve21, ms));
 async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
   const lock = `${file}.lock`;
   const deadline = Date.now() + timeoutMs;
   let fd = null;
   while (fd === null) {
     try {
-      fd = openSync2(lock, "wx");
+      fd = openSync3(lock, "wx");
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       try {
-        if (Date.now() - statSync4(lock).mtimeMs > staleMs) rmSync2(lock, { force: true });
+        if (Date.now() - statSync5(lock).mtimeMs > staleMs) rmSync2(lock, { force: true });
       } catch {
       }
       if (Date.now() > deadline) throw new Error(`timed out waiting for lock: ${lock}`);
@@ -10495,7 +19256,7 @@ async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
     return await fn();
   } finally {
     try {
-      closeSync2(fd);
+      closeSync3(fd);
     } catch {
     }
     rmSync2(lock, { force: true });
@@ -10512,7 +19273,7 @@ function emptyStatus() {
 }
 async function readStatus() {
   try {
-    const raw = JSON.parse(await readFile5(statusPath(), "utf8"));
+    const raw = JSON.parse(await readFile12(statusPath(), "utf8"));
     return {
       version: STATUS_VERSION,
       items: raw && typeof raw.items === "object" && raw.items ? raw.items : {}
@@ -10523,16 +19284,16 @@ async function readStatus() {
 }
 async function writeStatus(status) {
   const file = statusPath();
-  await mkdir7(dirname7(file), { recursive: true });
+  await mkdir13(dirname14(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile6(tmp, `${JSON.stringify(status, null, 2)}
+  await writeFile12(tmp, `${JSON.stringify(status, null, 2)}
 `, "utf8");
-  await rename5(tmp, file);
+  await rename8(tmp, file);
   return status;
 }
 async function mutateStatus(mutate) {
   const file = statusPath();
-  await mkdir7(dirname7(file), { recursive: true });
+  await mkdir13(dirname14(file), { recursive: true });
   return withFileLock(file, async () => {
     const status = await readStatus();
     const next = await mutate(status);
@@ -10552,14 +19313,14 @@ async function markNotified(key) {
 }
 
 // workbuddy/credentials.mjs
-import { mkdir as mkdir8, readFile as readFile6, rename as rename6, writeFile as writeFile7 } from "node:fs/promises";
+import { mkdir as mkdir14, readFile as readFile13, rename as rename9, writeFile as writeFile13 } from "node:fs/promises";
 init_storage();
 function credentialsPath() {
   return storagePath("credentials.json");
 }
 async function readAll() {
   try {
-    const raw = JSON.parse(await readFile6(credentialsPath(), "utf8"));
+    const raw = JSON.parse(await readFile13(credentialsPath(), "utf8"));
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
@@ -10606,7 +19367,7 @@ async function safe(fn, fallback) {
 }
 async function rawConfigFile() {
   try {
-    return JSON.parse(await readFile7(configPath(), "utf8"));
+    return JSON.parse(await readFile14(configPath(), "utf8"));
   } catch {
     return null;
   }
@@ -10756,80 +19517,15 @@ var TOOLS = [
 ];
 
 // src/tools/music.js
-import { existsSync as existsSync12 } from "node:fs";
-import { readFile as readFile15, rm as rm7 } from "node:fs/promises";
-import { basename as basename16, join as join17 } from "node:path";
+import { existsSync as existsSync18 } from "node:fs";
+import { readFile as readFile19, rm as rm10 } from "node:fs/promises";
+import { basename as basename18, join as join23 } from "node:path";
 
 // src/audio/banks.js
-import { basename as basename10, extname as extname3 } from "node:path";
-
-// src/audio/scoring.js
-var CATEGORY_LABELS = {
-  piano: "piano",
-  chromatic: "bells and mallets",
-  organ: "organ and accordion",
-  guitar: "guitar",
-  bass: "bass",
-  strings: "solo strings",
-  ensemble: "string ensembles and choir",
-  brass: "brass",
-  reed: "reed (sax, oboe, clarinet)",
-  pipe: "flutes and pipes",
-  synthLead: "synth leads",
-  synthPad: "synth pads",
-  ethnic: "ethnic and Chinese instruments",
-  percussive: "mallet and melodic percussion",
-  drums: "drum kits"
-};
-var RANGES = [
-  ["piano", 0, 7],
-  ["chromatic", 8, 15],
-  ["organ", 16, 23],
-  ["guitar", 24, 31],
-  ["bass", 32, 39],
-  ["strings", 40, 47],
-  ["ensemble", 48, 55],
-  ["brass", 56, 63],
-  ["reed", 64, 71],
-  ["pipe", 72, 79],
-  ["synthLead", 80, 87],
-  ["synthPad", 88, 95],
-  ["ethnic", 104, 111],
-  ["percussive", 112, 119]
-];
-function categoryOfProgram(program) {
-  const value = Number(program);
-  if (!Number.isInteger(value) || value < 0 || value > 127) return "synthPad";
-  for (const [category, min, max] of RANGES) if (value >= min && value <= max) return category;
-  return "synthPad";
-}
-function fontScore(font, category, program) {
-  if (!font) return 0;
-  const overrides = Array.isArray(font.presetScores) ? font.presetScores : [];
-  if (Number.isInteger(program)) {
-    const override = overrides.find((entry) => entry.program === program && (entry.bank ?? 0) === 0);
-    if (override && Number.isFinite(override.score)) return clampScore(override.score);
-  }
-  const scores = font.scores ?? {};
-  if (Number.isFinite(scores[category])) return clampScore(scores[category]);
-  if (Number.isFinite(scores.default)) return clampScore(scores.default);
-  return 5;
-}
-function clampScore(value) {
-  return Math.max(1, Math.min(10, Math.round(value)));
-}
-function rankFonts(fonts, category, program) {
-  return [...fonts].map((font, index) => ({ font, index, score: fontScore(font, category, program) })).sort((a, b) => b.score - a.score || a.index - b.index).map((entry) => ({ ...entry.font, score: entry.score, category }));
-}
-function scoreTable(fonts) {
-  return fonts.map((font) => ({
-    id: font.id,
-    scores: Object.fromEntries(Object.keys(CATEGORY_LABELS).map((category) => [category, fontScore(font, category)]))
-  }));
-}
+import { basename as basename13, extname as extname5 } from "node:path";
 
 // src/audio/synth.js
-import { readFile as readFile8, stat as stat7 } from "node:fs/promises";
+import { readFile as readFile15, stat as stat10 } from "node:fs/promises";
 
 // node_modules/stb-vorbis/dist/index.js
 var y = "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ASAALQDgCiIBRQ0DCyAAIAFBAWsiAToA4AogACAAKAL4CkEBajYC+AogACgCICIDIAAoAihPBEAgAEEBNgJgBSAAIANBAWo2AiALDAELCwwBC0H6DEGhDEGdCBAFAAsgAkEANgLkByACKAIIQQBKBEAgAkHoB2ohBCACQaQHaiEHIAJBpAZqIQZBACEBA0AgBiABQQJ0IgBqIgUgAkEEaiIDIAIoAnhBAnQQIDYCACAAIAdqIgkgAyACKAJ4QQF0Qf7///8HcRAgNgIAIAAgBGogAyAMECAiADYCAAJAAkAgBSgCACIDRQ0AIAkoAgBFDQAgAA0BCyACQQM2AmgMEQsgAigCeEECdCIABEAgA0EAIAD8CwALIAFBAWoiASACKAIISA0ACwsgAkEEaiIAQQAgAigCdBAlRQ0OIABBASACKAJ4ECVFDQ4gAiACKAJ0NgJsIAIgAigCeCIANgJwIAIgAEEBdEH+////B3EiBCACKAKMAiIHQQBMBH9BBAUgAEECbSEAQQAhASACKAKQAyEGQQAhCANAIAYgCEEYbGoiAygCBCIFIAAgACAFSxsgAygCACIFIAAgACAFSxtrIAMoAghuIgMgASABIANIGyEBIAhBAWoiCCAHRw0ACyABQQJ0QQRqCyACKAIIbCIAIAAgBEkbIgE2AhACQCACKAJUIgBFDQAgAigCYCIDIAIoAlhHDQMgASACKAJcakHoC2ogA00NACACQQM2AmgMDwsgAiACKALoCkF/RgR/QQAgAigCJCACKAIoayACLQA0GwVBAAs2AjggAiACKAIMQegLajYCDAJ/IAAEQCACKAJcIgFB6AtqIgMgAigCYEoNECACIAM2AlwgACABagwBC0HoCxAJCyIERQ0OIAQgAkEEakHoC/wKAAAgBCACQfALaiACQewLaiACQdwTahARBEAgBCACKALwCyACKALsCyACKALcExAXGgsgBCgCACEWIAQoAgQiCkEOdBAJIQAgCkEATA0GIABFDQYgFkEATA0GIApBAnQhGSAEQeAGaiEPIARBoAZqIQ4gCkEMdCERAkADQCAAIQMDQCAKIAQoAgQiECAKIAogEEobIgBBAWoiASABIApIGyIBQQJ0IRogASAAa0ECdCEXIBEgCiAUbCINayAKbSELIAMgDUECdGohByAAQfz///8HcSEbIABBA3EhGEEAIQwgAEEESSEcA0ACQCALIAxMDQACQCAEKALkCyAEKALgCyISayIAIAsgDGsgACAMaiIAIAtIGyIGQQBMDQBBACEJIBBBAEoEQANAQQAhBSAHIQBBACEBAkAgHEUEQANAIAAgCUECdCIBIBJBAnQiCCAOIAVBAnRqIhMoAgBqaioCADgCACAAIBMoAgQgCGogAWoqAgA4AgQgACATKAIIIAhqIAFqKgIAOAIIIAAgEygCDCAIaiABaioCADgCDCAAQRBqIQAgBUEEaiIFIBtHDQALIAUhASAYRQ0BC0EAIQgDQCAAIA4gAUECdGooAgAgEkECdGogCUECdGoqAgA4AgAgAUEBaiEBIABBBGohACAIQQFqIgggGEcNAAsLIAogEEwEfyAABSAXBEAgAEEAIBf8CwALIAcgGmoLIQcgCUEBaiIJIAZIDQAMAgsACyAGIBlsIgEEQCAHQQAgAfwLAAsgByALIAAgACALShsgDGsgCmxBAnRqIQcLIAQgBiASajYC4AsgCyAGIAxqIgxGBEAgCyEMDAELIAQtADAEQCAEQQI2AmQMAQsgBCACQQRqIAJB3BNqIAJB8AtqEBFFBEAgBEIANwLgCwwBCyAEIAIoAgQgAigC3BMiASACKALwCxAXIQgCQCAEKAIEIgVBAEwNACAFQQNxIRJBACEGQQAhACAFQQRPBEAgBUH8////B3EhEwNAIA8gAEECdCIFaiABQQJ0IgkgBSAOaigCAGo2AgAgDyAFQQRyIhVqIA4gFWooAgAgCWo2AgAgDyAFQQhyIhVqIA4gFWooAgAgCWo2AgAgDyAFQQxyIgVqIAUgDmooAgAgCWo2AgAgAEEEaiIAIBNHDQALIBJFDQELA0AgDyAAQQJ0IgVqIAUgDmooAgAgAUECdGo2AgAgAEEBaiEAIAZBAWoiBiASRw0ACwsgBCABNgLgCyAEIAEgCGo2AuQLIAgNAQsLIAxBAEwNAiARIAwgFGoiFCAKbGsgCk8NAAsgEUEDdCELIBFBAXQhEQJ/QQAhACADIgdFBEAgCxAJDAELIAtBQE8EQEGIhAFBMDYCAEEADAELAn9BECALQQtqQXhxIAtBC0kbIQkgB0EIayIBKAIEIghBeHEhAwJAIAhBA3FFBEAgCUGAAkkNASAJQQRqIANNBEAgASEAIAMgCWtB7IcBKAIAQQF0TQ0CC0EADAILIAEgA2ohDAJAIAMgCU8EQCADIAlrIgBBEEkNASABIAkgCEEBcXJBAnI2AgQgASAJaiIDIABBA3I2AgQgDCAMKAIEQQFyNgIEIAMgABALDAELQaSEASgCACAMRgRAQZiEASgCACADaiIDIAlNDQIgASAJIAhBAXFyQQJyNgIEIAEgCWoiACADIAlrIgNBAXI2AgRBmIQBIAM2AgBBpIQBIAA2AgAMAQtBoIQBKAIAIAxGBEBBlIQBKAIAIANqIgMgCUkNAgJAIAMgCWsiAEEQTwRAIAEgCSAIQQFxckECcjYCBCABIAlqIgYgAEEBcjYCBCABIANqIgMgADYCACADIAMoAgRBfnE2AgQMAQsgASAIQQFxIANyQQJyNgIEIAEgA2oiACAAKAIEQQFyNgIEQQAhBkEAIQALQaCEASAGNgIAQZSEASAANgIADAELIAwoAgQiBkECcQ0BIAZBeHEgA2oiECAJSQ0BIBAgCWshEiAMKAIMIQMCQCAGQf8BTQRAIAwoAggiACADRgRAQYyEAUGMhAEoAgBBfiAGQQN2d3E2AgAMAgsgACADNgIMIAMgADYCCAwBCyAMKAIYIQ0CQCADIAxHBEAgDCgCCCIAIAM2AgwgAyAANgIIDAELAkAgDCgCFCIABH8gDEEUagUgDCgCECIARQ0BIAxBEGoLIQYDQCAGIQUgACIDQRRqIQYgACgCFCIADQAgA0EQaiEGIAMoAhAiAA0ACyAFQQA2AgAMAQtBACEDCyANRQ0AAkAgDCgCHCIAQQJ0IgYoAryGASAMRgRAIAZBvIYBaiADNgIAIAMNAUGQhAFBkIQBKAIAQX4gAHdxNgIADAILAkAgDCANKAIQRgRAIA0gAzYCEAwBCyANIAM2AhQLIANFDQELIAMgDTYCGCAMKAIQIgAEQCADIAA2AhAgACADNgIYCyAMKAIUIgBFDQAgAyAANgIUIAAgAzYCGAsgEkEPTQRAIAEgCEEBcSAQckECcjYCBCABIBBqIgAgACgCBEEBcjYCBAwBCyABIAkgCEEBcXJBAnI2AgQgASAJaiIAIBJBA3I2AgQgASAQaiIDIAMoAgRBAXI2AgQgACASEAsLIAEhAAsgAAsiAARAIABBCGoMAQtBACALEAkiAEUNABogACAHQXxBeCAHQQRrKAIAIgFBA3EbIAFBeHFqIgEgCyABIAtJGxAGIAcQCiAACyIADQALIAcQCiAEEBhBACEAIAQoAlBFDQgMEQsgBBAYIAQoAlBFBEAgBBAKC0EAIQAgFEUEQCADIQQMCAsgDUECdEEMahAJIgFFBEAgAyEEDAgLIAEgFDYCCCABIBY2AgQgASAKNgIAAkAgDUUNACANQQNxIQUgAUEMaiEEQQAhBiANQQRPBEAgDUF8cSEJA0AgBCAAQQJ0IgdqIAMgB2oqAgA4AgAgBCAHQQRyIgxqIAMgDGoqAgA4AgAgBCAHQQhyIgxqIAMgDGoqAgA4AgAgBCAHQQxyIgdqIAMgB2oqAgA4AgAgAEEEaiIAIAlHDQALIAVFDQELA0AgBCAAQQJ0IgdqIAMgB2oqAgA4AgAgAEEBaiEAIAZBAWoiBiAFRw0ACwsgAyEEIAEhAAwHCyACQQM2AmgMDQsgAkEDNgJoDAwLQfoJQdsgQf8KEAUACyACQRQ2AmgMCgsgAkEDNgJoDAkLIAJBAzYCaAwICyAAEAogBBAYQQAhACAEKAJQDQkLIAQQCgwICyACQRQ2AmgMBQtBAyEHCyACIAc2AmgMAwsgAkEUNgJoDAILAkAgAigCVARAIAIgAigCYCAHQQF0QQZqQXhxajYCYAwBCyAAEAoLIAJBFDYCaAwBCyACQQM2AmgLIAJBBGoQGAtBACEACyACQeATaiQAIAALBgAgABAKC+sEAQV/IwBB0AFrIgMkACADQgE3AwgCQCABQQJ0IgRFDQAgA0EENgIQIANBBDYCFEECIQEDQCADQRBqIAFBAnRqIgUgBUEEaygCACAFQQhrKAIAQQRqaiIFNgIAIAFBAWohASAEIAVLDQALAn8gBEEEayIBQQBMBEBBASEEQQEhAUEADAELIAAgAWohBkEBIQRBASEBA0ACfyAEQQNxQQNGBEAgACACIAEgA0EQahArIANBCGpBAhAsIAFBAmoMAQsCQCADQRBqIgUgAUEBayIHQQJ0aigCACAGIABrTwRAIAAgAiAEIAMoAgwgAUEAIAUQLQwBCyAAIAIgASADQRBqECsLIAFBAUYEQCADQQhqQQEQLkEADAELIANBCGogBxAuQQELIQEgAyADKAIIIgVBAXIiBDYCCCAAQQRqIgAgBkkNAAsgBUEBSyEHIAMoAgwiBkEARwshBSAAIAIgBCAGIAFBACADQRBqEC0CQCABQQFHDQAgBw0AIAVFDQELA0ACfyABQQFMBEAgA0EIagJ/IARBAWtoIARBAUcNABpBACAGRQ0AGiAGaEEgcgsiBRAsIAMoAgwhBiADKAIIIQQgASAFagwBCyADQQhqIgRBAhAuIAMgAygCCEEHczYCCCAEQQEQLCAAQQRrIgYgA0EQaiIFIAFBAmsiB0ECdGooAgBrIAIgAygCCCADKAIMIAFBAWtBASAFEC0gBEEBEC4gAyADKAIIQQFyIgQ2AgggBiACIAQgAygCDCIGIAdBASAFEC0gBwshASAAQQRrIQAgAUEBRw0AIARBAUcNACAGDQALCyADQdABaiQAC7ABAQV/IwBBgAJrIgQkACAEIAA2AgBBASEFIAQgAkECTgR/A0ACQCAEKAIAIgcgAEEEayIAIAMgAkECayIIQQJ0aigCAGsiBiABEQEAQQBOBEAgByAAIAERAQBBAE4NAQsgBCAFQT9xQQJ0aiAGIAAgBiAAIAERAQBBAE4iBhsiADYCACAFQQFqIQUgAkEBayAIIAYbIgJBAUoNAQsLIAVBP3EFQQELEC8gBEGAAmokAAtbAQJ/IAAoAgQhAgJAAkAgAUEfTQRAIAIhAyAAKAIAIQIMAQsgAEEANgIEIAAgAjYCACABQSBrIgFFDQELIAAgAyABdjYCBCAAIANBICABa3QgAiABdnI2AgALC9UCAQV/IwBBkAJrIgckACAHIAM2AowCIAcgAjYCiAIgByAANgIAIAVFIQkCQCAHAn8CQAJAIANFIAJBAUZxRQRAIAAhBUEBIQgDQCAFIAYgBEECdGoiCigCAGsiACAHKAIAIAERAQBBAEoEQCAJQX9zIQtBASEJIAsgBEECSHJBAXFFBEAgCkEIaygCACEKIAVBBGsiCyAAIAERAQBBAE4NBCALIAprIAAgAREBAEEATg0ECyAHIAhBP3FBAnRqIAA2AgAgB0GIAmoCfyACQQFraCACQQFHDQAaQQAgA0UNABogA2hBIHILIgIQLCAIQQFqIQggAiAEaiEEIAcoAowCIQMgACEFIAcoAogCIgJBAUcNASADDQEMBAsLIAlFDQQgBSEAIAhBP3EMAwsgBQ0DQQEMAgsgBSEACyAIQT9xCxAvIAAgASAEIAYQKwsgB0GQAmokAAtcAQJ/AkACQCABQR9NBEAgACgCACECIAAoAgQhAwwBCyAAIAAoAgAiAzYCBCAAQQA2AgAgAUEgayIBRQ0BCyAAIAIgAXQ2AgAgACADIAF0IAJBICABa3ZyNgIECwuTAQEGf0EEIQIjAEGAAmsiBSQAIAFBAk8EQCAAIAFBAnRqIgcgBTYCAANAIAcoAgAgACgCAEGAAiACIAJBgAJPGyIEEAZBACEDA0AgACADQQJ0aiIGKAIAIAAgA0EBaiIDQQJ0aigCACAEEAYgBiAGKAIAIARqNgIAIAEgA0cNAAsgAiAEayICDQALCyAFQYACaiQACxwAIAAoAjwQASIABH9BiIQBIAA2AgBBfwVBAAsL5AIBB38jAEEgayIEJAAgBCAAKAIcIgM2AhAgACgCFCEFIAQgAjYCHCAEIAE2AhhBAUECIAMgBUYiARshByAEQRBqIgZBCHIgBiABGyEBIAQgBSADayIDNgIUIAIgA2ohBQJ/A0ACQAJAAkAgACgCPCABIAcgBEEMahACIgMEf0GIhAEgAzYCAEF/BUEAC0UEQCAFIAQoAgwiBkYNASAGQQBODQIMAwsgBUF/Rw0CCyAAIAAoAiwiATYCHCAAIAE2AhQgACABIAAoAjBqNgIQIAIMAwsgAUEIQQAgBiABKAIEIghLIgkbaiIDIAYgCEEAIAkbayIIIAMoAgBqNgIAIAFBDEEEIAkbaiIBIAEoAgAgCGs2AgAgBSAGayEFIAcgCWshByADIQEMAQsLIABBADYCHCAAQgA3AxAgACAAKAIAQSByNgIAQQAgB0ECRg0AGiACIAEoAgRrCyEAIARBIGokACAAC08BAX8gACgCPCEDIwBBEGsiACQAIAMgASACQf8BcSAAQQhqEAMiAgR/QYiEASACNgIAQX8FQQALIQIgACkDCCEBIABBEGokAEJ/IAEgAhsLnRQCFH8CfkHiDSEFIwBBQGoiBiQAIAZB4g02AjwgBkEpaiEVIAZBJ2ohFiAGQShqIQ8CQAJAAkACQANAQQAhBANAIAUhCyAEIAxB/////wdzSg0CIAQgDGohDAJAAkACQAJAIAUiBC0AACIKBEADQAJAAkAgCkH/AXEiBUUEQCAEIQUMAQsgBUElRw0BIAQhCgNAIAotAAFBJUcEQCAKIQUMAgsgBEEBaiEEIAotAAIhByAKQQJqIgUhCiAHQSVGDQALCyAEIAtrIgQgDEH/////B3MiF0oNCSAABEAgACALIAQQNAsgBA0HIAYgBTYCPCAFQQFqIQRBfyEOAkAgBSwAAUEwayIHQQlLDQAgBS0AAkEkRw0AIAVBA2ohBEEBIRAgByEOCyAGIAQ2AjxBACEJAkAgBCwAACIKQSBrIgVBH0sEQCAEIQcMAQsgBCEHQQEgBXQiBUGJ0QRxRQ0AA0AgBiAEQQFqIgc2AjwgBSAJciEJIAQsAAEiCkEgayIFQSBPDQEgByEEQQEgBXQiBUGJ0QRxDQALCwJAIApBKkYEQAJ/AkAgBywAAUEwayIEQQlLDQAgBy0AAkEkRw0AAn8gAEUEQCADIARBAnRqQQo2AgBBAAwBCyACIARBA3RqKAIACyENIAdBA2ohBUEBDAELIBANBiAHQQFqIQUgAEUEQCAGIAU2AjxBACEQQQAhDQwDCyABIAEoAgAiBEEEajYCACAEKAIAIQ1BAAshECAGIAU2AjwgDUEATg0BQQAgDWshDSAJQYDAAHIhCQwBCyAGQTxqEDUiDUEASA0KIAYoAjwhBQtBACEEQX8hCAJ/QQAgBS0AAEEuRw0AGiAFLQABQSpGBEACfwJAIAUsAAJBMGsiB0EJSw0AIAUtAANBJEcNACAFQQRqIQUCfyAARQRAIAMgB0ECdGpBCjYCAEEADAELIAIgB0EDdGooAgALDAELIBANBiAFQQJqIQVBACAARQ0AGiABIAEoAgAiB0EEajYCACAHKAIACyEIIAYgBTYCPCAIQQBODAELIAYgBUEBajYCPCAGQTxqEDUhCCAGKAI8IQVBAQshEgNAIAQhEUEcIQcgBSITLAAAIgRB+wBrQUZJDQsgBUEBaiEFIBFBOmwgBGpBr+gAai0AACIEQQFrQf8BcUEISQ0ACyAGIAU2AjwCQCAEQRtHBEAgBEUNDCAOQQBOBEAgAEUEQCADIA5BAnRqIAQ2AgAMDAsgBiACIA5BA3RqKQMANwMwDAILIABFDQggBkEwaiAEIAEQNgwBCyAOQQBODQtBACEEIABFDQgLIAAtAABBIHENCyAJQf//e3EiCiAJIAlBgMAAcRshCUEAIQ5BgAghFCAPIQcCQAJAAn8CQAJAAkACQAJAAkACfwJAAkACQAJAAkACQAJAIBMtAAAiE8AiBEFTcSAEIBNBD3FBA0YbIAQgERsiBEHYAGsOIQQWFhYWFhYWFhAWCQYQEBAWBhYWFhYCBQMWFgoWARYWBAALAkAgBEHBAGsOBxAWCxYQEBAACyAEQdMARg0LDBULIAYpAzAhGEGACAwFC0EAIQQCQAJAAkACQAJAAkACQCARDggAAQIDBBwFBhwLIAYoAjAgDDYCAAwbCyAGKAIwIAw2AgAMGgsgBigCMCAMrDcDAAwZCyAGKAIwIAw7AQAMGAsgBigCMCAMOgAADBcLIAYoAjAgDDYCAAwWCyAGKAIwIAysNwMADBULQQggCCAIQQhNGyEIIAlBCHIhCUH4ACEECyAPIQsgBikDMCIYIhlCAFIEQCAEQSBxIQUDQCALQQFrIgsgGadBD3EtAMBsIAVyOgAAIBlCBIgiGUIAUg0ACwsgGFANAyAJQQhxRQ0DIARBBHZBgAhqIRRBAiEODAMLIA8hBCAGKQMwIhgiGUIAUgRAA0AgBEEBayIEIBmnQQdxQTByOgAAIBlCA4giGUIAUg0ACwsgBCELIAlBCHFFDQIgCCAVIARrIgQgBCAISBshCAwCCyAGKQMwIhhCAFMEQCAGQgAgGH0iGDcDMEEBIQ5BgAgMAQsgCUGAEHEEQEEBIQ5BgQgMAQtBgghBgAggCUEBcSIOGwshFCAYIA8QNyELCyASIAhBAEhxDREgCUH//3txIAkgEhshCQJAIBhCAFINACAIDQAgDyELQQAhCAwOCyAIIBhQIA8gC2tqIgQgBCAISBshCAwNCyAGLQAwIQQMCwsCf0H/////ByAIIAhB/////wdPGyIJIgVBAEchBwJAAkACQCAGKAIwIgRB2w0gBBsiCyIEQQNxRQ0AIAVFDQADQCAELQAARQ0CIAVBAWsiBUEARyEHIARBAWoiBEEDcUUNASAFDQALCyAHRQ0BAkAgBC0AAEUNACAFQQRJDQADQEGAgoQIIAQoAgAiB2sgB3JBgIGChHhxQYCBgoR4Rw0CIARBBGohBCAFQQRrIgVBA0sNAAsLIAVFDQELA0AgBCAELQAARQ0CGiAEQQFqIQQgBUEBayIFDQALC0EACyIEIAtrIAkgBBsiBCALaiEHIAhBAE4EQCAKIQkgBCEIDAwLIAohCSAEIQggBy0AAA0PDAsLIAYpAzAiGEIAUg0BQQAhBAwJCyAIBEAgBigCMAwCC0EAIQQgAEEgIA1BACAJEDgMAgsgBkEANgIMIAYgGD4CCCAGIAZBCGoiBDYCMEF/IQggBAshCkEAIQQDQAJAIAooAgAiC0UNACAGQQRqIAsQPCILQQBIDQ8gCyAIIARrSw0AIApBBGohCiAEIAtqIgQgCEkNAQsLQT0hByAEQQBIDQwgAEEgIA0gBCAJEDggBEUEQEEAIQQMAQtBACEHIAYoAjAhCgNAIAooAgAiC0UNASAGQQRqIgggCxA8IgsgB2oiByAESw0BIAAgCCALEDQgCkEEaiEKIAQgB0sNAAsLIABBICANIAQgCUGAwABzEDggDSAEIAQgDUgbIQQMCAsgEiAIQQBIcQ0JQT0hByAAIAYrAzAgDSAIIAkgBCAREDkiBEEATg0HDAoLIAQtAAEhCiAEQQFqIQQMAAsACyAADQkgEEUNA0EBIQQDQCADIARBAnRqKAIAIgAEQCACIARBA3RqIAAgARA2QQEhDCAEQQFqIgRBCkcNAQwLCwsDQCADIARBAnRqKAIADQFBASEMIARBAWoiBEEKRw0ACwwJC0EcIQcMBgsgBiAEOgAnQQEhCCAWIQsgCiEJCyAIIAcgC2siCiAIIApKGyIIIA5B/////wdzSg0DQT0hByANIAggDmoiBSAFIA1IGyIEIBdLDQQgAEEgIAQgBSAJEDggACAUIA4QNCAAQTAgBCAFIAlBgIAEcxA4IABBMCAIIApBABA4IAAgCyAKEDQgAEEgIAQgBSAJQYDAAHMQOCAGKAI8IQUMAQsLC0EAIQwMAwtBPSEHC0GIhAEgBzYCAAtBfyEMCyAGQUBrJAAgDAvAAQEDfyAALQAAQSBxRQRAAkAgACgCECIDBH8gAwUgABAIDQEgACgCEAsgACgCFCIEayACSQRAIAAgASACIAAoAiQRBAAaDAELAkACQCAAKAJQQQBIDQAgAkUNACACIQMDQCABIANqIgVBAWstAABBCkcEQCADQQFrIgMNAQwCCwsgACABIAMgACgCJBEEACADSQ0CIAIgA2shAiAAKAIUIQQMAQsgASEFCyAEIAUgAhAGIAAgACgCFCACajYCFAsLC3MBBX8gACgCACIDLAAAQTBrIgFBCUsEQEEADwsDQEF/IQQgAkHMmbPmAE0EQEF/IAEgAkEKbCIFaiABIAVB/////wdzSxshBAsgACADQQFqIgU2AgAgAywAASEBIAQhAiAFIQMgAUEwayIBQQpJDQALIAILuQIAAkACQAJAAkACQAJAAkACQAJAAkACQCABQQlrDhIACAkKCAkBAgMECgkKCggJBQYHCyACIAIoAgAiAUEEajYCACAAIAEoAgA2AgAPCyACIAIoAgAiAUEEajYCACAAIAEyAQA3AwAPCyACIAIoAgAiAUEEajYCACAAIAEzAQA3AwAPCyACIAIoAgAiAUEEajYCACAAIAEwAAA3AwAPCyACIAIoAgAiAUEEajYCACAAIAExAAA3AwAPCyACIAIoAgBBB2pBeHEiAUEIajYCACAAIAErAwA5AwAPCyAAIAIQOgsPCyACIAIoAgAiAUEEajYCACAAIAE0AgA3AwAPCyACIAIoAgAiAUEEajYCACAAIAE1AgA3AwAPCyACIAIoAgBBB2pBeHEiAUEIajYCACAAIAEpAwA3AwALigECAn8BfiAAQoCAgIAQWgRAA0AgAUEBayIBIAAiBCAAQgqAIgBC9gF+fKdBMHI6AAAgBEL/////nwFWDQALCyAApyECIABCCloEQANAIAFBAWsiASACIgMgAkEKbiICQfYBbGpBMHI6AAAgA0HjAEsNAAsLIAIEQCABQQFrIgEgAkEwcjoAAAsgAQvQAwIEfwF+IwBBgAJrIgYkAAJAIAIgA0wNACAEQYDABHENAAJAIAIgA2siA0GAAiADQYACSSIEGyIIRQ0AIAYgAToAACAGIAhqIgJBAWsgAToAACAIQQNJDQAgBiABOgACIAYgAToAASACQQNrIAE6AAAgAkECayABOgAAIAhBB0kNACAGIAE6AAMgAkEEayABOgAAIAhBCUkNACAGQQAgBmtBA3EiAmoiByABQf8BcUGBgoQIbCIFNgIAIAcgCCACa0F8cSIBaiICQQRrIAU2AgAgAUEJSQ0AIAcgBTYCCCAHIAU2AgQgAkEIayAFNgIAIAJBDGsgBTYCACABQRlJDQAgByAFNgIYIAcgBTYCFCAHIAU2AhAgByAFNgIMIAJBEGsgBTYCACACQRRrIAU2AgAgAkEYayAFNgIAIAJBHGsgBTYCACABIAdBBHFBGHIiAWsiAkEgSQ0AIAWtQoGAgIAQfiEJIAEgB2ohAQNAIAEgCTcDGCABIAk3AxAgASAJNwMIIAEgCTcDACABQSBqIQEgAkEgayICQR9LDQALCyAERQRAA0AgACAGQYACEDQgA0GAAmsiA0H/AUsNAAsLIAAgBiADEDQLIAZBgAJqJAALvBcDEX8BfAN+IwBBsARrIgwkACAMQQA2AqwEAkAgAb0iGUIAUwRAQQEhD0GKCCETIAGaIgG9IRkMAQsgBEGAEHEEQEEBIQ9BjQghEwwBC0GQCEGLCCAEQQFxIg8bIRMgD0UhFwsCQCAZQoCAgICAgID4/wCDQoCAgICAgID4/wBRBEAgAEEgIAIgD0EDaiIGIARB//97cRA4IAAgEyAPEDQgAEGkC0HQDCAFQSBxIgMbQegLQdQMIAMbIAEgAWIbQQMQNCAAQSAgAiAGIARBgMAAcxA4IAIgBiACIAZKGyEKDAELIAxBkARqIRACQAJAAkAgASAMQawEahA7IgEgAaAiAUQAAAAAAAAAAGIEQCAMIAwoAqwEIgZBAWs2AqwEIAVBIHIiFEHhAEcNAQwDCyAFQSByIhRB4QBGDQIgDCgCrAQhCgwBCyAMIAZBHWsiCjYCrAQgAUQAAAAAAACwQaIhAQtBBiADIANBAEgbIQsgDEHoA0EAIApBAE4baiINIQcDQCAHIAH8AyIDNgIAIAdBBGohByABIAO4oUQAAAAAZc3NQaIiAUQAAAAAAAAAAGINAAsCQCAKQQBMBEAgCiEJIAchBiANIQgMAQsgDSEIIAohCQNAQR0gCSAJQR1PGyEDAkAgB0EEayIGIAhJDQAgA60hG0IAIRkDQCAGIAY1AgAgG4YgGXwiGiAaQoCU69wDgCIZQoDslKMMfnw+AgAgBkEEayIGIAhPDQALIBpCgJTr3ANUDQAgCEEEayIIIBk+AgALA0AgCCAHIgZJBEAgBkEEayIHKAIARQ0BCwsgDCAMKAKsBCADayIJNgKsBCAGIQcgCUEASg0ACwsgCUEASARAIAtBGWpBCW5BAWohESAUQeYARiEVA0BBCUEAIAlrIgMgA0EJTxshFgJAIAYgCE0EQEEAQQQgCCgCABshBwwBC0GAlOvcAyAWdiESQX8gFnRBf3MhDkEAIQkgCCEHA0AgByAJIAcoAgAiAyAWdmo2AgAgAyAOcSASbCEJIAdBBGoiByAGSQ0AC0EAQQQgCCgCABshByAJRQ0AIAYgCTYCACAGQQRqIQYLIAwgDCgCrAQgFmoiCTYCrAQgDSAHIAhqIgggFRsiAyARQQJ0aiAGIAYgA2tBAnUgEUobIQYgCUEASA0ACwtBACEJAkAgBiAITQ0AIA0gCGtBAnVBCWwhCUEKIQcgCCgCACIDQQpJDQADQCAJQQFqIQkgAyAHQQpsIgdPDQALCyALIAlBACAUQeYARxtrIBRB5wBGIAtBAEdxayIDIAYgDWtBAnVBCWxBCWtIBEAgDEGEYEHsYyAKQQBIG2ogA0GAyABqIg5BCW0iA0ECdGohCkEKIQcgA0F3bCAOaiIDQQdMBEADQCAHQQpsIQcgA0EBaiIDQQhHDQALCwJAIAooAgAiDiAOIAduIhEgB2wiEkYgCkEEaiIDIAZGcQ0AIA4gEmshDgJAIBFBAXFFBEBEAAAAAAAAQEMhASAHQYCU69wDRw0BIAggCk8NASAKQQRrLQAAQQFxRQ0BC0QBAAAAAABAQyEBC0QAAAAAAADgP0QAAAAAAADwP0QAAAAAAAD4PyADIAZGG0QAAAAAAAD4PyAOIAdBAXYiA0YbIAMgDksbIRgCQCAXDQAgEy0AAEEtRw0AIBiaIRggAZohAQsgCiASNgIAIAEgGKAgAWENACAKIAcgEmoiAzYCACADQYCU69wDTwRAA0AgCkEANgIAIAggCkEEayIKSwRAIAhBBGsiCEEANgIACyAKIAooAgBBAWoiAzYCACADQf+T69wDSw0ACwsgDSAIa0ECdUEJbCEJQQohByAIKAIAIgNBCkkNAANAIAlBAWohCSADIAdBCmwiB08NAAsLIApBBGoiAyAGIAMgBkkbIQYLA0AgBiIOIAhNIgdFBEAgBkEEayIGKAIARQ0BCwsCQCAUQecARwRAIARBCHEhAwwBCyAJQX9zQX8gC0EBIAsbIgYgCUogCUF7SnEiAxsgBmohC0F/QX4gAxsgBWohBSAEQQhxIgMNAEF3IQYCQCAHDQAgDkEEaygCACIKRQ0AQQohA0EAIQYgCkEKcA0AA0AgBiIHQQFqIQYgCiADQQpsIgNwRQ0ACyAHQX9zIQYLIA4gDWtBAnVBCWwhByAFQV9xQcYARgRAQQAhAyALIAYgB2pBCWsiBkEAIAZBAEobIgYgBiALShshCwwBC0EAIQMgCyAHIAlqIAZqQQlrIgZBACAGQQBKGyIGIAYgC0obIQsLQX8hCiALQf3///8HQf7///8HIAMgC3IiEhtKDQEgCyASQQBHakEBaiEVAkAgBUFfcSIHQcYARgRAIAkgFUH/////B3NKDQMgCUEAIAlBAEobIQYMAQsgECAJIAlBH3UiBnMgBmutIBAQNyIGa0EBTARAA0AgBkEBayIGQTA6AAAgECAGa0ECSA0ACwsgBkECayIRIAU6AAAgBkEBa0EtQSsgCUEASBs6AAAgECARayIGIBVB/////wdzSg0CCyAGIBVqIgUgD0H/////B3NKDQEgAEEgIAIgBSAPaiIKIAQQOCAAIBMgDxA0IABBMCACIAogBEGAgARzEDgCQAJAAkAgB0HGAEYEQCAMQZAEakEJciEFIA0gCCAIIA1LGyIDIQgDQCAINQIAIAUQNyEGAkAgAyAIRwRAIAYgDEGQBGpNDQEDQCAGQQFrIgZBMDoAACAGIAxBkARqSw0ACwwBCyAFIAZHDQAgBkEBayIGQTA6AAALIAAgBiAFIAZrEDQgCEEEaiIIIA1NDQALIBIEQCAAQdkNQQEQNAsgCCAOTw0BIAtBAEwNAQNAIAg1AgAgBRA3IgYgDEGQBGpLBEADQCAGQQFrIgZBMDoAACAGIAxBkARqSw0ACwsgACAGQQkgCyALQQlOGxA0IAtBCWshBiAIQQRqIgggDk8NAyALQQlKIQMgBiELIAMNAAsMAgsCQCALQQBIDQAgDiAIQQRqIAggDkkbIQUgDEGQBGpBCXIhDSAIIQcDQCANIAc1AgAgDRA3IgZGBEAgBkEBayIGQTA6AAALAkAgByAIRwRAIAYgDEGQBGpNDQEDQCAGQQFrIgZBMDoAACAGIAxBkARqSw0ACwwBCyAAIAZBARA0IAZBAWohBiADIAtyRQ0AIABB2Q1BARA0CyAAIAYgDSAGayIGIAsgBiALSBsQNCALIAZrIQsgB0EEaiIHIAVPDQEgC0EATg0ACwsgAEEwIAtBEmpBEkEAEDggACARIBAgEWsQNAwCCyALIQYLIABBMCAGQQlqQQlBABA4CyAAQSAgAiAKIARBgMAAcxA4IAIgCiACIApKGyEKDAELIBMgBUEadEEfdUEJcWohCQJAIANBDEsNACAJLQAAIQZEAAAAAAAA8D9BNCADQQJ0axAHIRggBkEtRgRAIBggAZogGKGgmiEBDAELIAEgGKAgGKEhAQsgECAMKAKsBCIHIAdBH3UiBnMgBmutIBAQNyIGRgRAIAZBAWsiBkEwOgAAIAwoAqwEIQcLIAVBIHEhDSAGQQJrIgsgBUEPajoAACAGQQFrQS1BKyAHQQBIGzoAACAEQQhxRSADQQBMcSEIIAxBkARqIQcDQCAHIgUgAfwCIgZBwOwAai0AACANcjoAACABIAa3oUQAAAAAAAAwQKIhAQJAIAdBAWoiByAMQZAEamtBAUcNACABRAAAAAAAAAAAYSAIcQ0AIAVBLjoAASAFQQJqIQcLIAFEAAAAAAAAAABiDQALQX8hCiADQfv///8HIA8gECALayIIamtKDQAgAEEgIAIgA0ECaiAHIAxBkARqIgZrIg0gDUECayADSBsgDSADGyIFIAggD0ECciIDamoiByAEEDggACAJIAMQNCAAQTAgAiAHIARBgIAEcxA4IAAgBiANEDQgAEEwIAUgDWtBAEEAEDggACALIAgQNCAAQSAgAiAHIARBgMAAcxA4IAIgByACIAdKGyEKCyAMQbAEaiQAIAoLsgUCBn4DfyABIAEoAgBBB2pBeHEiAUEQajYCACAAIAEpAwAhAiABKQMIIQYjAEEgayIAJAAgBkL///////8/gyEDAn4gBkIwiEL//wGDIgSnIghBgfgAa0H9D00EQCADQgSGIAJCPIiEIQMgCEGA+ABrrSEEAkAgAkL//////////w+DIgJCgYCAgICAgIAIWgRAIANCAXwhAwwBCyACQoCAgICAgICACFINACADQgGDIAN8IQMLQgAgAyADQv////////8HViIBGyECIAGtIAR8DAELAkAgAiADhFANACAEQv//AVINACADQgSGIAJCPIiEQoCAgICAgIAEhCECQv8PDAELIAhB/ocBSwRAQgAhAkL/DwwBC0GA+ABBgfgAIARQIgkbIgogCGsiAUHwAEoEQEIAIQJCAAwBCyADIANCgICAgICAwACEIAkbIQNBACEJIAggCkcEQCACIQQgAyEFAkBBgAEgAWsiCEHAAHEEQCACIAhBQGqthiEFQgAhBAwBCyAIRQ0AIAUgCK0iB4YgBEHAACAIa62IhCEFIAQgB4YhBAsgACAENwMQIAAgBTcDGCAAKQMQIAApAxiEQgBSIQkLAkAgAUHAAHEEQCADIAFBQGqtiCECQgAhAwwBCyABRQ0AIANBwAAgAWuthiACIAGtIgSIhCECIAMgBIghAwsgACACNwMAIAAgAzcDCCAAKQMIQgSGIAApAwAiA0I8iIQhAgJAIAmtIANC//////////8Pg4QiA0KBgICAgICAgAhaBEAgAkIBfCECDAELIANCgICAgICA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QCADIQIDQCAGIAIiBEEDdGogACAGQeADaiACQQJ0aigCALeiOQMAIAJBAWshAiAARAAAAAAAAHA+oiEAIAQNAAsgAyEFA0ACQCAHIAMgBWsiBCAEIAdKGyIJQQBIBEBEAAAAAAAAAAAhAAwBCyAGIAVBA3RqIQxBACECRAAAAAAAAAAAIQADQCACQQN0IggrA7CCASAIIAxqKwMAoiAAoCEAIAIgCUchCCACQQFqIQIgCA0ACwsgBkGgAWogBEEDdGogADkDACAFQQBKIQIgBUEBayEFIAINAAsLRAAAAAAAAAAAIQAgA0EATgRAIAMhAgNAIAIiBEEBayECIAAgBkGgAWogBEEDdGorAwCgIQAgBA0ACwsgCiAAmiAAIAsbOQMAIAYrA6ABIAChIQBBASECIANBAEoEQANAIAAgBkGgAWogAkEDdGorAwCgIQAgAiADRyEEIAJBAWohAiAEDQALCyAKIACaIAAgCxs5AwggBkGwBGokACANQQdxDAILQQEhAgNAIAIiBEEBaiECIAZB4ANqIAcgBGtBAnRqKAIARQ0ACyADIARqIQQDQCAGQcACaiADIAhqIgVBA3RqIBIgA0EBaiIDQQJ0aigCALc5AwBBACECRAAAAAAAAAAAIQAgCEEASgRAA0AgDyACQQN0aisDACAGQcACaiAFIAJrQQN0aisDAKIgAKAhACACQQFqIgIgCEcNAAsLIAYgA0EDdGogADkDACADIARIDQALIAQhAwwACwALIQMgCisDACEAIBhCAFMEQCABIACaOQMAIAEgCisDCJo5AwhBACADayEDDAELIAEgADkDACABIAorAwg5AwgLIApBMGokACADC5kBAQN8IAAgAKIiAyADIAOioiADRHzVz1o62eU9okTrnCuK5uVavqCiIAMgA0R9/rFX4x3HPqJE1WHBGaABKr+gokSm+BARERGBP6CgIQUgACADoiEEIAJFBEAgBCADIAWiRElVVVVVVcW/oKIgAKAPCyAAIAMgAUQAAAAAAADgP6IgBCAFoqGiIAGhIARESVVVVVVVxT+ioKELC+V2lAEAQYAIC/gGLSsgICAwWDB4AC0wWCswWCAwWC0weCsweCAweABnZXQ4X3BhY2tldF9yYXcAY29kZWJvb2tfZGVjb2RlX3NjYWxhcl9yYXcAdm9yYmlzX2RlY29kZV9wYWNrZXRfcmVzdABpbmNsdWRlX2luX3NvcnQAY29kZWJvb2tfZGVjb2RlX3N0YXJ0AG5leHRfc2VnbWVudABmLT5hbGxvYy5hbGxvY19idWZmZXJfbGVuZ3RoX2luX2J5dGVzID09IGYtPnRlbXBfb2Zmc2V0AGNvZGVib29rX2RlY29kZV9kZWludGVybGVhdmVfcmVwZWF0AGdldF9iaXRzAGYtPnRlbXBfb2Zmc2V0ID09IGYtPmFsbG9jLmFsbG9jX2J1ZmZlcl9sZW5ndGhfaW5fYnl0ZXMAayA9PSBjLT5zb3J0ZWRfZW50cmllcwAhYy0+c3BhcnNlIHx8IHogPCBjLT5zb3J0ZWRfZW50cmllcwBjb21wdXRlX2NvZGV3b3JkcwBzdGFydF9kZWNvZGVyAGltZGN0X3N0ZXAzX2l0ZXIwX2xvb3AAbmFuAGNvbXB1dGVfc29ydGVkX2h1ZmZtYW4AZi0+dmFsaWRfYml0cyA+PSBuAHZvcmJpc19kZWNvZGVfaW5pdGlhbABpbmYAIWMtPnNwYXJzZQBjLT5zb3J0ZWRfY29kZXdvcmRzW3hdID09IGNvZGUAL2hvbWUvcnVubmVyL3dvcmsvc3RiLXZvcmJpcy9zdGItdm9yYmlzL3dhc20vc3RiX3ZvcmJpcy5jAE5BTgBJTkYAbGVuICE9IE5PX0NPREUAeiA8IDMyAGxlbltrXSA8IDMyAGYtPmJ5dGVzX2luX3NlZyA+IDAAYy0+c29ydGVkX2VudHJpZXMgPT0gMABmLT5ieXRlc19pbl9zZWcgPT0gMABhdmFpbGFibGVbeV0gPT0gMAAobiAmIDMpID09IDAALgAobnVsbCkAQXNzZXJ0aW9uIGZhaWxlZDogJXMgKCVzOiAlczogJWQpCgAAAAD+gitlRxVnQAAAAAAAADhDAAD6/kIudr86O568mvcMvb39/////98/PFRVVVVVxT+RKxfPVVWlPxfQpGcREYE/AAAAAAAAyELvOfr+Qi7mPyTEgv+9v84/tfQM1whrrD/MUEbSq7KDP4Q6Tpvg11U/AEGGDwvCEPA/br+IGk87mzw1M/upPfbvP13c2JwTYHG8YYB3Pprs7z/RZocQel6QvIV/bugV4+8/E/ZnNVLSjDx0hRXTsNnvP/qO+SOAzou83vbdKWvQ7z9hyOZhTvdgPMibdRhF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";
@@ -11002,7 +19698,7 @@ var ConsoleColors = {
 };
 var tr;
 (() => {
-  var l = Uint8Array, T = Uint16Array, ur = Int32Array, W = new l([
+  var l = Uint8Array, T2 = Uint16Array, ur = Int32Array, W = new l([
     0,
     0,
     0,
@@ -11089,7 +19785,7 @@ var tr;
     1,
     15
   ]), Y = function(r, a) {
-    for (var e = new T(31), f = 0; f < 31; ++f) e[f] = a += 1 << r[f - 1];
+    for (var e = new T2(31), f = 0; f < 31; ++f) e[f] = a += 1 << r[f - 1];
     for (var v = new ur(e[30]), f = 1; f < 30; ++f) for (var g = e[f]; g < e[f + 1]; ++g) v[g] = g - e[f] << 5 | f;
     return {
       b: e,
@@ -11099,18 +19795,18 @@ var tr;
   $[28] = 258, cr[258] = 28;
   var j = Y(X, 0), hr = j.b;
   j.r;
-  var _ = new T(32768);
+  var _ = new T2(32768);
   for (i = 0; i < 32768; ++i) c = (i & 43690) >> 1 | (i & 21845) << 1, c = (c & 52428) >> 2 | (c & 13107) << 2, c = (c & 61680) >> 4 | (c & 3855) << 4, _[i] = ((c & 65280) >> 8 | (c & 255) << 8) >> 1;
   var c, i, A = function(r, a, e) {
-    for (var f = r.length, v = 0, g = new T(a); v < f; ++v) r[v] && ++g[r[v] - 1];
-    var k2 = new T(a);
+    for (var f = r.length, v = 0, g = new T2(a); v < f; ++v) r[v] && ++g[r[v] - 1];
+    var k2 = new T2(a);
     for (v = 1; v < a; ++v) k2[v] = k2[v - 1] + g[v - 1] << 1;
     var b;
     if (e) {
-      b = new T(1 << a);
+      b = new T2(1 << a);
       var m = 15 - a;
       for (v = 0; v < f; ++v) if (r[v]) for (var U2 = v << 4 | r[v], x = a - r[v], n = k2[r[v] - 1]++ << x, o = n | (1 << x) - 1; n <= o; ++n) b[_[n] >> m] = U2;
-    } else for (b = new T(f), v = 0; v < f; ++v) r[v] && (b[v] = _[k2[r[v] - 1]++] >> 15 - r[v]);
+    } else for (b = new T2(f), v = 0; v < f; ++v) r[v] && (b[v] = _[k2[r[v] - 1]++] >> 15 - r[v]);
     return b;
   }, M2 = new l(288);
   for (i = 0; i < 144; ++i) M2[i] = 8;
@@ -14823,7 +23519,7 @@ var defaultSpessaSynthModulators = [
   new DecodedModulator(getModSourceEnum(ModulatorCurveTypes.switch, false, false, true, MIDIControllers.softPedal), 0, GeneratorTypes.initialFilterFc, -1200, 0)
 ];
 var SPESSASYNTH_DEFAULT_MODULATORS = [...defaultSoundFont2Modulators, ...defaultSpessaSynthModulators];
-var clamp = (num2, min, max) => Math.max(min, Math.min(max, num2));
+var clamp2 = (num2, min, max) => Math.max(min, Math.min(max, num2));
 function noteOn(midiNote, velocity, emit = true) {
   if (velocity < 1) {
     this.noteOff(midiNote);
@@ -14831,7 +23527,7 @@ function noteOn(midiNote, velocity, emit = true) {
   }
   const black = this.synthCore.systemParameters.blackMIDIMode;
   if (black && this.synthCore.voiceCount > 200 && velocity < 40 || black && velocity < 10 || this._systemParameters.isMuted || !this.preset) return;
-  let realVelocity = clamp(Math.floor(velocity * (this._midiParameters.velocitySenseDepth / 64) + (this._midiParameters.velocitySenseOffset - 64) * 2), 0, 127);
+  let realVelocity = clamp2(Math.floor(velocity * (this._midiParameters.velocitySenseDepth / 64) + (this._midiParameters.velocitySenseOffset - 64) * 2), 0, 127);
   let soundBankNote = midiNote + this.currentKeyShift;
   if (midiNote > 127 || midiNote < 0) return;
   const program = this.preset.program;
@@ -14938,10 +23634,10 @@ function noteOn(midiNote, velocity, emit = true) {
     const loopStartOffset = voice.modulatedGenerators[GeneratorTypes.startloopAddrsOffset] + voice.modulatedGenerators[GeneratorTypes.startloopAddrsCoarseOffset] * 32768;
     const loopEndOffset = voice.modulatedGenerators[GeneratorTypes.endloopAddrsOffset] + voice.modulatedGenerators[GeneratorTypes.endloopAddrsCoarseOffset] * 32768;
     const endExclusive = cached.sampleData.length;
-    voice.wavetable.cursor = clamp(cursorStartOffset, 0, endExclusive - 1);
-    voice.wavetable.end = clamp(endExclusive + endOffset, 0, endExclusive);
-    voice.wavetable.loopStart = clamp(cached.loopStart + loopStartOffset, 0, endExclusive);
-    voice.wavetable.loopEnd = clamp(cached.loopEnd + loopEndOffset, 0, endExclusive);
+    voice.wavetable.cursor = clamp2(cursorStartOffset, 0, endExclusive - 1);
+    voice.wavetable.end = clamp2(endExclusive + endOffset, 0, endExclusive);
+    voice.wavetable.loopStart = clamp2(cached.loopStart + loopStartOffset, 0, endExclusive);
+    voice.wavetable.loopEnd = clamp2(cached.loopEnd + loopEndOffset, 0, endExclusive);
     if (voice.wavetable.loopEnd < voice.wavetable.loopStart) {
       const temp = voice.wavetable.loopStart;
       voice.wavetable.loopStart = voice.wavetable.loopEnd;
@@ -22206,9 +30902,9 @@ var DelayLine = class {
     const feedback = this.feedback;
     const gain = this.gain;
     for (let i = 0; i < sampleCount; i++) {
-      let readIndex = writeIndex - delay;
-      if (readIndex < 0) readIndex += bufferLength;
-      const delayed = buffer[readIndex];
+      let readIndex2 = writeIndex - delay;
+      if (readIndex2 < 0) readIndex2 += bufferLength;
+      const delayed = buffer[readIndex2];
       output[i] = delayed * gain;
       buffer[writeIndex] = input[i] + delayed * feedback;
       if (++writeIndex >= bufferLength) writeIndex = 0;
@@ -27557,11 +36253,11 @@ init_wav();
 var BLOCK = 128;
 var bankCache = /* @__PURE__ */ new Map();
 async function loadSoundBank(path6) {
-  const info = await stat7(path6);
+  const info = await stat10(path6);
   const key = `${path6}:${info.size}:${info.mtimeMs}`;
   const cached = bankCache.get(key);
   if (cached) return cached;
-  const raw = await readFile8(path6);
+  const raw = await readFile15(path6);
   const buffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
   let bank;
   try {
@@ -27808,8 +36504,8 @@ async function resolveConfiguredDefault(fontPath, { workspaceRoot } = {}) {
 async function resolveSource(value, catalog, workspaceRoot) {
   if (looksLikePath2(value)) {
     const path6 = await resolveFont({ path: value, workspaceRoot });
-    const recommended2 = findRecommendedByFile(basename10(path6)) ?? null;
-    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename10(path6), path: path6, recommended: recommended2 };
+    const recommended2 = findRecommendedByFile(basename13(path6)) ?? null;
+    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename13(path6), path: path6, recommended: recommended2 };
   }
   const known = catalog.find((entry) => entry.id === value) ?? catalog.find((entry) => entry.name === value);
   if (known) return known;
@@ -27832,10 +36528,10 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
   if (compiled.tracks.length > 16) throw new Error("a score can use at most 16 tracks");
   const catalog = await loadCatalog();
   const defaultPath = await resolveDefaultFont(fontPath, catalog, workspaceRoot);
-  const defaultRecommended = findRecommendedByFile(basename10(defaultPath));
+  const defaultRecommended = findRecommendedByFile(basename13(defaultPath));
   const defaultEntry = {
-    id: defaultRecommended?.id ?? sanitizeId(basename10(defaultPath)),
-    name: defaultRecommended?.name ?? basename10(defaultPath),
+    id: defaultRecommended?.id ?? sanitizeId(basename13(defaultPath)),
+    name: defaultRecommended?.name ?? basename13(defaultPath),
     path: defaultPath,
     recommended: defaultRecommended ?? null
   };
@@ -27948,835 +36644,32 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
     banks,
     layout,
     warnings,
-    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename10(record.path), offset: record.offset }))
-  };
-}
-
-// src/audio/mix.js
-init_mix_params();
-function applyFades(channels, sampleRate, fadeInSec, fadeOutSec) {
-  const frames = channels[0].length;
-  const fadeIn = Math.min(frames, Math.max(0, Math.round(fadeInSec * sampleRate)));
-  const fadeOut = Math.min(frames, Math.max(0, Math.round(fadeOutSec * sampleRate)));
-  if (!fadeIn && !fadeOut) return channels;
-  const curve = fadeCurve(frames, sampleRate, fadeInSec, fadeOutSec);
-  return channels.map((channel) => {
-    const out = Float32Array.from(channel);
-    for (let i = 0; i < frames; i++) out[i] *= curve[i];
-    return out;
-  });
-}
-function applyGainDb(channels, gainDb) {
-  if (!gainDb) return channels;
-  const gain = dbToGain(gainDb);
-  return channels.map((channel) => {
-    const out = new Float32Array(channel.length);
-    for (let i = 0; i < channel.length; i++) out[i] = channel[i] * gain;
-    return out;
-  });
-}
-function accumulateInto(acc, source, offsetFrames, gainLeft, gainRight) {
-  const length = source[0].length;
-  const start = Math.max(0, offsetFrames);
-  const end = Math.min(acc[0].length, offsetFrames + length);
-  for (let i = start; i < end; i++) {
-    const j = i - offsetFrames;
-    acc[0][i] += source[0][j] * gainLeft;
-    acc[1][i] += source[1][j] * gainRight;
-  }
-}
-
-// src/audio/vst3-catalog.js
-import { createHash as createHash3 } from "node:crypto";
-import { basename as basename11, dirname as dirname8 } from "node:path";
-
-// src/audio/vst3-known.js
-var VST3_KNOWN = [
-  // 音源：先列具体产品名，再列厂商/系列兜底。
-  { match: "fabfilter twin", kind: "instrument" },
-  { match: "fabfilter one", kind: "instrument" },
-  { match: "kontakt", kind: "instrument" },
-  { match: "serum", kind: "instrument" },
-  { match: "vital", kind: "instrument" },
-  { match: "omnisphere", kind: "instrument" },
-  { match: "keyscape", kind: "instrument" },
-  { match: "trilian", kind: "instrument" },
-  { match: "pianoteq", kind: "instrument" },
-  { match: "ezdrummer", kind: "instrument" },
-  { match: "ezbass", kind: "instrument" },
-  { match: "ezkeys", kind: "instrument" },
-  { match: "superior drummer", kind: "instrument" },
-  { match: "addictive drums", kind: "instrument" },
-  { match: "addictive keys", kind: "instrument" },
-  { match: "halion", kind: "instrument" },
-  { match: "groove agent", kind: "instrument" },
-  { match: "sampletank", kind: "instrument" },
-  { match: "ample", kind: "instrument" },
-  { match: "abpl", kind: "instrument" },
-  { match: "agml", kind: "instrument" },
-  // 效果器：fabfilter 兜底必须排在 twin/one 之后。
-  { match: "fabfilter", kind: "effect" },
-  { match: "waveshell", kind: "effect" },
-  { match: "waves", kind: "effect" },
-  { match: "valhalla", kind: "effect" },
-  { match: "izotope", kind: "effect" },
-  { match: "ozone", kind: "effect" },
-  { match: "neutron", kind: "effect" },
-  { match: "nectar", kind: "effect" },
-  { match: "oeksound", kind: "effect" },
-  { match: "soothe", kind: "effect" },
-  { match: "soundtoys", kind: "effect" },
-  { match: "solid state logic", kind: "effect" },
-  { match: "maag", kind: "effect" },
-  { match: "noiseash", kind: "effect" },
-  { match: "audified", kind: "effect" },
-  { match: "brainworx", kind: "effect" },
-  { match: "plugin alliance", kind: "effect" },
-  { match: "slate digital", kind: "effect" }
-];
-function recognizeVst3(name) {
-  const wanted = String(name ?? "").trim().toLowerCase();
-  if (!wanted) return null;
-  for (const rule of VST3_KNOWN) {
-    if (wanted.includes(rule.match)) return rule.kind;
-  }
-  return null;
-}
-
-// src/audio/vst3-techniques.js
-var KEYSWITCH_LEAD_SEC = 0.02;
-var KEYSWITCH_HOLD_SEC = 0.02;
-var ARTICULATIONS = [
-  { id: "sus", keyswitch: 24, name: "\u957F\u97F3 / \u91CD\u97F3\uFF08Sus\uFF09" },
-  { id: "pm", keyswitch: 26, name: "\u624B\u638C\u95F7\u97F3\uFF08PM\uFF09" },
-  { id: "ls", keyswitch: 28, name: "\u6ED1\u97F3\u8FDE\u594F\uFF08LS\uFF09" },
-  { id: "hp", keyswitch: 30, name: "\u51FB\u52FE\u8FDE\u594F\uFF08HP\uFF09" }
-];
-var GUITAR_FX_SOUNDS = [
-  { id: "scratch", keyswitch: 77, name: "\u6ED1\u5F26\u566A\u97F3\uFF08Scratch\uFF09" },
-  { id: "slap", keyswitch: 78, name: "\u6253\u5F26\u566A\u97F3\uFF08Slap\uFF09" },
-  { id: "muting", keyswitch: 79, name: "\u62A4\u5F26\u5236\u97F3\uFF08Muting\uFF09" },
-  { id: "strum-mute", keyswitch: 80, name: "\u626B\u5F26\u5236\u97F3\uFF08Strum Mute\uFF09" },
-  { id: "downstroke-1", keyswitch: 81, name: "\u4E0B\u626B\u566A\u97F3 1" },
-  { id: "upstroke-1", keyswitch: 82, name: "\u4E0A\u626B\u566A\u97F3 1" },
-  { id: "downstroke-2", keyswitch: 83, name: "\u4E0B\u626B\u566A\u97F3 2" },
-  { id: "upstroke-2", keyswitch: 84, name: "\u4E0A\u626B\u566A\u97F3 2" },
-  { id: "body-open", keyswitch: 89, name: "\u62CD\u4E0A\u9762\u677F\uFF08\u5F00\u653E\uFF09" },
-  { id: "body-muted", keyswitch: 90, name: "\u62CD\u4E0A\u9762\u677F\uFF08\u95F7\u97F3\uFF09" },
-  { id: "body-side", keyswitch: 91, name: "\u62CD\u4FA7\u9762\u677F" }
-];
-
-// src/audio/vst3-catalog.js
-var CATALOG_VERSION = 1;
-var VST3_DIR = "C:\\Program Files\\Common Files\\VST3";
-function copyArticulations() {
-  return ARTICULATIONS.map((item) => ({ ...item }));
-}
-function builtInCatalog() {
-  return {
-    version: CATALOG_VERSION,
-    plugins: [
-      {
-        id: "ample-bass-p-lite",
-        name: "Ample Bass P Lite 4 (ABPL)",
-        vendor: "Ample Sound",
-        plugin: `${VST3_DIR}\\ABPL.vst3`,
-        format: "vst3",
-        instrument: true,
-        range: { low: 40, high: 72 },
-        families: { bass: 9 },
-        articulations: copyArticulations(),
-        fxSounds: [],
-        // 厂商预设由 vst3-presets.js 扫描后写进机器配置，mergedCatalog 再挂上来；
-        // 内置档案本身不带音色，所以这里是空数组。
-        timbres: [],
-        notes: "\u4F4E\u97F3\u533A\u4E0D\u51FA\u58F0\uFF08\u5B9E\u6D4B MIDI 40 \u4EE5\u4E0B\u9759\u97F3\uFF09\uFF1B52 \u4EE5\u4E0A\u97F3\u9AD8\u53EF\u80FD\u4E0D\u51C6\u3002"
-      },
-      {
-        id: "ample-guitar-m-lite",
-        name: "Ample Guitar M Lite (AGML)",
-        vendor: "Ample Sound",
-        plugin: `${VST3_DIR}\\AGML.vst3`,
-        format: "vst3",
-        instrument: true,
-        range: { low: 42, high: 84 },
-        families: { guitar: 9 },
-        articulations: copyArticulations(),
-        fxSounds: GUITAR_FX_SOUNDS.map((item) => ({ ...item })),
-        timbres: [],
-        notes: "\u4F4E\u97F3 E \u5F26\u4E0D\u51FA\u58F0\uFF08\u5B9E\u6D4B MIDI 42 \u8D77\uFF09\uFF1B\u6548\u679C\u97F3\u76F4\u63A5\u5F53\u97F3\u7B26\u5F39\u3002"
-      },
-      {
-        id: "dexed",
-        name: "Dexed",
-        vendor: "Digital Suburban",
-        plugin: `${VST3_DIR}\\Dexed.vst3`,
-        // 下载入口：官方地址；网盘位先留空，等用户把链接做好再填。
-        links: [
-          { label: "\u5B98\u65B9\u4E0B\u8F7D", url: "https://asb2m10.github.io/dexed/" },
-          { label: "\u767E\u5EA6\u7F51\u76D8", url: "https://pan.baidu.com/s/1Iv4VC1aI9ylYW7k7ly7-Uw?pwd=6666" },
-          { label: "\u5938\u514B\u7F51\u76D8", url: "https://pan.quark.cn/s/dada53d8cb9c" }
-        ],
-        format: "vst3",
-        instrument: true,
-        range: { low: 21, high: 108 },
-        families: { synthLead: 8, synthPad: 8 },
-        articulations: [],
-        fxSounds: [],
-        // 参数型预设：probe 把 program 参数的 32 个具名取值写进机器配置，
-        // mergedCatalog 再按插件路径挂上来，所以内置档案本身不带音色。
-        timbres: [],
-        notes: "FM \u5408\u6210\u5668\uFF1B\u9884\u8BBE\u7531 program \u53C2\u6570\u63D0\u4F9B\uFF08\u53C2\u6570\u578B\uFF09"
-      },
-      {
-        id: "grand-piano",
-        name: "Grand Piano (Audiolatry)",
-        vendor: "Audiolatry",
-        plugin: `${VST3_DIR}\\Grand Piano Windows VST3\\Grand Piano.vst3`,
-        links: [
-          { label: "\u5B98\u65B9\u4E0B\u8F7D", url: "https://audiolatry.com/products/grand-piano" }
-        ],
-        format: "vst3",
-        instrument: true,
-        range: { low: 21, high: 108 },
-        families: { piano: 9 },
-        articulations: [],
-        fxSounds: [],
-        timbres: [],
-        notes: "\u5355\u97F3\u8272 ROMpler\uFF08\u4E00\u6863\uFF09\uFF1B\u65E0\u9884\u8BBE\u53EF\u5207\u6362"
-      }
-    ]
-  };
-}
-function scannedId(path6) {
-  return `scanned-${createHash3("sha1").update(String(path6).toLowerCase()).digest("hex").slice(0, 10)}`;
-}
-function timbresByPath(config) {
-  const map = /* @__PURE__ */ new Map();
-  for (const entry of config.vst3?.timbres ?? []) {
-    map.set(entry.path.toLowerCase(), entry.timbres);
-  }
-  return map;
-}
-async function mergedCatalog() {
-  const builtIn = builtInCatalog();
-  const { config } = await readConfig();
-  const timbres = timbresByPath(config);
-  const hidden = new Set((config.vst3?.hidden ?? []).map((path6) => String(path6).toLowerCase()));
-  const seen = new Set(builtIn.plugins.map((entry) => entry.plugin.toLowerCase()));
-  const scanned = [];
-  for (const plugin of config.vst3?.plugins ?? []) {
-    const path6 = String(plugin.path ?? "").trim();
-    if (!path6 || seen.has(path6.toLowerCase()) || hidden.has(path6.toLowerCase())) continue;
-    seen.add(path6.toLowerCase());
-    const name = plugin.name || basename11(path6).replace(/\.vst3$/i, "") || path6;
-    scanned.push({
-      id: scannedId(path6),
-      name,
-      vendor: plugin.vendor || "\u672A\u77E5",
-      plugin: path6,
-      format: "vst3",
-      instrument: true,
-      range: null,
-      families: { default: 5 },
-      articulations: [],
-      fxSounds: [],
-      timbres: timbres.get(path6.toLowerCase()) ?? [],
-      notes: "\u626B\u63CF\u6761\u76EE\uFF1A\u97F3\u57DF\u4E0E\u6F14\u594F\u6CD5\u672A\u5B9E\u6D4B\uFF0C\u53EA\u80FD\u663E\u5F0F source \u5F15\u7528\u3002",
-      kind: "scanned",
-      // A suggestion only: the official metadata often says nothing about the
-      // class, and a single-file plugin has no metadata at all.
-      recognized: recognizeVst3(name)
-    });
-  }
-  return {
-    version: builtIn.version,
-    plugins: [
-      ...builtIn.plugins.filter((entry) => !hidden.has(entry.plugin.toLowerCase())).map((entry) => ({
-        ...entry,
-        kind: "builtin",
-        timbres: timbres.get(entry.plugin.toLowerCase()) ?? []
-      })),
-      ...scanned
-    ]
-  };
-}
-
-// src/audio/score.js
-var NOTE_BASE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-var ACCIDENTAL = { "#": 1, s: 1, "\u266F": 1, b: -1, "\u266D": -1 };
-var INSTRUMENTS = {
-  piano: 0,
-  "grand-piano": 0,
-  "bright-piano": 1,
-  epiano: 4,
-  "electric-piano": 4,
-  harpsichord: 6,
-  celesta: 8,
-  glockenspiel: 9,
-  musicbox: 10,
-  "music-box": 10,
-  vibraphone: 11,
-  marimba: 12,
-  xylophone: 13,
-  "tubular-bells": 14,
-  dulcimer: 15,
-  organ: 16,
-  accordion: 21,
-  harmonica: 22,
-  "nylon-guitar": 24,
-  guitar: 25,
-  "steel-guitar": 25,
-  "jazz-guitar": 26,
-  "clean-guitar": 27,
-  "muted-guitar": 28,
-  overdrive: 29,
-  distortion: 30,
-  "bass": 33,
-  "finger-bass": 33,
-  "pick-bass": 34,
-  "fretless-bass": 35,
-  "slap-bass": 36,
-  violin: 40,
-  viola: 41,
-  cello: 42,
-  contrabass: 43,
-  "tremolo-strings": 44,
-  pizzicato: 45,
-  harp: 46,
-  timpani: 47,
-  strings: 48,
-  "slow-strings": 49,
-  "synth-strings": 50,
-  choir: 52,
-  "voice-ooh": 53,
-  "synth-voice": 54,
-  trumpet: 56,
-  trombone: 57,
-  tuba: 58,
-  "muted-trumpet": 59,
-  horn: 60,
-  "brass-section": 61,
-  "synth-brass": 62,
-  sax: 65,
-  "soprano-sax": 64,
-  "tenor-sax": 66,
-  oboe: 68,
-  englishhorn: 69,
-  bassoon: 70,
-  clarinet: 71,
-  piccolo: 72,
-  flute: 73,
-  recorder: 74,
-  "pan-flute": 75,
-  "bottle-blow": 76,
-  shakuhachi: 77,
-  whistle: 78,
-  ocarina: 79,
-  "square-lead": 80,
-  "saw-lead": 81,
-  "calliope-lead": 82,
-  "charang": 84,
-  "voice-lead": 85,
-  "fifth-lead": 86,
-  "bass-lead": 87,
-  "new-age-pad": 88,
-  "warm-pad": 89,
-  "polysynth-pad": 90,
-  "choir-pad": 91,
-  "bowed-pad": 92,
-  "metal-pad": 93,
-  "halo-pad": 94,
-  "sweep-pad": 95,
-  "rain-fx": 96,
-  soundtrack: 97,
-  crystal: 98,
-  atmosphere: 99,
-  brightness: 100,
-  "goblins": 101,
-  echoes: 102,
-  "sci-fi": 103,
-  sitar: 104,
-  banjo: 105,
-  shamisen: 106,
-  koto: 107,
-  kalimba: 108,
-  bagpipes: 109,
-  fiddle: 110,
-  shenai: 111,
-  "tinkle-bell": 112,
-  agogo: 113,
-  "steel-drums": 114,
-  woodblock: 115,
-  taiko: 116,
-  "melodic-tom": 117,
-  "synth-drum": 118,
-  "reverse-cymbal": 119,
-  "guitar-fret": 120,
-  "breath-noise": 121,
-  seashore: 122,
-  birds: 123,
-  telephone: 124,
-  helicopter: 125,
-  applause: 126,
-  gunshot: 127,
-  // Chinese instruments: closest GM timbre, documented here so the model does
-  // not have to guess program numbers.
-  guzheng: 107,
-  guqin: 107,
-  pipa: 105,
-  yangqin: 15,
-  erhu: 110,
-  dizi: 73,
-  xiao: 77,
-  sheng: 22,
-  suona: 111,
-  bianzhong: 112,
-  "chinese-drums": 116,
-  drums: 0,
-  kit: 0
-};
-var DRUM_MAP = {
-  kick: 36,
-  "kick-soft": 35,
-  snare: 38,
-  "snare-rim": 37,
-  "clap": 39,
-  "hat-closed": 42,
-  "hat-pedal": 44,
-  "hat-open": 46,
-  crash: 49,
-  ride: 51,
-  "tom-low": 41,
-  "tom-mid": 45,
-  "tom-high": 48,
-  "tom-floor": 43,
-  cowbell: 56,
-  tambourine: 54,
-  shaker: 70,
-  "taiko": 41,
-  "low-drum": 36,
-  gong: 52,
-  "chinese-cymbal": 52,
-  "ride-bell": 53,
-  "triangle": 81
-};
-var AUTOMATION = {
-  volume: 7,
-  pan: 10,
-  expression: 11,
-  modulation: 1,
-  breath: 2,
-  sustain: 64,
-  "reverb-send": 91,
-  "chorus-send": 93,
-  brightness: 74,
-  cutoff: 74,
-  resonance: 71,
-  vibrato: 1
-};
-var DEFAULT_VELOCITY = 88;
-var STRUM_ARTS = /* @__PURE__ */ new Set(["strum-down", "strum-up"]);
-var STRUM_SPREAD_SEC = 0.018;
-var EVENT_PRIORITY = { bank: 0, program: 1, cc: 2, off: 3, on: 4 };
-var ScoreError = class extends Error {
-  constructor(issues) {
-    super(Array.isArray(issues) ? issues.join("\n") : String(issues));
-    this.name = "ScoreError";
-    this.issues = Array.isArray(issues) ? issues : [String(issues)];
-  }
-};
-function parsePitch(value) {
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error(`invalid pitch: ${value}`);
-    const rounded = Math.round(value);
-    if (rounded < 0 || rounded > 127) throw new Error(`pitch out of MIDI range: ${value}`);
-    return rounded;
-  }
-  if (typeof value === "string") {
-    const match = /^([a-gA-G])([#bs♯♭]?)(-?\d+)$/.exec(value.trim());
-    if (!match) throw new Error(`invalid pitch name "${value}" (use MIDI numbers or names like D3, F#4, Bb2)`);
-    const semitone = NOTE_BASE[match[1].toLowerCase()] + (ACCIDENTAL[match[2]] ?? 0);
-    const midi = (Number(match[3]) + 1) * 12 + semitone;
-    if (midi < 0 || midi > 127) throw new Error(`pitch out of MIDI range: ${value}`);
-    return midi;
-  }
-  throw new Error(`invalid pitch: ${String(value)}`);
-}
-function suggestInstruments(key, limit = 4) {
-  const wanted = String(key ?? "").toLowerCase();
-  if (!wanted) return [];
-  const distance = (a, b) => {
-    const rows = a.length + 1;
-    const cols = b.length + 1;
-    let previous = Array.from({ length: cols }, (_, index) => index);
-    for (let i = 1; i < rows; i++) {
-      const current = [i];
-      for (let j = 1; j < cols; j++) {
-        current[j] = Math.min(
-          previous[j] + 1,
-          current[j - 1] + 1,
-          previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-        );
-      }
-      previous = current;
-    }
-    return previous[cols - 1];
-  };
-  const longestShared = (a, b) => {
-    let best = 0;
-    const row = new Array(b.length + 1).fill(0);
-    for (let i = 1; i <= a.length; i++) {
-      let diagonal = 0;
-      for (let j = 1; j <= b.length; j++) {
-        const previous = row[j];
-        row[j] = a[i - 1] === b[j - 1] ? diagonal + 1 : 0;
-        if (row[j] > best) best = row[j];
-        diagonal = previous;
-      }
-    }
-    return best;
-  };
-  const scored = Object.keys(INSTRUMENTS).map((name) => ({
-    name,
-    edits: distance(wanted, name),
-    shared: longestShared(wanted, name)
-  }));
-  const close = scored.filter((entry) => entry.shared >= 3 || entry.edits <= 2);
-  close.sort((a, b) => b.shared - a.shared || a.edits - b.edits || a.name.localeCompare(b.name));
-  return close.slice(0, limit).map((entry) => entry.name);
-}
-function resolveInstrument(spec) {
-  if (spec === void 0 || spec === null || spec === "") return { program: 0, bank: 0, label: "piano" };
-  if (typeof spec === "number") {
-    if (!Number.isInteger(spec) || spec < 0 || spec > 127) throw new Error(`invalid program number: ${spec}`);
-    return { program: spec, bank: 0, label: `program ${spec}` };
-  }
-  if (typeof spec === "string") {
-    const key = spec.trim().toLowerCase().replace(/[\s_]+/g, "-");
-    if (key in INSTRUMENTS) return { program: INSTRUMENTS[key], bank: 0, label: key };
-    const asNumber = Number(key);
-    if (Number.isInteger(asNumber) && asNumber >= 0 && asNumber <= 127) return { program: asNumber, bank: 0, label: `program ${asNumber}` };
-    const nearby = suggestInstruments(key);
-    throw new Error(
-      `unknown instrument "${spec}"; ${nearby.length > 0 ? `closest names: ${nearby.join(", ")}. ` : "there is nothing close to that name. "}Use anyaudio_sources action "instruments" for GM aliases, or pass a GM program number.`
-    );
-  }
-  if (typeof spec === "object") {
-    const base = resolveInstrument(spec.program ?? spec.presetName ?? 0);
-    return { program: base.program, bank: Number.isFinite(spec.bank) ? spec.bank : 0, label: spec.name ?? base.label };
-  }
-  throw new Error(`invalid instrument: ${String(spec)}`);
-}
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = a + 1831565813 >>> 0;
-    let t = a;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-function number(value, what) {
-  const parsed = typeof value === "string" ? Number(value) : value;
-  if (!Number.isFinite(parsed)) throw new Error(`${what} must be a number, got ${JSON.stringify(value)}`);
-  return parsed;
-}
-function collectNotes(track, warn, drums = false) {
-  const notes = [];
-  if (!Array.isArray(track.notes)) throw new Error(`track "${track.name}" needs a notes array`);
-  const parseOne = (value) => {
-    if (drums && typeof value === "string") {
-      const key = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
-      if (key in DRUM_MAP) return DRUM_MAP[key];
-    }
-    return parsePitch(value);
-  };
-  track.notes.forEach((entry, index) => {
-    let start, duration, pitch, velocity, art, expr;
-    if (Array.isArray(entry)) {
-      ;
-      [start, duration, pitch, velocity, art] = entry;
-    } else if (entry && typeof entry === "object") {
-      start = entry.t ?? entry.start ?? entry.time;
-      duration = entry.d ?? entry.dur ?? entry.duration;
-      pitch = entry.p ?? entry.pitch ?? entry.n ?? entry.note;
-      velocity = entry.v ?? entry.velocity;
-      art = entry.art ?? entry.articulation;
-      expr = entry.expr ?? entry.expression;
-    } else {
-      throw new Error(`track "${track.name}" note #${index} must be an array or object`);
-    }
-    start = number(start, `note #${index} start`);
-    duration = number(duration, `note #${index} duration`);
-    if (start < 0) throw new Error(`track "${track.name}" note #${index} starts before 0`);
-    if (duration <= 0) throw new Error(`track "${track.name}" note #${index} duration must be > 0`);
-    if (art !== void 0 && art !== null && art !== "") {
-      if (typeof art !== "string") throw new Error(`track "${track.name}" note #${index} art must be a string`);
-      art = art.trim() || void 0;
-    } else {
-      art = void 0;
-    }
-    if (expr !== void 0 && expr !== null && expr !== "") {
-      const value = number(expr, `note #${index} expr`);
-      if (value < 0 || value > 127) warn(`track "${track.name}" note #${index} expr clamped to 0..127`);
-      expr = Math.max(0, Math.min(127, value));
-    } else {
-      expr = void 0;
-    }
-    const pitches = Array.isArray(pitch) ? pitch : [pitch];
-    if (!pitches.length) throw new Error(`track "${track.name}" note #${index} has no pitch`);
-    const strum = art !== void 0 && STRUM_ARTS.has(art);
-    if (strum && pitches.length < 2) {
-      throw new Error(`track "${track.name}" note #${index}: art "${art}" needs a chord (an array of pitches)`);
-    }
-    const ordered = strum ? [...pitches].sort((a, b) => parseOne(a) - parseOne(b)) : pitches;
-    if (strum && art === "strum-up") ordered.reverse();
-    const vel = velocity === void 0 ? DEFAULT_VELOCITY : Math.round(number(velocity, `note #${index} velocity`));
-    if (vel < 1 || vel > 127) warn(`track "${track.name}" note #${index} velocity clamped to 1..127`);
-    for (const [position, p] of ordered.entries()) {
-      notes.push({
-        start: start + (strum ? position * STRUM_SPREAD_SEC : 0),
-        duration,
-        midi: parseOne(p),
-        velocity: Math.max(1, Math.min(127, vel)),
-        ...art ? { art } : {},
-        ...expr !== void 0 ? { expr } : {}
-      });
-    }
-  });
-  return notes;
-}
-function applyHumanize(notes, humanize, seed) {
-  if (!humanize) return notes;
-  const timing = Math.max(0, Number(humanize.timingMs ?? 0)) / 1e3;
-  const velocitySpread = Math.max(0, Number(humanize.velocity ?? 0));
-  if (!timing && !velocitySpread) return notes;
-  const random = mulberry32(seed);
-  return notes.map((note2) => {
-    const shift = timing ? (random() * 2 - 1) * timing : 0;
-    const velocityJitter = velocitySpread ? Math.round((random() * 2 - 1) * velocitySpread) : 0;
-    return {
-      ...note2,
-      start: Math.max(0, note2.start + shift),
-      velocity: Math.max(1, Math.min(127, note2.velocity + velocityJitter))
-    };
-  });
-}
-function sampleCurve(points, controller) {
-  const events = [];
-  const step = 1 / 20;
-  for (let i = 0; i < points.length; i++) {
-    const current = points[i];
-    events.push({ t: current.t, type: "cc", controller, value: Math.round(current.value) });
-    const next = points[i + 1];
-    if (!next) continue;
-    const span = next.t - current.t;
-    if (span <= step) continue;
-    for (let t = current.t + step; t < next.t - 1e-6; t += step) {
-      const ratio = (t - current.t) / span;
-      events.push({ t, type: "cc", controller, value: Math.round(current.value + (next.value - current.value) * ratio) });
-    }
-  }
-  return events;
-}
-function automationEvents(automation, warn) {
-  const trackName = automation.track ?? automation.name;
-  if (!trackName) throw new Error("automation entry needs a track name");
-  const controller = automation.controller ?? automation.cc;
-  const cc = typeof controller === "number" ? controller : AUTOMATION[String(controller ?? "expression").toLowerCase()];
-  if (cc === void 0) throw new Error(`unknown automation controller "${controller}"`);
-  const points = automation.points;
-  if (!Array.isArray(points) || points.length === 0) throw new Error(`automation for "${trackName}" needs points`);
-  const clamped = [];
-  const parsed = points.map((point, index) => {
-    const [t, raw] = Array.isArray(point) ? point : [point.t, point.v ?? point.value];
-    const value = number(raw, `automation point #${index} value`);
-    if (value < 0 || value > 127) {
-      clamped.push({ index, value, to: Math.max(0, Math.min(127, value)) });
-    }
-    return { t: Math.max(0, number(t, `automation point #${index} time`)), value: Math.max(0, Math.min(127, value)) };
-  });
-  if (clamped.length > 0) {
-    const worst = clamped[0];
-    warn(
-      `automation for "${trackName}": ${clamped.length} point(s) fall outside 0..127 and were clamped \u2014 point #${worst.index} is ${worst.value}, clamped to ${worst.to}${clamped.some((entry) => entry.to === 0) ? ", and 0 silences the controller for its whole span" : ""}. CC values are 0..127, not dB: use 127 for the loudest, 0 for silence, and roughly 100 for a -12 dB part.`
-    );
-  }
-  parsed.sort((a, b) => a.t - b.t);
-  return { trackName, events: sampleCurve(parsed, cc) };
-}
-function expressionEvents(notes) {
-  const marks = /* @__PURE__ */ new Map();
-  for (const note2 of notes) {
-    if (note2.expr === void 0) continue;
-    const t = note2.start + note2.duration;
-    const previous = marks.get(t);
-    if (previous === void 0 || note2.expr < previous) marks.set(t, note2.expr);
-  }
-  if (marks.size === 0) return [];
-  const points = [{ t: 0, value: 127 }, ...[...marks].map(([t, value]) => ({ t, value }))];
-  points.sort((a, b) => a.t - b.t);
-  return sampleCurve(points, 11);
-}
-function cc7For(gainDb) {
-  return Math.max(1, Math.min(127, Math.round(127 * Math.pow(10, gainDb / 40))));
-}
-function checkVst3Notes(trackName, entry, notes) {
-  const { low, high } = entry.range;
-  const outside = notes.filter((note2) => note2.midi < low || note2.midi > high);
-  if (outside.length > 0) {
-    const first = outside[0];
-    throw new ScoreError(
-      `track "${trackName}" uses VST3 source "${entry.id}" (${entry.name}), whose measured range is MIDI ${low}-${high}; note at ${first.start.toFixed(2)}s (pitch ${first.midi}) is outside it and would be silent. Move the pitch into range.`
-    );
-  }
-  const artIds = new Set((entry.articulations ?? []).map((item) => item.id));
-  for (const note2 of notes) {
-    if (note2.art && !STRUM_ARTS.has(note2.art) && !artIds.has(note2.art)) {
-      throw new ScoreError(
-        `track "${trackName}" note at ${note2.start.toFixed(2)}s: art "${note2.art}" is not one of ${entry.id}'s articulations (${[...artIds].join(", ")})`
-      );
-    }
-  }
-}
-function compileScore(score, { sampleRate = 48e3 } = {}) {
-  if (!score || typeof score !== "object") throw new ScoreError("score must be a JSON object");
-  if (!Array.isArray(score.tracks) || score.tracks.length === 0) throw new ScoreError("score.tracks must be a non-empty array");
-  if (score.tracks.length > 16) throw new ScoreError("a score can use at most 16 tracks (one MIDI channel each)");
-  const warnings = [];
-  const warn = (message) => {
-    if (!warnings.includes(message)) warnings.push(message);
-  };
-  const usedChannels = /* @__PURE__ */ new Set();
-  const gainCeiling = score.tracks.reduce((max, raw) => {
-    const value = Number(raw?.gainDb);
-    return Number.isFinite(value) ? Math.max(max, value) : max;
-  }, 0);
-  const tracks = score.tracks.map((raw, index) => {
-    const track = raw ?? {};
-    const name = String(track.name ?? `track-${index + 1}`);
-    const drums = track.drums === true || track.kit === true;
-    let channel = Number.isInteger(track.channel) ? track.channel : drums ? 9 : void 0;
-    if (channel === void 0) {
-      channel = [...Array(16).keys()].find((candidate) => !usedChannels.has(candidate) && candidate !== 9);
-    }
-    if (channel === void 0) throw new ScoreError("ran out of free MIDI channels; merge some tracks");
-    if (channel < 0 || channel > 15) throw new ScoreError(`track "${name}": channel must be 0..15`);
-    if (usedChannels.has(channel)) throw new ScoreError(`track "${name}": channel ${channel} is already used by another track`);
-    usedChannels.add(channel);
-    const instrument = resolveInstrument(track.instrument ?? track.program ?? (drums ? "drums" : "piano"));
-    const instrumentExplicit = track.instrument !== void 0 && track.instrument !== null && track.instrument !== "" || Number.isFinite(track.program);
-    const source = typeof track.source === "string" && track.source.trim() ? track.source.trim() : void 0;
-    const preset = typeof track.preset === "string" && track.preset.trim() ? track.preset.trim() : void 0;
-    if (track.preset !== void 0 && track.preset !== null && track.preset !== "" && !preset) {
-      throw new ScoreError(`track "${name}": preset must be a non-empty string (the timbre name anyaudio_sources lists for that source)`);
-    }
-    if (preset && !source) {
-      throw new ScoreError(
-        `track "${name}": preset "${preset}" needs a source \u2014 preset only applies to a VST3 source, so write source as well (anyaudio_sources action "list" gives both).`
-      );
-    }
-    const vst3 = source ? builtInCatalog().plugins.find((entry) => entry.id === source) ?? null : null;
-    const gainDb = Number.isFinite(Number(track.gainDb)) ? Number(track.gainDb) : 0;
-    const pan = Number.isFinite(Number(track.pan)) ? Math.max(-1, Math.min(1, Number(track.pan))) : 0;
-    const reverb = Number.isFinite(Number(track.reverb)) ? Math.max(0, Math.min(1, Number(track.reverb))) : 0.35;
-    const chorus = Number.isFinite(Number(track.chorus)) ? Math.max(0, Math.min(1, Number(track.chorus))) : 0;
-    let notes = collectNotes(track, warn, drums);
-    notes = applyHumanize(notes, track.humanize, index * 7919 + (Number(track.humanize?.seed) || 0));
-    if (vst3 && !drums) checkVst3Notes(name, vst3, notes);
-    const events = [];
-    const program = drums ? 0 : instrument.program;
-    events.push({ t: 0, type: "bank", channel, bank: instrument.bank });
-    events.push({ t: 0, type: "program", channel, program });
-    events.push({ t: 0, type: "cc", channel, controller: 7, value: cc7For(gainDb - gainCeiling) });
-    events.push({ t: 0, type: "cc", channel, controller: 10, value: Math.round((pan + 1) * 63.5) });
-    events.push({ t: 0, type: "cc", channel, controller: 91, value: Math.round(reverb * 127) });
-    if (chorus > 0) events.push({ t: 0, type: "cc", channel, controller: 93, value: Math.round(chorus * 127) });
-    for (const event of expressionEvents(notes)) events.push({ ...event, channel });
-    for (const note2 of notes) {
-      events.push({ t: note2.start, type: "on", channel, note: note2.midi, velocity: note2.velocity });
-      events.push({ t: note2.start + note2.duration, type: "off", channel, note: note2.midi });
-    }
-    events.sort((a, b) => a.t - b.t || EVENT_PRIORITY[a.type] - EVENT_PRIORITY[b.type]);
-    const end = notes.reduce((max, note2) => Math.max(max, note2.start + note2.duration), 0);
-    return {
-      name,
-      channel,
-      program,
-      bank: instrument.bank,
-      instrument: instrument.label,
-      instrumentExplicit,
-      source,
-      preset,
-      vst3,
-      drums,
-      gainDb,
-      pan,
-      reverb,
-      chorus,
-      notes,
-      events,
-      endSec: end
-    };
-  });
-  const byName = new Map(tracks.map((track) => [track.name, track]));
-  for (const automation of score.automation ?? []) {
-    const { trackName, events } = automationEvents(automation, warn);
-    const target = byName.get(trackName);
-    if (!target) {
-      const available = tracks.map((track, index) => `#${index} "${track.name}"`).join(", ");
-      throw new ScoreError(
-        `automation references unknown track "${trackName}". This score has: ${available || "(none)"}. automation.track takes the track name, not its index or MIDI channel.`
-      );
-    }
-    if (events[0]?.controller === 11 && target.notes.some((note2) => note2.expr !== void 0)) {
-      warn(`track "${trackName}": "expr" marks and an "expression" automation curve both drive CC11 \u2014 use one of them, since the last event at each moment wins`);
-    }
-    for (const event of events) target.events.push({ ...event, channel: target.channel });
-    target.events.sort((a, b) => a.t - b.t || EVENT_PRIORITY[a.type] - EVENT_PRIORITY[b.type]);
-  }
-  const endSec = tracks.reduce((max, track) => Math.max(max, track.endSec), 0);
-  const declared = Number(score.durationSec);
-  const durationSec = Number.isFinite(declared) && declared > 0 ? Math.max(declared, endSec) : endSec;
-  return {
-    sampleRate,
-    title: score.title ?? "untitled",
-    tracks,
-    endSec,
-    durationSec,
-    effects: {
-      reverb: Number.isFinite(Number(score.effects?.reverb)) ? Number(score.effects.reverb) : 1,
-      chorus: Number.isFinite(Number(score.effects?.chorus)) ? Number(score.effects.chorus) : 0,
-      delay: Number.isFinite(Number(score.effects?.delay)) ? Number(score.effects.delay) : 0
-    },
-    warnings
+    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename13(record.path), offset: record.offset }))
   };
 }
 
 // src/audio/vst3-process.js
-import { spawn as spawn7 } from "node:child_process";
-import { existsSync as existsSync9 } from "node:fs";
-import { dirname as dirname9, resolve as resolve10 } from "node:path";
+import { spawn as spawn8 } from "node:child_process";
+import { existsSync as existsSync16 } from "node:fs";
+import { dirname as dirname15, resolve as resolve14 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var DEFAULT_IDLE_SEC = 60;
 var DEFAULT_RENDER_TIMEOUT_MS = 12e4;
 var READY_TIMEOUT_MS = 6e4;
 var STDIO = ["pipe", "pipe", "inherit"];
-var here2 = dirname9(fileURLToPath3(import.meta.url));
-var REPO_ROOT = resolve10(here2, "..", "..");
-var DEFAULT_WORKER2 = resolve10(REPO_ROOT, "engine", "vst3_worker.py");
-var REPO_VENV_PYTHON = process.platform === "win32" ? resolve10(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve10(REPO_ROOT, ".venv", "bin", "python");
+var here2 = dirname15(fileURLToPath3(import.meta.url));
+var REPO_ROOT = resolve14(here2, "..", "..");
+var DEFAULT_WORKER2 = resolve14(REPO_ROOT, "engine", "vst3_worker.py");
+var REPO_VENV_PYTHON = process.platform === "win32" ? resolve14(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve14(REPO_ROOT, ".venv", "bin", "python");
 function envPath(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve10(value.trim()) : null;
+  return value && value.trim() ? resolve14(value.trim()) : null;
 }
 function resolveVst3Python(options = {}) {
   const explicit = options.python ?? envPath("ANYAUDIO_VST3_PYTHON");
   if (explicit) return explicit;
   const installed = vst3RuntimeExe(vst3Root());
-  if (existsSync9(installed)) return installed;
+  if (existsSync16(installed)) return installed;
   return REPO_VENV_PYTHON;
 }
 var Vst3ProcessError = class extends Error {
@@ -28801,13 +36694,13 @@ function resolveVst3Config(options = {}) {
 }
 function validateConfig(config) {
   if (config.injected) return;
-  if (!existsSync9(config.command)) {
+  if (!existsSync16(config.command)) {
     throw new Vst3ProcessError(
       `VST3 \u8FD0\u884C\u65F6\u672A\u5B89\u88C5\uFF0C\u8BF7\u5230 \u8BBE\u7F6E \u2192 AnyAudio \u2192 \u97F3\u6E90 \u5B89\u88C5\uFF08\u627E\u4E0D\u5230 ${config.command}\uFF09`,
       { code: "ENV_MISSING", kind: "load" }
     );
   }
-  if (!existsSync9(config.worker)) {
+  if (!existsSync16(config.worker)) {
     throw new Vst3ProcessError(`VST3 worker script not found: ${config.worker}`, {
       code: "WORKER_MISSING",
       kind: "load"
@@ -29053,7 +36946,7 @@ var Vst3Process = class {
       }
       let child;
       try {
-        child = spawn7(config.command, config.args, { stdio: STDIO, windowsHide: true });
+        child = spawn8(config.command, config.args, { stdio: STDIO, windowsHide: true });
       } catch (err) {
         rejectStart(new Vst3ProcessError(`Cannot spawn VST3 worker: ${err.message}`, {
           code: "SPAWN_FAILED",
@@ -29188,7 +37081,7 @@ var Vst3Process = class {
     if (!child?.pid) return;
     if (process.platform === "win32") {
       try {
-        const killer = spawn7("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        const killer = spawn8("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
           windowsHide: true,
           stdio: "ignore"
         });
@@ -29261,30 +37154,30 @@ var Vst3Process = class {
 };
 
 // src/audio/vst3-preset-adapters/ample-sound.js
-import { createHash as createHash4 } from "node:crypto";
-import { open as open4, readdir as readdir5, stat as stat8 } from "node:fs/promises";
+import { createHash as createHash8 } from "node:crypto";
+import { open as open4, readdir as readdir8, stat as stat11 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename12, extname as extname4, join as join12 } from "node:path";
+import { basename as basename14, extname as extname6, join as join19 } from "node:path";
 var VENDOR_DIR = "Ample Sound";
 var PRESET_DIR = "Presets4";
 var HEAD_BYTES = 16 * 1024;
 var ATTRIBUTE = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function documentsDirs() {
-  const dirs = [join12(homedir4(), "Documents")];
-  if (process.env.OneDrive) dirs.push(join12(process.env.OneDrive, "Documents"));
+  const dirs = [join19(homedir4(), "Documents")];
+  if (process.env.OneDrive) dirs.push(join19(process.env.OneDrive, "Documents"));
   return dirs;
 }
 function pluginStem(pluginPath) {
-  return basename12(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
+  return basename14(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
 }
 async function presetDirFor(pluginPath) {
   const stem = pluginStem(pluginPath);
   if (!stem) return null;
   for (const documents of documentsDirs()) {
-    const dir = join12(documents, VENDOR_DIR, stem, PRESET_DIR);
+    const dir = join19(documents, VENDOR_DIR, stem, PRESET_DIR);
     try {
-      if ((await stat8(dir)).isDirectory()) return dir;
+      if ((await stat11(dir)).isDirectory()) return dir;
     } catch {
     }
   }
@@ -29324,7 +37217,7 @@ async function readHeader(statePath) {
   return attributes;
 }
 function presetIdOf(statePath) {
-  return `preset-${createHash4("sha1").update(String(statePath).toLowerCase()).digest("hex").slice(0, 10)}`;
+  return `preset-${createHash8("sha1").update(String(statePath).toLowerCase()).digest("hex").slice(0, 10)}`;
 }
 var ampleSoundAdapter = {
   id: "ample-sound",
@@ -29337,17 +37230,17 @@ var ampleSoundAdapter = {
   async scan(presetDir) {
     let entries;
     try {
-      entries = await readdir5(presetDir, { withFileTypes: true });
+      entries = await readdir8(presetDir, { withFileTypes: true });
     } catch {
       return [];
     }
     const timbres = [];
     for (const entry of entries) {
-      if (!entry.isFile() || !extname4(entry.name).toLowerCase().endsWith("state")) continue;
-      const statePath = join12(presetDir, entry.name);
+      if (!entry.isFile() || !extname6(entry.name).toLowerCase().endsWith("state")) continue;
+      const statePath = join19(presetDir, entry.name);
       const header = await readHeader(statePath);
       if (!header) continue;
-      const fallback = basename12(entry.name, extname4(entry.name));
+      const fallback = basename14(entry.name, extname6(entry.name));
       timbres.push({
         presetId: presetIdOf(statePath),
         name: fallback,
@@ -29420,14 +37313,14 @@ init_attach();
 init_paths();
 
 // src/tools/instrument.js
-import { basename as basename15 } from "node:path";
+import { basename as basename17 } from "node:path";
 async function resolvePlugin(raw) {
   const catalog = await mergedCatalog();
   const wanted = typeof raw === "string" ? raw.trim() : "";
   if (!wanted) throw new Error("VST3 plugin id or path is required");
-  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename15(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
+  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename17(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
   if (entry) return { entry, path: entry.plugin, label: entry.name };
-  return { entry: null, path: wanted, label: basename15(wanted) || wanted };
+  return { entry: null, path: wanted, label: basename17(wanted) || wanted };
 }
 async function renderVst3Stem({ plugin, notes, duration, out, manager, keyswitches, ccs, preset }) {
   const resolved = await resolvePlugin(plugin);
@@ -29446,6 +37339,160 @@ async function renderVst3Stem({ plugin, notes, duration, out, manager, keyswitch
     if (!manager) await own.shutdown().catch(() => {
     });
   }
+}
+
+// src/audio/ears-score-export.js
+init_paths();
+import { existsSync as existsSync17, mkdirSync as mkdirSync3, readFileSync as readFileSync13, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname16, join as join22, isAbsolute as isAbsolute10, resolve as resolve17 } from "node:path";
+var SCORE_EXPORT_KIND = "anyaudio-score-file-v1";
+var TRACK_SOURCE_FIELDS = ["source", "sourceKind", "preset", "presetName", "instrument", "program", "bank", "fallback", "vst3Fallback", "font"];
+function trackSourceInfo(track) {
+  const info = {};
+  for (const key of TRACK_SOURCE_FIELDS) {
+    const value = track?.[key];
+    if (value === void 0 || value === null || value === "") continue;
+    if (typeof value === "string") info[key] = value.trim();
+    else if (typeof value === "number" && Number.isFinite(value)) info[key] = value;
+    else if (typeof value === "boolean" && (key === "fallback" || key === "vst3Fallback")) info[key] = value;
+    else if (key === "instrument" && typeof value === "object" && !Array.isArray(value)) {
+      const picked = {};
+      for (const field of ["name", "program", "bank", "presetName"]) if (value[field] !== void 0) picked[field] = value[field];
+      if (Object.keys(picked).length) info[key] = picked;
+    }
+  }
+  for (const key of Object.keys(info)) if (info[key] === "") delete info[key];
+  return info;
+}
+function scoreRowsForEars(compiled, tracks = compiled.tracks) {
+  const rows = [];
+  const ledger = [];
+  for (const track of tracks) {
+    const raw = Array.isArray(track.notes) ? track.notes : [];
+    const drums = track.drums === true || track.kit === true;
+    const report = { name: String(track.name ?? ""), kind: drums ? "drums" : "melodic", raw: raw.length, covered: 0, unsupported: 0, unsupportedReasons: {}, written: 0 };
+    const notes = [];
+    const reject = (reason) => {
+      report.unsupported += 1;
+      report.unsupportedReasons[reason] = (report.unsupportedReasons[reason] ?? 0) + 1;
+    };
+    for (const note2 of raw) {
+      const start = Number(note2?.start ?? note2?.t);
+      const length = Number(note2?.duration ?? note2?.dur ?? note2?.d);
+      const midi = Number(note2?.midi ?? note2?.pitch ?? note2?.p);
+      if (!Number.isFinite(start) || start < 0) {
+        reject("\u5F00\u59CB\u65F6\u95F4\u65E0\u6548\u6216\u65E9\u4E8E 0");
+        continue;
+      }
+      if (!Number.isFinite(length) || length <= 0) {
+        reject("\u65F6\u503C\u65E0\u6548\u6216\u4E0D\u5927\u4E8E 0");
+        continue;
+      }
+      if (!Number.isFinite(midi) || !Number.isInteger(midi) || midi < 0 || midi > 127) {
+        reject("\u97F3\u9AD8\u4E0D\u662F 0\u2013127 \u7684\u6574\u6570 MIDI \u952E");
+        continue;
+      }
+      notes.push([
+        Number(start.toFixed(4)),
+        Number(length.toFixed(4)),
+        midi,
+        Math.max(1, Math.min(127, Math.round(Number(note2.velocity ?? note2.vel ?? 88))))
+      ]);
+    }
+    report.covered = raw.length - report.unsupported;
+    report.written = notes.length;
+    ledger.push(report);
+    rows.push({ name: report.name, ...trackSourceInfo(track), ...drums ? { drums: true } : {}, notes });
+  }
+  return {
+    kind: SCORE_EXPORT_KIND,
+    version: 1,
+    title: compiled.title ?? "untitled",
+    durationSec: Number(Number(compiled.durationSec ?? compiled.endSec ?? 0).toFixed(4)),
+    tracks: rows,
+    exportCoverage: {
+      raw: ledger.reduce((sum2, row) => sum2 + row.raw, 0),
+      covered: ledger.reduce((sum2, row) => sum2 + row.covered, 0),
+      written: ledger.reduce((sum2, row) => sum2 + row.written, 0),
+      unsupported: ledger.reduce((sum2, row) => sum2 + row.unsupported, 0),
+      tracks: ledger
+    }
+  };
+}
+function writeMusicAudit(workspaceRoot, projectId, compiled, { scoreTracks = null, stemNames = [] } = {}) {
+  const dir = projectDir(workspaceRoot, projectId);
+  const rel = `${SOURCES_DIR}/music-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.ears-score.json`;
+  const path6 = resolveInside(dir, rel, "ears score");
+  mkdirSync3(dirname16(path6), { recursive: true });
+  const tracks = compiled.tracks.filter((track) => !scoreTracks?.length || scoreTracks.includes(track.name));
+  const document2 = scoreRowsForEars(compiled, tracks);
+  writeFileSync3(path6, `${JSON.stringify(document2, null, 2)}
+`, "utf8");
+  return { path: path6, rel, document: document2 };
+}
+function scoreTrackFor(document2, entry, index) {
+  const tracks = document2?.tracks ?? [];
+  const byName = tracks.findIndex((track) => track.name === entry?.trackName);
+  if (byName >= 0) return { index: byName, name: tracks[byName].name };
+  if (index >= 0 && index < tracks.length) return { index, name: tracks[index].name };
+  return null;
+}
+function inspectMusicMaterials(workspaceRoot, projectId, attached = [], { score = null, scoreTracks = null, stems = false } = {}) {
+  const dir = projectDir(workspaceRoot, projectId);
+  const entries = attached.map((entry, index) => {
+    const audio = entry?.file ? resolveInside(dir, entry.file, "music material audio") : null;
+    return {
+      materialId: entry.materialId,
+      trackName: entry.trackName,
+      trackId: entry?.trackId ?? null,
+      clipId: entry?.clipId ?? null,
+      startSec: entry?.startSec ?? 0,
+      audio: audio && existsSync17(audio) ? audio : null,
+      audioFile: entry?.file ?? null,
+      kind: stems ? "stem" : "mix",
+      scoreTrack: stems ? scoreTrackFor(score?.document, entry, index) : null
+    };
+  });
+  const onDisk = entries.filter((entry) => entry.audio);
+  if (!score) return { entries, perform: [], coord: [], score: null, gaps: [{ reason: "\u6CA1\u6709\u53EF\u7528\u7684\u6838\u67E5\u8C31\u9762\uFF0C\u672C\u6B21\u6CA1\u6709\u751F\u6210\u6F14\u594F\u6838\u67E5\u8C03\u7528" }] };
+  const selected = score.document.tracks;
+  const performance = [];
+  const gaps = [];
+  for (const entry of entries) {
+    if (!entry.audio) {
+      gaps.push({ trackName: entry.trackName, materialId: entry.materialId, reason: `\u97F3\u9891\u6587\u4EF6\u4E0D\u5B58\u5728\uFF08${entry.audioFile ?? "\u672A\u8BB0\u5F55\u8DEF\u5F84"}\uFF09\uFF0C\u8FD9\u6761\u6CA1\u6709\u6838\u67E5` });
+      continue;
+    }
+    const forEntry = entry.kind === "mix" ? selected : selected.filter((track) => entry.scoreTrack ? track.name === entry.scoreTrack.name : track.name === entry.trackName);
+    if (!forEntry.length) {
+      gaps.push({ trackName: entry.trackName, materialId: entry.materialId, reason: `\u8FD9\u6761\u5206\u8F68\u5728\u6838\u67E5\u8C31\u9762\u91CC\u6CA1\u6709\u540C\u540D\u8F68\uFF08\u8C31\u9762\u6709\uFF1A${selected.map((track) => track.name).join(" / ")}\uFF09\uFF0C\u672A\u751F\u6210\u6838\u67E5\u8C03\u7528` });
+      continue;
+    }
+    const args = { input: entry.audio, tasks: ["perform"], score: score.path };
+    if (entry.kind === "stem" && Number.isFinite(entry.scoreTrack?.index)) args.scoreTracks = [entry.scoreTrack.name];
+    performance.push({
+      materialId: entry.materialId,
+      trackName: entry.trackName,
+      kind: entry.kind,
+      scoreTracks: forEntry.map((track) => track.name),
+      args,
+      note: entry.kind === "mix" ? "\u5355\u6761\u6DF7\u97F3\u5BF9\u6574\u4EFD\u8C31\uFF1A\u6838\u8D77\u97F3\u3001\u6F0F\u594F\u3001\u591A\u51FA\u8D77\u97F3\u3001\u6574\u4F53\u504F\u79FB\u4E0E\u6F02\u79FB\uFF1B\u6DF7\u97F3\u4E0D\u9010\u97F3\u5224\u97F3\u9AD8\u3002" : "\u8FD9\u6761\u5206\u8F68\u53EA\u5BF9\u5B83\u5728\u672C\u6B21\u5B9E\u9645\u6E32\u67D3\u7684\u58F0\u90E8\uFF1A\u5355\u8F68\u5BF9\u5355\u8F68\u624D\u9010\u97F3\u6838\u5BF9\u97F3\u9AD8\u3002"
+    });
+  }
+  const coord = onDisk.length >= 2 ? [{
+    sources: onDisk.map((entry) => ({ path: entry.audio, label: entry.trackName || entry.materialId })),
+    args: { tasks: ["coord"], lead: 0, sources: onDisk.map((entry) => ({ path: entry.audio, label: entry.trackName || entry.materialId })) },
+    note: "\u628A\u540C\u4E00\u6B21\u6E32\u67D3\u7684\u5404\u5206\u8F68\u539F\u6837\u586B\u8FDB sources\uFF1B\u7B2C\u4E00\u6761\u662F\u53C2\u8003\u58F0\u90E8\u3002\u53EA\u6BD4\u8F83\u8282\u594F\u9519\u4F4D\u4E0E\u6301\u7EED\u548C\u58F0\u51B2\u7A81\uFF0C\u9519\u4F4D\u4E0D\u7B49\u4E8E\u4EFB\u4F55\u4E00\u65B9\u6709\u9519\u3002"
+  }] : [];
+  const tracks = score.document.tracks.map((track) => ({ name: track.name, notes: track.notes.length, kind: track.drums ? "drums" : "melodic", ...trackSourceInfo(track) }));
+  const coverage = score.document.exportCoverage ?? null;
+  return {
+    entries,
+    perform: performance,
+    coord,
+    gaps,
+    score: { path: score.path, file: score.rel, kind: score.document.kind, durationSec: score.document.durationSec, tracks, sourceInfo: tracks.map(trackSourceInfo), coverage, exportCoverage: score.document.exportCoverage ?? null }
+  };
 }
 
 // src/tools/music.js
@@ -29534,7 +37581,7 @@ async function selectSources(compiled, { catalog = null, fonts = null, workspace
     }
     const explicit = vst3ById.get(source);
     if (explicit) {
-      if (!existsSync12(explicit.plugin)) {
+      if (!existsSync18(explicit.plugin)) {
         track.vst3 = null;
         track.vst3Fallback = true;
         track.source = "auto";
@@ -29612,11 +37659,11 @@ async function renderVst3TrackStem(track, { manager, sampleRate, durationSec, wo
   });
   let channels;
   try {
-    const wav = parseWav(await readFile15(out));
+    const wav = parseWav(await readFile19(out));
     channels = conformChannels(wav.channels, 2);
     if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   } finally {
-    await rm7(out, { force: true });
+    await rm10(out, { force: true });
   }
   channels = padOrTrim(channels, Math.ceil(durationSec * sampleRate));
   return {
@@ -29679,7 +37726,7 @@ async function renderMixedScore({ compiled, sf2Compiled, plan, vst3Tracks, sampl
 }
 var musicToolDefinition = finalizeTool({
   name: "anyaudio_music",
-  description: "Render an instrumental score to WAV in projectId. With stems:true each score track becomes a separate project track. Each track needs a source id from anyaudio_sources list. Use instrument for SoundFont (GM alias, program or {program,bank,name}), preset for VST3 (omit for its default). Drum kits use the default bank or font override. Score: {title, tracks:[{name,source,instrument,preset,gainDb,pan,reverb,drums,humanize:{timingMs,velocity},notes}], automation:[{track,controller,points:[[sec,value]]}]}. Up to 16 tracks. Notes: [startSec,durSec,pitch,velocity,art?] in seconds. Pitch accepts MIDI numbers, names like F#4, or arrays for chords. Velocity 1\u2013127 defaults to 88. VST3 articulations sus, pm, ls and hp require matching instrument support. Chord strum-down and strum-up work on either source with successive notes 18 ms apart. Object notes may set expr (CC11, 0\u2013127). It starts at 127, reaches each value at note end, and affects the whole channel. Simultaneous marks use the lower value. Each track's gainDb sets the level its stem is rendered at. Levels are measured as part of rendering. A gap over 12 dB below the loudest part triggers a warning. Subsequent playback gain lives on the project clip.",
+  description: "Render an instrumental score to WAV in projectId. With stems:true each score track becomes a separate project track. Each track needs a source id from anyaudio_sources list. Use instrument for SoundFont (GM alias, program or {program,bank,name}), preset for VST3 (omit for its default). Drum kits use the default bank or font override. Score: {title, tracks:[{name,source,instrument,preset,gainDb,pan,reverb,drums,humanize:{timingMs,velocity},notes}], automation:[{track,controller,points:[[sec,value]]}]}. Up to 16 tracks. Notes: [startSec,durSec,pitch,velocity,art?] in seconds. Pitch accepts MIDI numbers, names like F#4, or arrays for chords. Velocity 1\u2013127 defaults to 88. VST3 articulations sus, pm, ls and hp require matching instrument support. Chord strum-down and strum-up work on either source with successive notes 18 ms apart. Object notes may set expr (CC11, 0\u2013127). It starts at 127, reaches each value at note end, and affects the whole channel. Simultaneous marks use the lower value. Each track's gainDb sets the level its stem is rendered at. Levels are measured as part of rendering. A gap over 12 dB below the loudest part triggers a warning. Subsequent playback gain lives on the project clip. Keep scores concise: a chord array is one simultaneous chord; strum-down/strum-up expands it as staggered attacks. Write only the attacks you need; for sustained parts hold the note with duration, velocity and accents instead of retriggering every beat. Do not add expression curves just to save note count: CC automation and expr curves can expand to one control change per 50 ms, so use them sparingly only where shaping is essential. For quick folk arrangements use a sparse arpeggio skeleton or longer chord durations, not hundreds of repeated notes. For long scores, write the score JSON to a file in sections using your file editing tool, not the shell, and pass its path. For an unchanged passage already rendered, reuse its clip in the project (move, trim, or adjust clip gain/pan/fades) rather than re-rendering; there is no clip-copy operation, so write only genuinely new or changed short sections when another occurrence needs independent placement. There are no chord-name, automatic arpeggio or repeat directives; unsupported fields are ignored. Follow the requested duration, tempo and start/ending, including the needed tail; do not shorten the piece, use silent/empty tracks to pad it, or skip checks. The reply includes earScore (a compiled audit score usable by anyaudio_ears perform), stemFiles (track/material/clip/audio mapping), and earCalls with ready-to-use perform/coord arguments. For original music or a rearrangement, this render is not the final delivery by itself: before rendering the final file, run anyaudio_ears music on the actual audio for tempo and harmony, perform against earScore (use earCalls.perform; a mix checks the whole score, each real stem checks only its own part), and, only where stems:true produced at least two real stems, coord with earCalls.coord; when no coord call is returned, say there are no separate stems to compare rather than inventing one. After changes, resolve doubts and re-check whenever an issue is fixed or a checked part was changed, comparing the issue list. checkup measures levels only and does not replace these checks; if a model is missing or music is degraded to fixed-window harmony, name which check was skipped or lacks beats and keep the others. Do not claim a check ran unless its call actually returned.",
   parameters: {
     type: "object",
     properties: {
@@ -29720,11 +37767,19 @@ var musicToolDefinition = finalizeTool({
         vst3: { type: "array", items: { type: "object", additionalProperties: true } },
         tracks: { type: "array", items: { type: "object", additionalProperties: true } },
         stems: { type: "array", items: { type: "string" } },
+        stemFiles: { type: "array", items: { type: "object", additionalProperties: true } },
+        earScore: { type: "object", additionalProperties: true, description: "Compiled score exported for this render: path (.ears-score.json readable by anyaudio_ears perform), file, kind, durationSec, and tracks with note counts. Mix: all parts; stems: one entry per rendered stem." },
+        earFiles: { type: "array", items: { type: "object", additionalProperties: true }, description: "Each music audio on disk mapped to its material, track, clip and the score track it was rendered from (scoreTrack for stems)." },
+        earCalls: {
+          type: "object",
+          additionalProperties: true,
+          description: "Ready-to-call anyaudio_ears arguments generated from this render, not a record that the checks were run: perform is one entry per music material with input/score/scoreTracks/args (stems check only their own part, a mix checks the whole score); coord is [{ sources:[{path,label}], args }] only when stems:true produced at least two actual stem files. An empty coord array means no part-to-part coordination check was requested or possible; do not substitute a mix or a made-up track."
+        },
         warnings: { type: "array", items: { type: "string" } }
       }
     },
     render: textRenderer((args, value) => {
-      const fonts = value.fonts?.length ? value.fonts.map((font) => `${font.id}@+${font.offset} (${font.file})`).join(", ") : basename16(value.font ?? "");
+      const fonts = value.fonts?.length ? value.fonts.map((font) => `${font.id}@+${font.offset} (${font.file})`).join(", ") : basename18(value.font ?? "");
       const vst3 = value.vst3?.length ? value.vst3.map((entry) => `${entry.id} (${entry.name})`).join(", ") : "";
       const lines = [
         `Rendered ${value.durationSec.toFixed(2)}s @ ${value.sampleRate} Hz \u2192 ${value.file}`,
@@ -29734,13 +37789,20 @@ var musicToolDefinition = finalizeTool({
         describeTracks(value.tracks ?? [])
       ];
       if (value.stems?.length) lines.push(`Stems (relative levels kept): ${value.stems.join(", ")}`);
+      if (value.stemFiles?.length) lines.push(...value.stemFiles.map((entry) => `- stem ${entry.trackName}: ${entry.file} (material ${entry.materialId}, clip ${entry.clipId})`));
+      if (value.earScore) {
+        lines.push(`Ear audit score: ${value.earScore.path} (${value.earScore.tracks.map((track) => `${track.name}:${track.notes}`).join(", ")})`);
+        if (value.earCalls?.perform?.length) lines.push(`anyaudio_ears perform calls (${value.earCalls.perform.length}): ${value.earCalls.perform.map((call) => `${call.trackName} \u2192 ${call.args.scoreTracks?.join(", ") ?? "all tracks"}`).join("; ")}`);
+        if (value.earCalls?.coord?.length) lines.push(`anyaudio_ears coord call ready: earCalls.coord[0].args (${value.earCalls.coord[0].args.sources.map((source) => source.label).join(" / ")}); these calls have not run yet`);
+        else lines.push("anyaudio_ears coord: no call was prepared (stems:true is needed for at least two separate stems; a single mix cannot be checked as separate parts).");
+      }
       if (value.warnings?.length) lines.push(`Warnings:
 ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
       const placed = value.attached ?? [];
       lines.push(placed.length ? `In project ${value.projectId}: ${placed.map((entry) => `${entry.clipId} "${entry.trackName}" @ ${Number(entry.startSec).toFixed(2)}s`).join(", ")}` : `In project ${value.projectId}.`);
       if (value.delivered) lines.push(`Delivered copy: ${value.delivered}`);
       lines.push('Per-track levels above were measured during this render and are recorded in the material index \u2014 no second call is needed to see the balance. To change the balance, adjust the clip gain in the project (anyaudio_project, target:"clip", field:"gainDb"); do not render the score again.');
-      lines.push("Next: the project holds this music now \u2014 add narration and effects with their own projectId, then render the project for the finished file.");
+      lines.push(`This render is not yet the final deliverable. For original music or a rearrangement, check the actual audio with anyaudio_ears music for tempo and harmony, perform against earScore using earCalls.perform (a mix checks the whole score, each stem only its own part), and coord only when real stems were prepared; the earCalls above are inputs to call, not results. Before rendering the finished file, resolve doubts and re-check after every issue fixed or checked part changed, comparing the issue list. checkup measures levels only and does not replace these checks. If a model is missing or music is degraded to fixed-window harmony, name the skipped or degraded check and keep the others.`);
       return lines.join("\n");
     })
   },
@@ -29764,7 +37826,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
       const resolved = await resolveConfiguredDefault(config.music.font, { workspaceRoot });
       fontPath = resolved.path;
       if (resolved.stale) {
-        defaultNote = `the saved default sound source "${resolved.configured}" is no longer installed; used ${basename16(resolved.path)} instead \u2014 pick another default with anyaudio_sources action "use"`;
+        defaultNote = `the saved default sound source "${resolved.configured}" is no longer installed; used ${basename18(resolved.path)} instead \u2014 pick another default with anyaudio_sources action "use"`;
       }
     }
     const plan = await planFonts(mixed ? sf2Compiled : compiled, { workspaceRoot, fontPath });
@@ -29845,7 +37907,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
           stemFiles.push(attached2);
           stems.push(`${projectRel}/${attached2.file}`.replace(/\\/g, "/"));
         } finally {
-          await rm7(stemPath, { force: true });
+          await rm10(stemPath, { force: true });
         }
       } : null
     });
@@ -29866,8 +37928,18 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
       requested: args.output,
       stagedPath: written.path
     }));
-    await rm7(written.path, { force: true });
-    const primary = delivered ?? (attached[0]?.file ? join17(projectDir(workspaceRoot, projectId), attached[0].file) : null);
+    await rm10(written.path, { force: true });
+    const primary = delivered ?? (attached[0]?.file ? join23(projectDir(workspaceRoot, projectId), attached[0].file) : null);
+    const writtenNames = attached.map((entry) => entry.trackName);
+    let scoreAudit = null;
+    if (attached.length) {
+      try {
+        scoreAudit = writeMusicAudit(workspaceRoot, projectId, compiled);
+      } catch (error) {
+        compiled.warnings.push(`\u8033\u6735\u7528\u7684\u6838\u67E5\u8C31\u9762\u6CA1\u6709\u5199\u6210\uFF1A${error.message}`);
+      }
+    }
+    const earMaterial = scoreAudit ? inspectMusicMaterials(workspaceRoot, projectId, attached, { score: scoreAudit, stems: args.stems === true }) : null;
     const tracks = compiled.tracks.map((track) => {
       const assignment = plan.layout.get(track.name);
       const level = levels.get(track.name);
@@ -29942,6 +38014,20 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
       stems,
       stemsNormalized: false,
       attached,
+      stemFiles: attached.map((entry) => ({
+        materialId: entry.materialId,
+        file: relativeToWorkspace(workspaceRoot, join23(projectDir(workspaceRoot, projectId), entry.file)).replace(/\\/g, "/"),
+        absolutePath: join23(projectDir(workspaceRoot, projectId), entry.file),
+        trackId: entry.trackId,
+        trackName: entry.trackName,
+        clipId: entry.clipId,
+        startSec: entry.startSec
+      })),
+      ...earMaterial ? {
+        earScore: earMaterial.score,
+        earFiles: earMaterial.entries,
+        earCalls: { perform: earMaterial.perform, coord: earMaterial.coord }
+      } : {},
       warnings
     };
   }
@@ -30672,8 +38758,8 @@ function decodeMonoSamples(ffmpegCommand, file, { signal } = {}) {
 
 // src/tools/sfx.js
 init_wav();
-import { basename as basename17, dirname as dirname11, join as join18, resolve as resolve14 } from "node:path";
-import { mkdir as mkdir13, rm as rm8, stat as stat14, writeFile as writeFile12 } from "node:fs/promises";
+import { basename as basename19, dirname as dirname17, join as join24, resolve as resolve18 } from "node:path";
+import { mkdir as mkdir18, rm as rm11, stat as stat15, writeFile as writeFile16 } from "node:fs/promises";
 init_attach();
 init_paths();
 var SFX_TRACK_CATEGORY = { \u73AF\u5883\u97F3: "ambience", \u52A8\u6548: "foley", \u5176\u4ED6: "other" };
@@ -30703,10 +38789,10 @@ function installedFontPaths(fonts) {
 }
 var hashCache = /* @__PURE__ */ new Map();
 async function fontCalibration(fontId, fontPath) {
-  const recommended = findRecommendedByFile(basename17(fontPath));
+  const recommended = findRecommendedByFile(basename19(fontPath));
   let sha = null;
   try {
-    const info = await stat14(fontPath);
+    const info = await stat15(fontPath);
     const key = `${fontPath}:${info.size}:${info.mtimeMs}`;
     sha = hashCache.get(key) ?? null;
     if (!sha) {
@@ -30719,7 +38805,7 @@ async function fontCalibration(fontId, fontPath) {
   const expected = recommended?.sha256 ?? null;
   return {
     font: fontId,
-    file: basename17(fontPath),
+    file: basename19(fontPath),
     expected,
     actual: sha,
     match: expected && sha ? expected === sha : null,
@@ -30775,7 +38861,7 @@ async function renderPresetItem(item, { sampleRate, durationSec, paths, bankCach
 async function renderMaterials(args, projectId, items, { workspaceRoot, config, paths }) {
   const sampleRate = Math.round(seconds(args.sampleRate ?? config.sfx.sampleRate, config.sfx.sampleRate)) || config.sfx.sampleRate;
   const directory = scratchPath(workspaceRoot, `sfx-materials-${nowStamp()}`);
-  await mkdir13(directory, { recursive: true });
+  await mkdir18(directory, { recursive: true });
   const fallbackLength = Number.isFinite(Number(args.durationSec)) ? Number(args.durationSec) : null;
   const bankCache2 = /* @__PURE__ */ new Map();
   const usedFonts = /* @__PURE__ */ new Set();
@@ -30837,7 +38923,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           fadeOutSec: Number.isFinite(Number(item.fadeOutSec)) ? Number(item.fadeOutSec) : 0,
           findFfmpeg
         });
-        const projectCopy3 = join18(projectDir(workspaceRoot, projectId), attached3.file);
+        const projectCopy3 = join24(projectDir(workspaceRoot, projectId), attached3.file);
         materials.push({
           file: relativeToWorkspace(workspaceRoot, projectCopy3),
           absolutePath: projectCopy3,
@@ -30883,7 +38969,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           `"${sound.name}" lasts ${sound.durationSec.toFixed(2)}s; the clip uses the whole sound instead of padding it with silence`
         );
       }
-      const projectCopy2 = join18(projectDir(workspaceRoot, projectId), attached2.file);
+      const projectCopy2 = join24(projectDir(workspaceRoot, projectId), attached2.file);
       materials.push({
         file: relativeToWorkspace(workspaceRoot, projectCopy2),
         absolutePath: projectCopy2,
@@ -30929,7 +39015,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       while (taken.has(name)) name = `${String(index + 1).padStart(2, "0")}-${slug}-${suffix++}.wav`;
     }
     taken.add(name);
-    const written = await writeWavFile(join18(directory, name), channels, sampleRate);
+    const written = await writeWavFile(join24(directory, name), channels, sampleRate);
     const category = entry ? categoryOf({ group: entry.group }) : categoryOf({ type: item.type ?? item.name });
     const label = entry ? `${entry.name}\uFF08${entry.zh}\uFF09` : String(item.type ?? item.name);
     const wantedStart = Number(item.startSec ?? item.start ?? args.startSec);
@@ -30950,7 +39036,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       peakDb,
       rmsDb
     });
-    const projectCopy = join18(projectDir(workspaceRoot, projectId), attached.file);
+    const projectCopy = join24(projectDir(workspaceRoot, projectId), attached.file);
     materials.push({
       file: relativeToWorkspace(workspaceRoot, projectCopy),
       absolutePath: projectCopy,
@@ -30973,7 +39059,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   if (args.peakDb !== void 0 && args.peakDb !== null) {
     warnings.push("materials mode keeps raw levels; peakDb is ignored because normalising each file separately would change the relative balance between effects");
   }
-  const manifestPath = join18(directory, "manifest.json");
+  const manifestPath = join24(directory, "manifest.json");
   const manifest = {
     mode: "materials",
     sampleRate,
@@ -30995,15 +39081,15 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   let deliveredDir = null;
   if (typeof args.output === "string" && args.output.trim()) {
     const requested = args.output.trim();
-    deliveredDir = requested.toLowerCase().endsWith(".wav") ? dirname11(resolveOutputPath({ workspaceRoot, requested, defaultName: "x.wav" })) : resolveOutputPath({ workspaceRoot, requested, defaultName: "." });
-    if (resolve14(deliveredDir) !== resolve14(directory)) {
+    deliveredDir = requested.toLowerCase().endsWith(".wav") ? dirname17(resolveOutputPath({ workspaceRoot, requested, defaultName: "x.wav" })) : resolveOutputPath({ workspaceRoot, requested, defaultName: "." });
+    if (resolve18(deliveredDir) !== resolve18(directory)) {
       for (const entry of materials) {
-        await deliverCopy(entry.absolutePath, join18(deliveredDir, basename17(entry.absolutePath)));
+        await deliverCopy(entry.absolutePath, join24(deliveredDir, basename19(entry.absolutePath)));
       }
-      await deliverCopy(manifestPath, join18(deliveredDir, "manifest.json"));
+      await deliverCopy(manifestPath, join24(deliveredDir, "manifest.json"));
     }
   }
-  await rm8(directory, { recursive: true, force: true });
+  await rm11(directory, { recursive: true, force: true });
   return {
     ok: true,
     projectId,
@@ -31011,7 +39097,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
     ...deliveredDir ? {
       deliveredDirectory: relativeToWorkspace(workspaceRoot, deliveredDir),
       deliveredDirectoryAbsolutePath: deliveredDir,
-      manifest: relativeToWorkspace(workspaceRoot, join18(deliveredDir, "manifest.json"))
+      manifest: relativeToWorkspace(workspaceRoot, join24(deliveredDir, "manifest.json"))
     } : {},
     sampleRate,
     materials,
@@ -31059,7 +39145,7 @@ async function inspectSounds(names, { exec, withImages }) {
     };
     if (withImages && ffmpeg && attachmentService && pictures < pictureBudget && sound.type !== "ambience") {
       try {
-        const samples = await decodeMonoSamples(ffmpeg.command, join18(pack.dir, sound.file), { signal: exec?.signal });
+        const samples = await decodeMonoSamples(ffmpeg.command, join24(pack.dir, sound.file), { signal: exec?.signal });
         const png = drawWaveform({ samples });
         const ref = await attachmentService.saveImage({
           data: png,
@@ -31325,24 +39411,24 @@ var sfxToolDefinition = finalizeTool({
 
 // src/tools/sing.js
 init_wav();
-import { readFile as readFile16, rm as rm9, mkdir as mkdir14 } from "node:fs/promises";
-import { basename as basename18, join as join20 } from "node:path";
+import { readFile as readFile20, rm as rm12, mkdir as mkdir19 } from "node:fs/promises";
+import { basename as basename20, join as join26 } from "node:path";
 init_attach();
 init_paths();
 
 // src/audio/singing-process.js
-import { spawn as spawn9 } from "node:child_process";
-import { existsSync as existsSync13, statSync as statSync5 } from "node:fs";
+import { spawn as spawn10 } from "node:child_process";
+import { existsSync as existsSync19, statSync as statSync6 } from "node:fs";
 init_storage();
-import { dirname as dirname12, isAbsolute as isAbsolute7, join as join19, resolve as resolve15 } from "node:path";
+import { dirname as dirname18, isAbsolute as isAbsolute11, join as join25, resolve as resolve19 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 var DEFAULT_IDLE_SEC2 = 60;
 var DEFAULT_VOICEBANK = "Qixuan_v2.7.0_DiffSinger_OpenUtau";
 var READY_TIMEOUT_MS2 = 12e4;
 var SING_TIMEOUT_MS = 6e5;
 var STDIO2 = ["pipe", "pipe", "inherit"];
-var here3 = dirname12(fileURLToPath4(import.meta.url));
-var DEFAULT_WORKER3 = resolve15(here3, "..", "..", "engine", "worker.py");
+var here3 = dirname18(fileURLToPath4(import.meta.url));
+var DEFAULT_WORKER3 = resolve19(here3, "..", "..", "engine", "worker.py");
 var SingingProcessError = class extends Error {
   constructor(message, { code = "SINGING_ERROR", kind = "infer" } = {}) {
     super(message);
@@ -31353,16 +39439,16 @@ var SingingProcessError = class extends Error {
 };
 function envPath2(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve15(value.trim()) : null;
+  return value && value.trim() ? resolve19(value.trim()) : null;
 }
 function resolveSingingConfig(options = {}) {
   const injected = Boolean(options.command || options.args);
   const root2 = envPath2("ANYAUDIO_SINGING_DIR") ?? storagePath("singing");
   const requestedBank = options.voicebank ?? (process.env.ANYAUDIO_SINGING_VOICEBANK || DEFAULT_VOICEBANK);
-  const bareName = !isAbsolute7(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
-  const voicebank = bareName ? join19(root2, "voicebank", requestedBank) : resolve15(requestedBank);
+  const bareName = !isAbsolute11(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
+  const voicebank = bareName ? join25(root2, "voicebank", requestedBank) : resolve19(requestedBank);
   const worker = options.worker ?? envPath2("ANYAUDIO_SINGING_WORKER") ?? DEFAULT_WORKER3;
-  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join19(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
+  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join25(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
   const device = ["auto", "cpu", "cuda"].includes(options.device) ? options.device : "auto";
   const idleSec = Number.isFinite(Number(options.idleSec)) ? Number(options.idleSec) : DEFAULT_IDLE_SEC2;
   const idleMs = Math.max(100, Number.isFinite(Number(options.idleMs)) ? Number(options.idleMs) : idleSec * 1e3);
@@ -31384,20 +39470,20 @@ function resolveSingingConfig(options = {}) {
 }
 function validateConfig2(config) {
   if (config.injected) return;
-  const looksLikePath3 = isAbsolute7(config.command) || config.command.includes("/") || config.command.includes("\\");
-  if (looksLikePath3 && !existsSync13(config.command)) {
+  const looksLikePath3 = isAbsolute11(config.command) || config.command.includes("/") || config.command.includes("\\");
+  if (looksLikePath3 && !existsSync19(config.command)) {
     throw new SingingProcessError(
       `Singing runtime not found: ${config.command}. Install the singing engine first (Settings \u2192 AnyAudio \u2192 Singing).`,
       { code: "ENV_MISSING" }
     );
   }
-  if (!existsSync13(config.voicebank) || !statSync5(config.voicebank).isDirectory()) {
+  if (!existsSync19(config.voicebank) || !statSync6(config.voicebank).isDirectory()) {
     throw new SingingProcessError(
       `Voicebank not found: ${config.voicebank}. Install a voicebank in Settings \u2192 AnyAudio \u2192 Singing first.`,
       { code: "VOICEBANK_MISSING" }
     );
   }
-  if (!existsSync13(config.worker)) {
+  if (!existsSync19(config.worker)) {
     throw new SingingProcessError(`Singing worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
   }
 }
@@ -31517,7 +39603,7 @@ var SingingProcess = class _SingingProcess {
       }
       let child;
       try {
-        child = spawn9(config.command, config.args, { stdio: STDIO2, windowsHide: true });
+        child = spawn10(config.command, config.args, { stdio: STDIO2, windowsHide: true });
       } catch (err) {
         rejectStart(new SingingProcessError(`Cannot spawn singing worker: ${err.message}`, { code: "SPAWN_FAILED" }));
         return;
@@ -31632,7 +39718,7 @@ var SingingProcess = class _SingingProcess {
     if (!child?.pid) return;
     if (process.platform === "win32") {
       try {
-        const killer = spawn9("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        const killer = spawn10("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
           windowsHide: true,
           stdio: "ignore"
         });
@@ -31757,7 +39843,7 @@ function splitPhrasePlans(notes) {
   });
 }
 async function readWavMono(path6) {
-  const wav = parseWav(await readFile16(path6));
+  const wav = parseWav(await readFile20(path6));
   const mono = new Float32Array(wav.frames);
   for (let i = 0; i < wav.frames; i++) {
     let sum2 = 0;
@@ -31782,7 +39868,7 @@ var singToolDefinition = finalizeTool({
       },
       earsJob: {
         type: "string",
-        description: "Folder name of a completed anyaudio_ears score under .anyaudio/ears/ in this workspace. No paths or .. segments. Uses the recorded phrase breaks and skips lyric-less interludes."
+        description: "Folder name (legacy flat job) or relative directory path (using /) of a completed anyaudio_ears score under .anyaudio/ears/ in this workspace, exactly as returned in earsJob. No absolute paths or .. segments. Uses the recorded phrase breaks and skips lyric-less interludes."
       },
       lyricEdits: {
         type: "array",
@@ -31914,7 +40000,7 @@ var singToolDefinition = finalizeTool({
     const startSec = Number.isFinite(Number(args.startSec)) && Number(args.startSec) >= 0 ? Number(args.startSec) : 0;
     const stamp = nowStamp();
     const scratchDir2 = scratchPath(workspaceRoot, `singing-${stamp}`);
-    await mkdir14(scratchDir2, { recursive: true });
+    await mkdir19(scratchDir2, { recursive: true });
     const manager = processFactory({ device, voicebank });
     const chunks = [];
     const phraseInfo = [];
@@ -31924,7 +40010,7 @@ var singToolDefinition = finalizeTool({
       for (let index = 0; index < plans.length; index++) {
         const plan = plans[index];
         const phrase = plan.notes;
-        const out = join20(scratchDir2, `phrase-${index + 1}.wav`);
+        const out = join26(scratchDir2, `phrase-${index + 1}.wav`);
         let result;
         try {
           result = await manager.sing({
@@ -32002,7 +40088,7 @@ var singToolDefinition = finalizeTool({
       materialDurationSec: durationSec,
       durationSec
     });
-    const target = join20(scratchDir2, `sing-${stamp}.wav`);
+    const target = join26(scratchDir2, `sing-${stamp}.wav`);
     await writeWavFile(target, pcm, sampleRate, 16);
     const trackName = typeof args.trackName === "string" && args.trackName.trim() ? args.trackName.trim() : "\u6F14\u5531";
     const attached = await attachMaterialFile(workspaceRoot, projectId, target, {
@@ -32027,8 +40113,8 @@ var singToolDefinition = finalizeTool({
       requested: args.output,
       stagedPath: target
     }));
-    const projectCopy = join20(projectDir(workspaceRoot, projectId), attached.file);
-    await rm9(scratchDir2, { recursive: true, force: true });
+    const projectCopy = join26(projectDir(workspaceRoot, projectId), attached.file);
+    await rm12(scratchDir2, { recursive: true, force: true });
     return {
       ok: true,
       projectId,
@@ -32058,8 +40144,8 @@ var singToolDefinition = finalizeTool({
 });
 
 // src/tools/sources.js
-import { readdir as readdir8, stat as stat15 } from "node:fs/promises";
-import { extname as extname6, join as join21 } from "node:path";
+import { readdir as readdir9, stat as stat16 } from "node:fs/promises";
+import { extname as extname8, join as join27 } from "node:path";
 
 // src/audio/sources.js
 var SOURCE_KINDS = /* @__PURE__ */ new Map();
@@ -32117,13 +40203,13 @@ function groupInstruments() {
 }
 async function legacyProjectFonts(workspaceRoot) {
   if (!workspaceRoot) return [];
-  const dir = join21(workspaceRoot, ".anyaudio", "fonts");
-  const names = await readdir8(dir).catch(() => []);
+  const dir = join27(workspaceRoot, ".anyaudio", "fonts");
+  const names = await readdir9(dir).catch(() => []);
   const found = [];
   for (const name of names) {
-    if (!FONT_EXTENSIONS.has(extname6(name).toLowerCase())) continue;
-    const info = await stat15(join21(dir, name)).catch(() => null);
-    if (info?.isFile()) found.push({ name, path: join21(dir, name), bytes: info.size });
+    if (!FONT_EXTENSIONS.has(extname8(name).toLowerCase())) continue;
+    const info = await stat16(join27(dir, name)).catch(() => null);
+    if (info?.isFile()) found.push({ name, path: join27(dir, name), bytes: info.size });
   }
   return found;
 }
@@ -32424,863 +40510,20 @@ init_schema();
 init_store();
 init_materials();
 init_import();
-import { isAbsolute as isAbsolute8, resolve as resolve16 } from "node:path";
-
-// src/project/render.js
-import { mkdir as mkdir16, readFile as readFile17, rm as rm10, writeFile as writeFile13 } from "node:fs/promises";
-import { dirname as dirname14 } from "node:path";
-
-// src/audio/fx.js
-var FX_TYPES2 = ["eq", "compressor", "limiter", "reverb", "delay", "duck", "pitch"];
-var TAILED_FX = /* @__PURE__ */ new Set(["reverb", "delay"]);
-function needsTail(chain) {
-  return (chain ?? []).some((fx) => TAILED_FX.has(fx?.type));
-}
-var MAX_FX_PER_CHAIN2 = 8;
-var MAX_EQ_BANDS2 = 6;
-function defaultFx(type) {
-  switch (type) {
-    case "eq":
-      return { type: "eq", bands: [{ type: "peaking", freqHz: 1e3, gainDb: 0, q: 1 }] };
-    case "compressor":
-      return { type: "compressor", thresholdDb: -18, ratio: 3, attackSec: 0.01, releaseSec: 0.12, kneeDb: 6, makeupDb: 0 };
-    case "limiter":
-      return { type: "limiter", ceilingDb: -1, releaseSec: 0.08 };
-    case "reverb":
-      return { type: "reverb", roomSize: 0.6, damping: 0.4, wet: 0.28, dry: 0.85, width: 0.8 };
-    case "delay":
-      return { type: "delay", timeSec: 0.28, feedback: 0.3, wet: 0.22, dry: 0.85, pingPong: false };
-    case "duck":
-      return { type: "duck", sourceTrackId: "", targetDb: -9, thresholdDb: -42, attackSec: 0.12, releaseSec: 0.4 };
-    case "pitch":
-      return { type: "pitch", rate: 1, pitchSemitones: 0, preservePitch: false };
-    default:
-      throw new Error(`unknown effect type "${type}"; use ${FX_TYPES2.join(", ")}`);
-  }
-}
-function num(value, fallback) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-function clamp2(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-function resolveFx(fx) {
-  const base = defaultFx(fx?.type);
-  switch (base.type) {
-    case "eq": {
-      const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS2) : base.bands;
-      return {
-        type: "eq",
-        bands: bands.map((band) => {
-          const type = ["peaking", "lowshelf", "highshelf"].includes(band?.type) ? band.type : "peaking";
-          return {
-            type,
-            freqHz: clamp2(num(band?.freqHz, 1e3), 20, 2e4),
-            gainDb: clamp2(num(band?.gainDb, 0), -24, 24),
-            q: clamp2(num(band?.q, 1), 0.1, 18)
-          };
-        })
-      };
-    }
-    case "compressor":
-      return {
-        type: "compressor",
-        thresholdDb: clamp2(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-        ratio: clamp2(num(fx?.ratio, base.ratio), 1, 20),
-        attackSec: clamp2(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-        releaseSec: clamp2(num(fx?.releaseSec, base.releaseSec), 0.01, 2),
-        kneeDb: clamp2(num(fx?.kneeDb, base.kneeDb), 0, 40),
-        makeupDb: clamp2(num(fx?.makeupDb, base.makeupDb), -24, 24)
-      };
-    case "limiter":
-      return {
-        type: "limiter",
-        ceilingDb: clamp2(num(fx?.ceilingDb, base.ceilingDb), -12, 0),
-        releaseSec: clamp2(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
-      };
-    case "reverb":
-      return {
-        type: "reverb",
-        roomSize: clamp2(num(fx?.roomSize, base.roomSize), 0, 1),
-        damping: clamp2(num(fx?.damping, base.damping), 0, 1),
-        wet: clamp2(num(fx?.wet, base.wet), 0, 1),
-        dry: clamp2(num(fx?.dry, base.dry), 0, 1),
-        width: clamp2(num(fx?.width, base.width), 0, 1)
-      };
-    case "delay":
-      return {
-        type: "delay",
-        timeSec: clamp2(num(fx?.timeSec, base.timeSec), 0.01, 2),
-        feedback: clamp2(num(fx?.feedback, base.feedback), 0, 0.95),
-        wet: clamp2(num(fx?.wet, base.wet), 0, 1),
-        dry: clamp2(num(fx?.dry, base.dry), 0, 1),
-        pingPong: fx?.pingPong === true
-      };
-    case "duck":
-      return {
-        type: "duck",
-        sourceTrackId: typeof fx?.sourceTrackId === "string" ? fx.sourceTrackId.trim() : "",
-        targetDb: clamp2(num(fx?.targetDb, base.targetDb), -40, 0),
-        thresholdDb: clamp2(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-        attackSec: clamp2(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-        releaseSec: clamp2(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
-      };
-    case "pitch":
-      return {
-        type: "pitch",
-        rate: clamp2(num(fx?.rate, 1), 0.25, 4),
-        pitchSemitones: clamp2(num(fx?.pitchSemitones, 0), -12, 12),
-        preservePitch: fx?.preservePitch === true
-      };
-    default:
-      throw new Error(`unknown effect type "${fx?.type}"`);
-  }
-}
-function resolveChain(chain) {
-  if (!Array.isArray(chain)) return [];
-  return chain.slice(0, MAX_FX_PER_CHAIN2).map((fx) => resolveFx(fx));
-}
-function biquadCoefficients(band, sampleRate) {
-  const freq = clamp2(num(band?.freqHz, 1e3), 20, Math.min(2e4, sampleRate / 2 - 1));
-  const gainDb = clamp2(num(band?.gainDb, 0), -24, 24);
-  const q = clamp2(num(band?.q, 1), 0.1, 18);
-  const A = 10 ** (gainDb / 40);
-  const w0 = 2 * Math.PI * freq / sampleRate;
-  const cos = Math.cos(w0);
-  const sin = Math.sin(w0);
-  const alpha = sin / (2 * q);
-  let b0;
-  let b1;
-  let b2;
-  let a0;
-  let a1;
-  let a2;
-  switch (band?.type) {
-    case "lowshelf": {
-      const sqrtA = Math.sqrt(A);
-      const twoSqrtAAlpha = 2 * sqrtA * alpha;
-      b0 = A * (A + 1 - (A - 1) * cos + twoSqrtAAlpha);
-      b1 = 2 * A * (A - 1 - (A + 1) * cos);
-      b2 = A * (A + 1 - (A - 1) * cos - twoSqrtAAlpha);
-      a0 = A + 1 + (A - 1) * cos + twoSqrtAAlpha;
-      a1 = -2 * (A - 1 + (A + 1) * cos);
-      a2 = A + 1 + (A - 1) * cos - twoSqrtAAlpha;
-      break;
-    }
-    case "highshelf": {
-      const sqrtA = Math.sqrt(A);
-      const twoSqrtAAlpha = 2 * sqrtA * alpha;
-      b0 = A * (A + 1 + (A - 1) * cos + twoSqrtAAlpha);
-      b1 = -2 * A * (A - 1 + (A + 1) * cos);
-      b2 = A * (A + 1 + (A - 1) * cos - twoSqrtAAlpha);
-      a0 = A + 1 - (A - 1) * cos + twoSqrtAAlpha;
-      a1 = 2 * (A - 1 - (A + 1) * cos);
-      a2 = A + 1 - (A - 1) * cos - twoSqrtAAlpha;
-      break;
-    }
-    default: {
-      b0 = 1 + alpha * A;
-      b1 = -2 * cos;
-      b2 = 1 - alpha * A;
-      a0 = 1 + alpha / A;
-      a1 = -2 * cos;
-      a2 = 1 - alpha / A;
-    }
-  }
-  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
-}
-function applyBiquad(channels, coefficients) {
-  const { b0, b1, b2, a1, a2 } = coefficients;
-  for (let channel = 0; channel < channels.length; channel++) {
-    const data = channels[channel];
-    let x1 = 0;
-    let x2 = 0;
-    let y1 = 0;
-    let y2 = 0;
-    for (let i = 0; i < data.length; i++) {
-      const x0 = data[i];
-      const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-      x2 = x1;
-      x1 = x0;
-      y2 = y1;
-      y1 = y0;
-      data[i] = y0;
-    }
-  }
-  return channels;
-}
-function applyEq(channels, sampleRate, fx) {
-  const resolved = resolveFx(fx);
-  let out = channels;
-  for (const band of resolved.bands) {
-    if (!band.gainDb) continue;
-    out = applyBiquad(out, biquadCoefficients(band, sampleRate));
-  }
-  return out;
-}
-function peakEnvelope(channels, attackSec, releaseSec, sampleRate) {
-  const frames = channels[0].length;
-  const env = new Float32Array(frames);
-  const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
-  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
-  let value = 0;
-  for (let i = 0; i < frames; i++) {
-    const current = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
-    const coefficient = current > value ? attack : release;
-    value = coefficient * value + (1 - coefficient) * current;
-    env[i] = value;
-  }
-  return env;
-}
-function compressorCurve(levelDb, { thresholdDb, ratio, kneeDb }) {
-  const knee = Math.max(0, kneeDb);
-  if (knee > 0 && levelDb > thresholdDb - knee / 2 && levelDb < thresholdDb + knee / 2) {
-    const delta = levelDb - thresholdDb + knee / 2;
-    return levelDb + (1 / ratio - 1) * delta * delta / (2 * knee);
-  }
-  if (levelDb <= thresholdDb - knee / 2) return levelDb;
-  return thresholdDb + (levelDb - thresholdDb) / ratio;
-}
-function applyCompressor(channels, sampleRate, fx) {
-  const resolved = resolveFx(fx);
-  const env = peakEnvelope(channels, resolved.attackSec, resolved.releaseSec, sampleRate);
-  const makeup = 10 ** (resolved.makeupDb / 20);
-  for (let channel = 0; channel < channels.length; channel++) {
-    const data = channels[channel];
-    for (let i = 0; i < data.length; i++) {
-      const levelDb = 20 * Math.log10(env[i] + 1e-9);
-      const outDb = compressorCurve(levelDb, resolved);
-      data[i] *= 10 ** ((outDb - levelDb) / 20) * makeup;
-    }
-  }
-  return channels;
-}
-function applyLimiter(channels, sampleRate, fx) {
-  const resolved = resolveFx(fx);
-  const ceiling = 10 ** (resolved.ceilingDb / 20);
-  const release = Math.exp(-1 / Math.max(1, resolved.releaseSec * sampleRate));
-  let gain = 1;
-  const frames = channels[0].length;
-  for (let i = 0; i < frames; i++) {
-    const peak = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
-    const wanted = peak > ceiling ? ceiling / peak : 1;
-    gain = wanted < gain ? wanted : release * gain + (1 - release) * wanted;
-    if (gain > 1) gain = 1;
-    channels[0][i] *= gain;
-    if (channels[1]) channels[1][i] *= gain;
-  }
-  return channels;
-}
-var COMB_TUNING = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
-var ALLPASS_TUNING = [556, 441, 341, 225];
-var STEREO_SPREAD = 23;
-var FIXED_GAIN = 0.015;
-function createReverbProcessor(sampleRate, fx) {
-  const resolved = resolveFx(fx);
-  const scale = sampleRate / 44100;
-  const feedback = resolved.roomSize * 0.28 + 0.7;
-  const damp1 = resolved.damping * 0.4;
-  const damp2 = 1 - damp1;
-  const wet1 = resolved.wet * (resolved.width / 2 + 0.5);
-  const wet2 = resolved.wet * ((1 - resolved.width) / 2);
-  const dry = resolved.dry;
-  const makeBank = (offset) => ({
-    combs: COMB_TUNING.map((tuning) => ({
-      buffer: new Float32Array(Math.max(1, Math.round((tuning + offset) * scale))),
-      index: 0,
-      store: 0
-    })),
-    allpasses: ALLPASS_TUNING.map((tuning) => ({
-      buffer: new Float32Array(Math.max(1, Math.round((tuning + offset) * scale))),
-      index: 0
-    }))
-  });
-  const left = makeBank(0);
-  const right = makeBank(STEREO_SPREAD);
-  const runBank = (bank, inputLeft, inputRight, output, count) => {
-    for (let i = 0; i < count; i++) {
-      const input = (inputLeft[i] + inputRight[i]) * FIXED_GAIN;
-      let sample = 0;
-      for (const comb of bank.combs) {
-        const buffer = comb.buffer;
-        const index = comb.index;
-        const stored = buffer[index];
-        comb.store = stored * damp2 + comb.store * damp1;
-        buffer[index] = input + comb.store * feedback;
-        comb.index = index + 1 >= buffer.length ? 0 : index + 1;
-        sample += stored;
-      }
-      for (const allpass of bank.allpasses) {
-        const buffer = allpass.buffer;
-        const index = allpass.index;
-        const stored = buffer[index];
-        buffer[index] = sample + stored * 0.5;
-        allpass.index = index + 1 >= buffer.length ? 0 : index + 1;
-        sample = stored - sample;
-      }
-      output[i] = sample;
-    }
-  };
-  let wetLeft = new Float32Array(128);
-  let wetRight = new Float32Array(128);
-  return {
-    /**
-     * Process one block in place. Blocks may be any length; state carries over, so
-     * a 128-frame worklet block and one 15-minute buffer give the same result.
-     */
-    process(channels, frames = channels[0].length) {
-      if (wetLeft.length < frames) {
-        wetLeft = new Float32Array(frames);
-        wetRight = new Float32Array(frames);
-      }
-      const inputLeft = channels[0];
-      const inputRight = channels[1] ?? channels[0];
-      runBank(left, inputLeft, inputRight, wetLeft, frames);
-      runBank(right, inputLeft, inputRight, wetRight, frames);
-      for (let i = 0; i < frames; i++) {
-        const dryLeft = inputLeft[i] * dry;
-        const dryRight = inputRight[i] * dry;
-        channels[0][i] = dryLeft + wetLeft[i] * wet1 + wetRight[i] * wet2;
-        if (channels[1]) channels[1][i] = dryRight + wetRight[i] * wet1 + wetLeft[i] * wet2;
-      }
-      return channels;
-    }
-  };
-}
-function applyReverb(channels, sampleRate, fx) {
-  return createReverbProcessor(sampleRate, fx).process(channels);
-}
-function applyDelay(channels, sampleRate, fx) {
-  const resolved = resolveFx(fx);
-  const delayFrames = Math.max(1, Math.round(resolved.timeSec * sampleRate));
-  const frames = channels[0].length;
-  const leftLine = new Float32Array(frames + delayFrames);
-  const rightLine = new Float32Array(frames + delayFrames);
-  const dryLeft = Float32Array.from(channels[0]);
-  const dryRight = Float32Array.from(channels[1] ?? channels[0]);
-  for (let i = 0; i < frames; i++) {
-    const readLeft = leftLine[i];
-    const readRight = rightLine[i];
-    const inLeft = dryLeft[i];
-    const inRight = dryRight[i];
-    leftLine[i + delayFrames] = resolved.pingPong ? inLeft + readRight * resolved.feedback : inLeft + readLeft * resolved.feedback;
-    rightLine[i + delayFrames] = resolved.pingPong ? inRight + readLeft * resolved.feedback : inRight + readRight * resolved.feedback;
-    channels[0][i] = inLeft * resolved.dry + readLeft * resolved.wet;
-    if (channels[1]) channels[1][i] = inRight * resolved.dry + readRight * resolved.wet;
-  }
-  return channels;
-}
-function buildDuckCurve(envelope2, sampleRate, { targetDb = -9, thresholdDb = -42, attackSec = 0.12, releaseSec = 0.4 } = {}) {
-  const frames = envelope2.length;
-  const curve = new Float32Array(frames);
-  const targetGain = 10 ** (targetDb / 20);
-  const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
-  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
-  let current = 1;
-  for (let i = 0; i < frames; i++) {
-    const db = 20 * Math.log10(envelope2[i] + 1e-9);
-    let wanted = 1;
-    if (db > thresholdDb) {
-      const amount = Math.min(1, (db - thresholdDb) / 20);
-      wanted = targetGain ** amount;
-    }
-    const coefficient = wanted < current ? attack : release;
-    current = coefficient * current + (1 - coefficient) * wanted;
-    curve[i] = current;
-  }
-  return curve;
-}
-function monoEnvelope(channels) {
-  const frames = channels[0].length;
-  const env = new Float32Array(frames);
-  for (let i = 0; i < frames; i++) {
-    env[i] = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
-  }
-  return env;
-}
-function applyDuck(channels, sampleRate, fx, envelope2) {
-  const resolved = resolveFx(fx);
-  if (!envelope2 || envelope2.length === 0) return channels;
-  const curve = buildDuckCurve(envelope2, sampleRate, resolved);
-  const frames = Math.min(channels[0].length, curve.length);
-  for (let i = 0; i < frames; i++) {
-    channels[0][i] *= curve[i];
-    if (channels[1]) channels[1][i] *= curve[i];
-  }
-  return channels;
-}
-function pitchFactor(fx) {
-  const resolved = resolveFx(fx);
-  return clamp2(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
-}
-function resampleChannels(channels, factor) {
-  const frames = channels[0].length;
-  const outFrames = Math.max(1, Math.round(frames / factor));
-  return channels.map((source) => {
-    const out = new Float32Array(outFrames);
-    for (let i = 0; i < outFrames; i++) {
-      const position = i * factor;
-      const index = Math.floor(position);
-      const frac = position - index;
-      const a = source[Math.min(index, source.length - 1)] ?? 0;
-      const b = source[Math.min(index + 1, source.length - 1)] ?? a;
-      out[i] = a + (b - a) * frac;
-    }
-    return out;
-  });
-}
-function stretchChannels(channels, factor) {
-  const frames = channels[0].length;
-  const outFrames = Math.max(1, Math.round(frames / factor));
-  const grain = Math.max(64, Math.round(0.06 * 44100));
-  const hopOut = Math.floor(grain / 2);
-  const window2 = new Float32Array(grain);
-  for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
-  return channels.map((source) => {
-    const out = new Float32Array(outFrames);
-    const weight = new Float32Array(outFrames);
-    for (let start = 0; start < outFrames; start += hopOut) {
-      const sourceStart = Math.round(start * factor);
-      for (let i = 0; i < grain; i++) {
-        const target = start + i;
-        if (target >= outFrames) break;
-        const from = sourceStart + i;
-        if (from >= source.length) break;
-        out[target] += source[from] * window2[i];
-        weight[target] += window2[i];
-      }
-    }
-    for (let i = 0; i < outFrames; i++) if (weight[i] > 1e-6) out[i] /= weight[i];
-    return out;
-  });
-}
-function applyPitch(channels, sampleRate, fx, { preserveLength = false } = {}) {
-  const resolved = resolveFx(fx);
-  const factor = pitchFactor(resolved);
-  if (Math.abs(factor - 1) < 1e-9) return channels;
-  let out = resolved.preservePitch ? stretchChannels(channels, factor) : resampleChannels(channels, factor);
-  if (preserveLength) {
-    const target = channels[0].length;
-    out = out.map((source) => {
-      if (source.length === target) return source;
-      const fitted = new Float32Array(target);
-      fitted.set(source.subarray(0, Math.min(source.length, target)));
-      return fitted;
-    });
-  }
-  return out;
-}
-function applyFxChain(channels, sampleRate, chain, context = {}) {
-  const resolved = resolveChain(chain);
-  if (resolved.length === 0) return channels;
-  let out = channels;
-  for (const fx of resolved) {
-    switch (fx.type) {
-      case "eq":
-        out = applyEq(out, sampleRate, fx);
-        break;
-      case "compressor":
-        out = applyCompressor(out, sampleRate, fx);
-        break;
-      case "limiter":
-        out = applyLimiter(out, sampleRate, fx);
-        break;
-      case "reverb":
-        out = applyReverb(out, sampleRate, fx);
-        break;
-      case "delay":
-        out = applyDelay(out, sampleRate, fx);
-        break;
-      case "duck":
-        out = applyDuck(out, sampleRate, fx, context.duckEnvelopes?.get(fx.sourceTrackId));
-        break;
-      case "pitch":
-        out = applyPitch(out, sampleRate, fx, { preserveLength: context.preserveLength === true });
-        break;
-      default:
-        break;
-    }
-  }
-  return out;
-}
-
-// src/project/render.js
-init_mix_params();
-init_wav();
-
-// src/audio/mux.js
-import { spawn as spawn10 } from "node:child_process";
-import { mkdir as mkdir15 } from "node:fs/promises";
-import { dirname as dirname13 } from "node:path";
-function probeDuration(command, file, { signal } = {}) {
-  return new Promise((resolvePromise) => {
-    let child;
-    try {
-      const timeout = AbortSignal.timeout(15e3);
-      const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-      child = spawn10(command, ["-hide_banner", "-i", file], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], signal: combined });
-    } catch {
-      resolvePromise(null);
-      return;
-    }
-    let stderr = "";
-    child.stderr?.on("data", (chunk2) => {
-      stderr += chunk2;
-    });
-    child.on("error", () => resolvePromise(null));
-    child.on("close", () => {
-      const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-      if (!match) return resolvePromise(null);
-      const secondsValue = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-      resolvePromise(Number.isFinite(secondsValue) && secondsValue > 0 ? secondsValue : null);
-    });
-  });
-}
-async function muxVideo(videoPath, audioPath, outputPath, { audioDurationSec, videoDurationSec: probed, signal } = {}) {
-  const ffmpeg = findFfmpeg();
-  if (!ffmpeg) return { ok: false, error: "ffmpeg not found; the WAV is ready, mux it manually with ffmpeg or set ANYAUDIO_FFMPEG" };
-  await mkdir15(dirname13(outputPath), { recursive: true });
-  const videoDurationSec = Number.isFinite(Number(probed)) && Number(probed) > 0 ? Number(probed) : await probeDuration(ffmpeg.command, videoPath, { signal });
-  const warnings = [];
-  const args = [
-    "-y",
-    "-hide_banner",
-    "-loglevel",
-    "error",
-    "-i",
-    videoPath,
-    "-i",
-    audioPath,
-    "-map",
-    "0:v:0",
-    "-map",
-    "1:a:0",
-    "-c:v",
-    "copy",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "192k",
-    "-ar",
-    "48000"
-  ];
-  if (videoDurationSec) {
-    args.push("-af", "apad", "-t", String(videoDurationSec));
-    const audio = Number(audioDurationSec);
-    if (Number.isFinite(audio)) {
-      if (audio < videoDurationSec - 0.05) warnings.push(`the mix is ${audio.toFixed(2)}s but the video is ${videoDurationSec.toFixed(2)}s \u2014 the tail is filled with silence, the picture is not shortened`);
-      else if (audio > videoDurationSec + 0.05) warnings.push(`the mix is ${audio.toFixed(2)}s but the video is ${videoDurationSec.toFixed(2)}s \u2014 the extra audio is cut at the end of the picture`);
-    }
-  } else {
-    warnings.push("could not read the video duration; the output keeps the longer of picture and audio instead of the video length");
-  }
-  args.push("-movflags", "+faststart", outputPath);
-  try {
-    await runFfmpeg(ffmpeg.command, args, { signal });
-  } catch (error) {
-    return { ok: false, file: outputPath, error: error.message, warnings };
-  }
-  const writtenDurationSec = await probeDuration(ffmpeg.command, outputPath, { signal });
-  if (videoDurationSec && writtenDurationSec && Math.abs(writtenDurationSec - videoDurationSec) > 0.1) {
-    warnings.push(`the muxed video is ${writtenDurationSec.toFixed(2)}s but the source video is ${videoDurationSec.toFixed(2)}s`);
-  }
-  return { ok: true, file: outputPath, videoDurationSec: videoDurationSec ?? null, durationSec: writtenDurationSec ?? null, warnings };
-}
-
-// src/project/render.js
-init_schema();
-init_paths();
-init_materials();
-init_store();
-var EXPORT_NORMALIZE_PEAK_DB = -1.5;
-var TAIL_SEC = 2;
-var RenderError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "RenderError";
-  }
-};
-function cancelledError() {
-  const error = new Error("the render was cancelled");
-  error.name = "AbortError";
-  return error;
-}
-function throwIfAborted(signal) {
-  if (signal?.aborted) throw cancelledError();
-}
-function audibleTracks(project) {
-  if (!project.tracks.some((track) => track.solo)) return project.tracks;
-  return project.tracks.filter((track) => track.solo);
-}
-async function loadMaterial(sampleRate, path6) {
-  const wav = parseWav(await readFile17(path6));
-  let channels = conformChannels(wav.channels, 2);
-  if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
-  return channels;
-}
-function sliceItem(channels, sampleRate, item) {
-  const start = Math.max(0, Math.round(item.inSec * sampleRate));
-  const length = Math.max(0, Math.round((item.outSec - item.inSec) * sampleRate));
-  const take = Math.min(length, Math.max(0, channels[0].length - start));
-  const out = [new Float32Array(length), new Float32Array(length)];
-  if (take <= 0) return out;
-  out[0].set(channels[0].subarray(start, start + take));
-  out[1].set(channels[1].subarray(start, start + take));
-  return out;
-}
-function padTail(channels, frames) {
-  if (!(frames > 0)) return channels;
-  return channels.map((channel) => {
-    const out = new Float32Array(channel.length + frames);
-    out.set(channel);
-    return out;
-  });
-}
-async function renderProject({ project, workspaceRoot, signal, onProgress } = {}) {
-  validateProject(project);
-  const sampleRate = project.sampleRate;
-  const projectId = project.id;
-  const dir = projectDir(workspaceRoot, projectId);
-  const index = await readMaterialIndex(workspaceRoot, projectId);
-  const durationSec = contentEndSec(project);
-  if (!(durationSec > 0)) throw new RenderError("this project is empty: add at least one clip before rendering");
-  const frames = Math.round(durationSec * sampleRate);
-  const acc = [new Float32Array(frames), new Float32Array(frames)];
-  const tracks = audibleTracks(project);
-  const anySolo = project.tracks.some((track) => track.solo === true);
-  const reports = [];
-  const materialCache = /* @__PURE__ */ new Map();
-  let clipCount = 0;
-  const duckEnvelopes = /* @__PURE__ */ new Map();
-  const material = async (item) => {
-    const entry = findMaterial(index, item.material);
-    if (!entry) {
-      throw new RenderError(`clip "${item.label || item.id}" refers to material "${item.material}", which is not in the project index`);
-    }
-    if (!materialCache.has(item.material)) {
-      const path6 = resolveInside(dir, entry.file, `material "${item.material}"`);
-      materialCache.set(item.material, await loadMaterial(sampleRate, path6));
-    }
-    return materialCache.get(item.material);
-  };
-  const renderClip = async (track, item, { withEffects = true } = {}) => {
-    const params = itemParams(item, track);
-    let piece = sliceItem(await material(item), sampleRate, item);
-    if (params.gainDb) piece = applyGainDb(piece, params.gainDb);
-    if (params.fadeInSec > 0 || params.fadeOutSec > 0) {
-      piece = applyFades(piece, sampleRate, params.fadeInSec, params.fadeOutSec);
-    }
-    if (!withEffects || !item.fx?.length) return piece;
-    for (const fx of item.fx) {
-      if (fx?.type === "duck" && fx.sourceTrackId) await duckEnvelopeFor(fx.sourceTrackId);
-    }
-    const padded = needsTail(item.fx) ? padTail(piece, Math.round(TAIL_SEC * sampleRate)) : piece;
-    return applyFxChain(padded, sampleRate, item.fx, { duckEnvelopes, preserveLength: true });
-  };
-  const duckEnvelopeFor = async (trackId) => {
-    if (duckEnvelopes.has(trackId)) return duckEnvelopes.get(trackId);
-    const source = project.tracks.find((track) => track.id === trackId);
-    if (!source) return null;
-    duckEnvelopes.set(trackId, null);
-    const buffer = [new Float32Array(frames), new Float32Array(frames)];
-    for (const item of source.items ?? []) {
-      if (item.muted) continue;
-      const piece = await renderClip(source, item, { withEffects: false });
-      accumulateInto(buffer, piece, Math.round(item.startSec * sampleRate), 1, 1);
-    }
-    const envelope2 = monoEnvelope(buffer);
-    duckEnvelopes.set(trackId, envelope2);
-    return envelope2;
-  };
-  const prepareDuckSources = async (chain) => {
-    for (const fx of chain ?? []) {
-      if (fx?.type === "duck" && fx.sourceTrackId) await duckEnvelopeFor(fx.sourceTrackId);
-    }
-  };
-  for (const [trackIndex, track] of tracks.entries()) {
-    throwIfAborted(signal);
-    const trackGain = resolveTrackGain(track, anySolo);
-    const report = {
-      id: track.id,
-      name: track.name,
-      category: track.category,
-      muted: track.muted === true,
-      clips: 0
-    };
-    for (const item of track.items) {
-      throwIfAborted(signal);
-      if (item.muted) continue;
-      const piece = await renderClip(track, item);
-      const params = itemParams(item, track);
-      const [panLeft, panRight] = panGains(params.pan);
-      accumulateInto(acc, piece, Math.round(item.startSec * sampleRate), trackGain * panLeft, trackGain * panRight);
-      report.clips++;
-      clipCount++;
-      onProgress?.({ phase: "render", track: trackIndex + 1, tracks: tracks.length, clips: clipCount });
-    }
-    reports.push(report);
-  }
-  throwIfAborted(signal);
-  if (clipCount === 0) throw new RenderError("this project has no audible clips to render");
-  const master = masterParams(project);
-  const appliedGainDb = master.gainDb;
-  const peakBeforeGainDb = Number(toDb(peakOf(acc)).toFixed(2));
-  if (appliedGainDb) {
-    const gain = master.gain;
-    for (let channel = 0; channel < 2; channel++) {
-      const samples = acc[channel];
-      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
-    }
-  }
-  if (project.masterFx?.length) {
-    throwIfAborted(signal);
-    await prepareDuckSources(project.masterFx);
-    const processed = applyFxChain(acc, sampleRate, project.masterFx, { duckEnvelopes, preserveLength: true });
-    for (let channel = 0; channel < 2; channel++) {
-      if (processed[channel] !== acc[channel]) acc[channel].set(processed[channel]);
-    }
-  }
-  onProgress?.({ phase: "render", done: true, clips: clipCount });
-  return {
-    channels: acc,
-    sampleRate,
-    frames,
-    durationSec: Number((frames / sampleRate).toFixed(6)),
-    clipCount,
-    trackCount: tracks.length,
-    appliedGainDb: Number(appliedGainDb.toFixed(2)),
-    peakBeforeGainDb,
-    peakDb: Number(toDb(peakOf(acc)).toFixed(2)),
-    rmsDb: Number(toDb(rmsOf(acc)).toFixed(2)),
-    tracks: reports
-  };
-}
-async function writeRenderWav(rendered, outputPath, { signal } = {}) {
-  throwIfAborted(signal);
-  await mkdir16(dirname14(outputPath), { recursive: true });
-  try {
-    await writeFile13(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
-  } catch (error) {
-    await rm10(outputPath, { force: true });
-    throw error;
-  }
-  return outputPath;
-}
-async function transcodeMp3(wavPath, mp3Path, { signal } = {}) {
-  const ffmpeg = findFfmpeg();
-  if (!ffmpeg) throw new RenderError("ffmpeg not found; cannot write MP3 (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
-  const args = ["-y", "-hide_banner", "-loglevel", "error", "-i", wavPath, "-c:a", "libmp3lame", "-b:a", "192k", mp3Path];
-  try {
-    await runFfmpeg(ffmpeg.command, args, { signal });
-  } catch (error) {
-    await rm10(mp3Path, { force: true });
-    if (error?.name === "AbortError") throw cancelledError();
-    throw error;
-  }
-  return mp3Path;
-}
-async function freezeNormalizeGain(project, workspaceRoot, rendered, signal) {
-  if (Number(project.normalizeGainDb) !== 0) return null;
-  if (!(rendered.peakBeforeGainDb > -Infinity)) return null;
-  const normalizeGainDb = Number((EXPORT_NORMALIZE_PEAK_DB - rendered.peakBeforeGainDb).toFixed(2));
-  if (!Number.isFinite(normalizeGainDb)) return null;
-  const gain = dbToGain(normalizeGainDb);
-  for (const channel of rendered.channels) {
-    for (let i = 0; i < channel.length; i++) channel[i] *= gain;
-  }
-  throwIfAborted(signal);
-  const next = { ...project, normalizeGainDb };
-  await saveProject(workspaceRoot, next, { by: "agent", note: "" });
-  return {
-    normalizeGainDb,
-    peakDb: Number(toDb(peakOf(rendered.channels)).toFixed(2)),
-    rmsDb: Number(toDb(rmsOf(rendered.channels)).toFixed(2))
-  };
-}
-async function exportProject({
-  project,
-  workspaceRoot,
-  outputPath,
-  format = "wav",
-  signal,
-  onProgress,
-  normalize: normalize3 = false,
-  freezeNormalize = false
-} = {}) {
-  const target = String(format).toLowerCase();
-  if (!["wav", "mp3", "mp4"].includes(target)) {
-    throw new RenderError(`unknown export format "${format}"; use wav, mp3 or mp4`);
-  }
-  if (target === "mp4" && !project.video?.path) {
-    throw new RenderError(
-      `this project has no video; export MP4 only for projects with a picture. Import the picture first with anyaudio_project mode:"add_material" \u2014 that sets the project's video and pulls its soundtrack onto a track, and after that mode:"render" format:"mp4" produces the finished file. Do not assemble the picture with ffmpeg yourself: the project would no longer match the file people watch.`
-    );
-  }
-  const rendered = await renderProject({ project, workspaceRoot, signal, onProgress });
-  const frozen = freezeNormalize ? await freezeNormalizeGain(project, workspaceRoot, rendered, signal) : null;
-  if (frozen) {
-    rendered.normalizeGainDb = frozen.normalizeGainDb;
-    rendered.appliedGainDb = Number((frozen.normalizeGainDb + (Number(project.masterFaderDb) || 0)).toFixed(2));
-    rendered.peakDb = frozen.peakDb;
-    rendered.rmsDb = frozen.rmsDb;
-  }
-  if (normalize3) {
-    throwIfAborted(signal);
-    const peak = peakOf(rendered.channels);
-    if (peak > 0) {
-      const gain = dbToGain(EXPORT_NORMALIZE_PEAK_DB) / peak;
-      for (const channel of rendered.channels) {
-        for (let i = 0; i < channel.length; i++) channel[i] *= gain;
-      }
-      rendered.normalizedPeakDb = EXPORT_NORMALIZE_PEAK_DB;
-      rendered.peakDb = Number(toDb(peakOf(rendered.channels)).toFixed(2));
-      rendered.rmsDb = Number(toDb(rmsOf(rendered.channels)).toFixed(2));
-    }
-  }
-  const wavPath = target === "wav" ? outputPath : `${outputPath}.render.wav`;
-  try {
-    await writeRenderWav(rendered, wavPath, { signal });
-    onProgress?.({ phase: "encode", format: target });
-    if (target === "mp3") {
-      await transcodeMp3(wavPath, outputPath, { signal });
-    } else if (target === "mp4") {
-      const videoPath = resolveInside(projectDir(workspaceRoot, project.id), project.video.path, "project.video.path");
-      const videoDurationSec = Number(project.video.durationSec) || await probeDuration(findFfmpeg()?.command ?? "ffmpeg", videoPath, { signal });
-      const muxed = await muxVideo(videoPath, wavPath, outputPath, {
-        audioDurationSec: rendered.durationSec,
-        videoDurationSec,
-        signal
-      });
-      throwIfAborted(signal);
-      if (!muxed.ok) throw new RenderError(muxed.error ?? "muxing the video failed");
-      onProgress?.({ phase: "done", format: target });
-      return { ...rendered, file: outputPath, format: target, mux: muxed };
-    }
-    onProgress?.({ phase: "done", format: target });
-    return { ...rendered, file: outputPath, format: target };
-  } catch (error) {
-    await rm10(outputPath, { force: true });
-    if (error?.name === "AbortError") throw cancelledError();
-    throw error;
-  } finally {
-    if (wavPath !== outputPath) await rm10(wavPath, { force: true });
-  }
-}
-
-// src/tools/project.js
+import { isAbsolute as isAbsolute12, resolve as resolve20 } from "node:path";
 init_attach();
 init_paths();
 
 // src/audio/tts-providers.js
-import { spawn as spawn11, spawnSync as spawnSync3 } from "node:child_process";
 var import_node_edge_tts = __toESM(require_edge_tts(), 1);
 var import_https_proxy_agent2 = __toESM(require_dist2(), 1);
 init_wav();
-import { mkdir as mkdir17, readFile as readFile18, unlink as unlink2 } from "node:fs/promises";
+import { spawn as spawn11, spawnSync as spawnSync3 } from "node:child_process";
+import { existsSync as existsSync20 } from "node:fs";
+import { mkdir as mkdir20, readFile as readFile21, unlink as unlink2 } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
-import { dirname as dirname15, join as join22 } from "node:path";
+import { dirname as dirname19, join as join28 } from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 var EDGE_VOICES = [
   "zh-CN-XiaoxiaoNeural",
@@ -33471,7 +40714,14 @@ function withTimeout(promise, ms, message) {
     );
   });
 }
-var EDGE_WORKER = fileURLToPath5(new URL("./edge-worker.mjs", import.meta.url));
+var EDGE_WORKER_CANDIDATES = [
+  fileURLToPath5(new URL("./edge-worker.mjs", import.meta.url)),
+  // 单文件打包后本模块被内联到 runtime/<host>/mcp/server-bundle.mjs 或 bridge-bundle.mjs，
+  // 此时包根位于上两级，构建脚本把独立打好的 edge-worker.mjs 放在包根旁。
+  fileURLToPath5(new URL("../../../edge-worker.mjs", import.meta.url)),
+  fileURLToPath5(new URL("../../edge-worker.mjs", import.meta.url))
+];
+var EDGE_WORKER = EDGE_WORKER_CANDIDATES.find((file) => existsSync20(file)) ?? EDGE_WORKER_CANDIDATES[0];
 var WORKER_TIMEOUT_MS = 15e4;
 var nodeRuntime;
 function probeNode(command) {
@@ -33488,8 +40738,8 @@ function findNodeRuntime() {
   if (process.env.ANYAUDIO_NODE) candidates.push(process.env.ANYAUDIO_NODE);
   if (process.env.DSH_DESKTOP_NODE_EXECUTABLE) candidates.push(process.env.DSH_DESKTOP_NODE_EXECUTABLE);
   if (process.execPath) {
-    candidates.push(join22(
-      dirname15(process.execPath),
+    candidates.push(join28(
+      dirname19(process.execPath),
       "resources",
       "runtime",
       "primary-runtime",
@@ -33587,11 +40837,11 @@ async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, 
     throw new Error("Edge TTS produces MP3 and needs ffmpeg to convert it to WAV. Install ffmpeg or set ANYAUDIO_FFMPEG / FFMPEG_PATH.");
   }
   const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
-  const temporaryDir = join22(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
-  await mkdir17(temporaryDir, { recursive: true });
+  const temporaryDir = join28(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
+  await mkdir20(temporaryDir, { recursive: true });
   const stamp = `${process.pid}-${Date.now()}`;
-  const mp3 = join22(temporaryDir, `edge-${stamp}.mp3`);
-  const wav = join22(temporaryDir, `edge-${stamp}.wav`);
+  const mp3 = join28(temporaryDir, `edge-${stamp}.mp3`);
+  const wav = join28(temporaryDir, `edge-${stamp}.wav`);
   const spokenVoice = voice ?? "zh-CN-YunjianNeural";
   const payload = {
     text: text4,
@@ -33625,7 +40875,7 @@ async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, 
     }
     if (signal?.aborted) throw new Error("aborted");
     await runFfmpeg(ffmpeg.command, ["-y", "-hide_banner", "-loglevel", "error", "-i", mp3, "-ac", "1", "-c:a", "pcm_s16le", wav], { timeoutMs: 18e4 });
-    const parsed = parseWav(await readFile18(wav));
+    const parsed = parseWav(await readFile21(wav));
     if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
       throw new Error("Edge TTS returned an empty audio stream. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
     }
@@ -33656,7 +40906,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent2.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve17, reject) => {
+  return new Promise((resolve21, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -33675,7 +40925,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
       (response) => {
         const chunks = [];
         response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve17({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        response.on("end", () => resolve21({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
         response.on("error", reject);
       }
     );
@@ -33778,7 +41028,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent2.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve17, reject) => {
+  return new Promise((resolve21, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -33797,7 +41047,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
       (response) => {
         const chunks = [];
         response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve17({
+        response.on("end", () => resolve21({
           status: response.statusCode ?? 0,
           type: String(response.headers["content-type"] ?? ""),
           body: Buffer.concat(chunks)
@@ -34088,7 +41338,7 @@ async function runCreate(workspaceRoot, args) {
 }
 async function runAddMaterial(workspaceRoot, args, exec) {
   const project = await readProject(workspaceRoot, args.projectId);
-  const sourcePath = isAbsolute8(args.sourcePath) ? args.sourcePath : resolve16(workspaceRoot, String(args.sourcePath ?? ""));
+  const sourcePath = isAbsolute12(args.sourcePath) ? args.sourcePath : resolve20(workspaceRoot, String(args.sourcePath ?? ""));
   if (!args.sourcePath) throw new Error("sourcePath is required");
   const kind = MATERIAL_KINDS.includes(args.kind) ? args.kind : "imported";
   const before = new Set((await readMaterialIndex(workspaceRoot, project.id)).materials.map((entry) => entry.id));
@@ -34318,7 +41568,7 @@ var projectToolDefinition = finalizeTool({
           `Rendered ${Number(value.durationSec).toFixed(2)}s of ${value.trackCount} tracks (${value.clipCount} clips) \u2192 ${value.relative || value.file}`,
           `peak ${Number(value.peakDb).toFixed(1)} dBFS, RMS ${Number(value.rmsDb).toFixed(1)} dBFS`,
           value.clipping ? `\u26A0 ${value.warning}` : null,
-          "The clip bay shows this project as it is on disk, so no further step is needed."
+          "The clip bay shows this project as it is on disk. For original music or a rearrangement, an export is not the end of the check: before delivering the finished file, run the check sequence in the anyaudio skill on the actual audio (anyaudio_ears music for tempo and harmony, perform against earScore, coord between real stems only), resolve doubts and re-check; checkup alone does not replace these checks. If a model is missing or music is degraded, say which check did not run and keep the others. For a tight deadline, reuse existing rendered clips for unchanged sections where their position or level can serve the existing plan (move, trim, gain, pan or fades without re-rendering); write new material only where another simultaneous or separate sounding occurrence or a changed phrase needs it. Follow the requested duration, tempo and ending, and do not replace checks or sounding audio with silence, placeholders or a shortened piece. To reuse an unchanged rendered part, move, trim or adjust its existing clip in the project rather than rendering the same score again; copy only for a genuine new occurrence in another place."
         ].filter(Boolean).join("\n");
       }
       if (value.mode === "create") {
@@ -34346,7 +41596,7 @@ var projectToolDefinition = finalizeTool({
       }
       if (value.mode === "add_material") {
         const summary = `Project now has ${value.tracks.length} tracks, ${Number(value.durationSec).toFixed(2)}s long.`;
-        const pictureNote = value.video?.path ? `The project now has a picture (${value.tracks.length} tracks, ${Number(value.durationSec).toFixed(2)}s). anyaudio_project mode:"render" format:"mp4" produces the finished file with this picture and the mixed audio.` : null;
+        const pictureNote = value.video?.path ? `The project now has a picture (${value.tracks.length} tracks, ${Number(value.durationSec).toFixed(2)}s). For original music or a rearrangement, before anyaudio_project mode:"render" format:"mp4", run anyaudio_ears music on the actual audio for tempo and harmony, perform against the score, and coord between stems; resolve doubts and re-check. checkup measures levels only and does not replace these checks; if a model is missing, name the skipped check and keep the others.` : null;
         if (value.silent) {
           return [
             "The picture was imported as a reference picture, but it has no audio stream, so there is no soundtrack material to place.",
@@ -34424,8 +41674,8 @@ var projectToolDefinition = finalizeTool({
 });
 
 // src/tools/tts.js
-import { mkdir as mkdir18, rm as rm11 } from "node:fs/promises";
-import { dirname as dirname16, join as join23 } from "node:path";
+import { mkdir as mkdir21, rm as rm13 } from "node:fs/promises";
+import { dirname as dirname20, join as join29 } from "node:path";
 init_wav();
 init_attach();
 init_paths();
@@ -34602,7 +41852,7 @@ var ttsToolDefinition = finalizeTool({
       }
       if (value.warnings?.length) lines.push(`Warnings:
 ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
-      lines.push(`In project ${value.projectId}. Next: add music and effects with their own projectId, then render the project for the finished file.`);
+      lines.push(`In project ${value.projectId}. Before delivering finished original music or a rearrangement to the user, check the actual audio with anyaudio_ears music (tempo and harmony), perform against earScore for the score, and coord only where real separate stems exist (say so if none do); resolve doubts and re-check after changes. checkup measures levels only and does not replace these checks; if a model is missing or music is degraded to fixed-window harmony, name the skipped or degraded check and keep the others.`);
       return lines.join("\n");
     })
   },
@@ -34684,7 +41934,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
         }
       }
       const target = scratchPath(workspaceRoot, items.length > 1 ? `speech-${stamp}-${index + 1}.wav` : `speech-${stamp}.wav`);
-      await mkdir18(dirname16(target), { recursive: true });
+      await mkdir21(dirname20(target), { recursive: true });
       let audio;
       try {
         audio = await synthesizeSpeech({
@@ -34732,8 +41982,8 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
         requested: item.output,
         stagedPath: target
       }));
-      const projectCopy = join23(projectDir(workspaceRoot, projectId), attached.file);
-      await rm11(target, { force: true });
+      const projectCopy = join29(projectDir(workspaceRoot, projectId), attached.file);
+      await rm13(target, { force: true });
       files.push({
         file: relativeToWorkspace(workspaceRoot, projectCopy),
         absolutePath: projectCopy,
@@ -34782,7 +42032,7 @@ var MISSING = {
   }
 };
 var NEXT = '\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u91CC\u5B89\u88C5\u6216\u914D\u7F6E\u540E\u518D\u7EE7\u7EED\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\uFF0C\u4E0D\u8981\u5F39\u51FA"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u7684\u9009\u9879\uFF0C\u4E5F\u4E0D\u8981\u5148\u5199\u8C31\u6216\u505A\u522B\u7684\u524D\u7F6E\u5DE5\u4F5C\u3002';
-var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u914D\u97F3 / \u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6 / \u8033\u6735\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
+var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u914D\u97F3 / \u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6 / \u8033\u6735\uFF09\u3002\u552F\u4E00\u4F8B\u5916\u662F anyaudio_ears \u5355\u72EC\u8C03\u7528 tasks:["score_coord"]\uFF1A\u5B83\u53EA\u6838\u8C31\u9762\uFF0C\u4E0D\u9700\u8981\u4EFB\u4F55\u97F3\u9891\u6216\u8033\u6735\u8FD0\u884C\u73AF\u5883\uFF0C\u4E0D\u8981\u4E3A\u5B83\u8C03\u7528 anyaudio_settings\u3002\u540C\u6837\u4E0D\u9700\u8981\u8C03\u7528 anyaudio_settings \u6216\u8033\u6735\u73AF\u5883\u7684\u662F\u5355\u72EC\u8C03\u7528 tasks:["history"] \u67E5\u5DF2\u6709\u68C0\u67E5\u5386\u53F2\uFF08\u7EAF\u67E5\u8BE2\uFF0C\u5373\u4F7F\u4F20 refresh:true \u4E5F\u4E0D\u8DD1\u6A21\u578B\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
 function withWorkspace(parameters) {
   const base = parameters && typeof parameters === "object" ? parameters : { type: "object", properties: {} };
   const required = Array.isArray(base.required) ? base.required : [];
@@ -34811,6 +42061,9 @@ function engineTools() {
       const root2 = args?.workspaceRoot || process.env.ANYAUDIO_WORKSPACE;
       if (typeof root2 !== "string" || !root2.trim()) throw new Error("workspaceRoot is required");
       if (!path5.isAbsolute(root2)) throw new Error(`workspaceRoot must be an absolute path, got "${root2}"`);
+      const requestedEarsTasks = definition.name === "anyaudio_ears" ? Array.isArray(args?.tasks) && args.tasks.length ? args.tasks : ["separate", "transcribe", "score"] : [];
+      const scoreCoordCall = definition.name === "anyaudio_ears" && requestedEarsTasks.includes("score_coord");
+      const historyOnly = definition.name === "anyaudio_ears" && requestedEarsTasks.length === 1 && requestedEarsTasks[0] === "history";
       if (definition.name === "anyaudio_sources" && args?.action === "install") {
         return {
           ok: false,
@@ -34845,13 +42098,14 @@ function engineTools() {
         }
       }
       if (definition.name === "anyaudio_ears") {
-        const ready = await readiness();
-        const ears = ready.items.ears;
-        if (ears?.state === "missing") {
+        const needsModels = !historyOnly && !scoreCoordCall && requestedEarsTasks.some((task) => task !== "checkup");
+        const ready = needsModels ? await readiness() : null;
+        const ears = ready?.items?.ears;
+        if (needsModels && ears?.state === "missing") {
           return {
             ok: false,
             code: "ears_missing_environment",
-            message: "\u8033\u6735\u7684\u8FD0\u884C\u73AF\u5883\u8FD8\u6CA1\u88C5\uFF0C\u5206\u8F68\u3001\u542C\u5199\u3001\u8BC6\u8C31\u90FD\u8FD8\u505A\u4E0D\u4E86\u3002",
+            message: '\u8033\u6735\u7684\u8FD0\u884C\u73AF\u5883\u8FD8\u6CA1\u88C5\uFF0C\u5206\u8F68\u3001\u542C\u5199\u3001\u8BC6\u8C31\u90FD\u8FD8\u505A\u4E0D\u4E86\u3002\u4F53\u68C0\u3001\u67E5\u5386\u53F2\u548C\u7EAF\u8C31\u9762\u534F\u8C03\u4E0D\u9700\u8981\u5B83\uFF1A\u7528 tasks:["checkup"] \u53EF\u4EE5\u6D4B\u91CF\u5DF2\u4FDD\u5B58\u7684\u5DE5\u7A0B\uFF0C\u7528 tasks:["history"] \u53EF\u4EE5\u67E5\u8BE2\u5DF2\u6709\u68C0\u67E5\u7ED3\u679C\uFF0C\u7528\u5355\u72EC\u7684 tasks:["score_coord"] \u53EF\u4EE5\u53EA\u6838\u8C31\u9762\u3002',
             missing: ears.missing,
             next: NEXT,
             settingsUrl: await settingsLink2(root2)
@@ -34878,7 +42132,8 @@ function engineTools() {
       if (definition.name === "anyaudio_tts" && result && result.ok === false && !result.settingsUrl) {
         result.settingsUrl = await settingsLink2(root2);
       }
-      const reminders = await collectReminders(root2, ["tts", "sfx"]);
+      const modelFreeEars = definition.name === "anyaudio_ears" && requestedEarsTasks.every((task) => task === "checkup" || task === "history" || task === "score_coord");
+      const reminders = scoreCoordCall || historyOnly || modelFreeEars ? [] : await collectReminders(root2, ["tts", "sfx"]);
       if (reminders.length > 0 && result && typeof result === "object") result.reminders = reminders;
       return result;
     }
