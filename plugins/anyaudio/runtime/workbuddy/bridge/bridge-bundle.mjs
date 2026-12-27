@@ -42129,6 +42129,22 @@ function contentTypeOf(path6) {
   const match = /\.[^./\\]+$/.exec(path6);
   return match && CONTENT_TYPES.get(match[0].toLowerCase()) || "application/octet-stream";
 }
+function workspaceEntryPath(service, entry) {
+  if (typeof entry?.path === "string" && entry.path.trim()) return entry.path.trim();
+  const environmentId = entry?.defaultEnvironmentId;
+  const environments = service?.environments;
+  if (!environmentId || typeof environments?.mainDirectory !== "function") return null;
+  try {
+    const directory = environments.mainDirectory(environmentId);
+    return typeof directory === "string" && directory.trim() ? directory.trim() : null;
+  } catch {
+    return null;
+  }
+}
+function comparableWorkspacePath(path6) {
+  const resolved = resolve18(path6);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
 function registeredWorkspaceRoots(ctx) {
   for (const key of WORKSPACE_SERVICE_KEYS) {
     let service;
@@ -42141,9 +42157,18 @@ function registeredWorkspaceRoots(ctx) {
     try {
       const list = service.list();
       if (!Array.isArray(list)) continue;
-      return list.flatMap(
-        (entry) => typeof entry?.path === "string" && entry.path.trim() ? [resolve18(entry.path.trim())] : []
-      );
+      const roots = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const entry of list) {
+        const path6 = workspaceEntryPath(service, entry);
+        if (!path6) continue;
+        const root2 = resolve18(path6);
+        const key2 = comparableWorkspacePath(root2);
+        if (seen.has(key2)) continue;
+        seen.add(key2);
+        roots.push(root2);
+      }
+      return roots;
     } catch {
     }
   }
@@ -42163,7 +42188,10 @@ function workspaceRootOf2(ctx, url) {
   if (allowed.length === 0) {
     throw new RouteError(403, "no DSH workspace is registered, so no project folder can be served");
   }
-  if (!allowed.includes(wanted)) throw new RouteError(403, `root is not a registered workspace: ${raw}`);
+  const wantedKey = comparableWorkspacePath(wanted);
+  if (!allowed.some((root2) => comparableWorkspacePath(root2) === wantedKey)) {
+    throw new RouteError(403, `root is not a registered workspace: ${raw}`);
+  }
   return wanted;
 }
 function projectIdOf(url, param = "id") {
