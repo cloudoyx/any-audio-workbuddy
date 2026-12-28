@@ -14674,10 +14674,11 @@
     }
     return false;
   }
-  function Select({ value, onChange, options, title, style }) {
+  function Select({ value, onChange, options, title, style, ...rest }) {
     const surface = useSurface();
     const dark = isDarkColor(surface);
     return h("select", {
+      ...rest,
       value,
       onChange: (event) => onChange(event.target.value),
       title,
@@ -15132,6 +15133,7 @@
     "分割": "Split",
     "复制": "Duplicate",
     "所属轨道": "Track",
+    "增益": "gain",
     "声像": "pan",
     "双击改名": "Double-click to rename",
     "删除轨道": "Delete track",
@@ -15255,6 +15257,8 @@
     "复制片段「{0}」": "Duplicated clip “{0}”",
     "调整片段「{0}」增益 {1} dB": "Set clip “{0}” gain to {1} dB",
     "调整片段「{0}」声像 {1}": "Set clip “{0}” pan to {1}",
+    "设置片段「{0}」{1}包络": "Set the {1} envelope on clip “{0}”",
+    "清除片段「{0}」{1}包络": "Clear the {1} envelope on clip “{0}”",
     "调整片段「{0}」淡入淡出": "Changed fades on clip “{0}”",
     "重命名轨道「{0}」为「{1}」": "Renamed track “{0}” to “{1}”",
     "（同时取消独奏）": " (solo cleared)",

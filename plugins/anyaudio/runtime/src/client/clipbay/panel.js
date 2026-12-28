@@ -20,15 +20,20 @@ import { useProject } from './state.js'
 import { usePlayback } from './audio.js'
 import { useDraftAutosave } from './saving.js'
 import { useExport, availableFormats, describeJob } from './exporter.js'
+import { GridControls, useMonitorSettings } from './grid-controls.js'
+import { clickMonitor } from './metronome.js'
 import { Timeline, clockLabel, TRACK_HEIGHT, TRACK_HEIGHT_COMPACT } from './timeline.js'
 import { contentEndSec } from './serialize.js'
 import { MaterialBin } from './material-bin.js'
 import { Preview } from './preview.js'
 import { ClipProperties } from './properties.js'
 import { FxEditor } from './fx-editor.js'
+import { EnvelopeEditor } from './envelope-editor.js'
+import { applyEnvelopeEdit } from './envelope-model.js'
 import { buildMention, appendToDraft } from './mention.js'
 import { CREATION_ENTRIES, ENTRY_ICONS, draftWithEntry, entryText } from './entries.js'
 import { tr } from './copy.js'
+import { useComposerCollapse, collapsedRootStyle, ComposerCollapseButton, COMPOSER_COLLAPSED_ATTR } from './composer-collapse.js'
 import { currentPianoRoll } from './roll-hook.js'
 import { setClipMaterial } from './roll/material-edit.js'
 import { unappliedRollDrafts } from './roll/index.js'
@@ -37,7 +42,7 @@ import {
   setClipGain, setClipPan, setClipFades, setClipMuted, assertWithinLimits,
   renameTrack, setTrackMuted, setTrackSolo, deleteTrack,
   setClipFx, setMasterFx, setMasterFader,
-  EditError,
+  setClipEnvelope, EditError,
 } from './edit.js'
 
 export const CLIP_BAY_ID = 'clip-bay'
@@ -464,6 +469,23 @@ function applyClipEdit(project, track, item, request, playhead, trackId, itemId)
       return setClipMuted(project, { trackId, itemId, muted: request.muted })
     case 'fx':
       return setClipFx(project, { trackId, itemId, chain: request.chain })
+    case 'envelope': {
+      const wanted = request.envelopes && typeof request.envelopes === 'object' ? request.envelopes : {}
+      let next = project
+      for (const channel of ['gainDb', 'pan']) {
+        const points = Array.isArray(wanted[channel]) && wanted[channel].length ? wanted[channel] : null
+        next = setClipEnvelope(next, { trackId, itemId, kind: channel, points }).project
+      }
+      const updated = next.tracks.find((entry) => entry.id === trackId)?.items.find((entry) => entry.id === itemId)
+      if (JSON.stringify(item.envelopes ?? null) === JSON.stringify(updated?.envelopes ?? null)) {
+        return { project: next, note: '' }
+      }
+      const label = item.label || item.id
+      return {
+        project: next,
+        note: tr(`调整片段「${label}」包络曲线`, `Adjust envelope curves of "${label}"`),
+      }
+    }
     // 卷帘窗 applies an edited score by pointing the clip at the new material
     // (方案 §4: 「应用后只替换对应片段」). It is one clip's material and nothing
     // else, so it goes through the same history and the same autosave as every
@@ -507,9 +529,13 @@ function useNoInput() {
  * track off the input. Re-measured when the composer changes size (the draft
  * wraps), when the panel changes size, and when the window does.
  */
-function useComposerInset(panel) {
+function useComposerInset(panel, enabled = true) {
   const [inset, setInset] = useState(0)
   useEffect(() => {
+    if (!enabled) {
+      setInset(0)
+      return undefined
+    }
     if (typeof document === 'undefined') return undefined
     const seat = document.querySelector('[data-composer-seat]')
     if (!seat || !panel) return undefined
@@ -542,13 +568,24 @@ function useComposerInset(panel) {
     // renders a loading placeholder first, so on the first commit there is no node
     // yet. With a `useRef` the effect ran once, found `null`, bailed — and never
     // attached when the real panel appeared, so the inset stayed 0 forever.
-  }, [panel])
+  }, [panel, enabled])
   return inset
 }
 
-function ProjectShell({ root, projectId, onBack, inputActions, useInput, settingsEntry = 'none' }) {
+export function ProjectShell({ root, projectId, onBack, inputActions, useInput, settingsEntry = 'none', composerCollapse = null }) {
   const { status, error, project, materials, dirty, hasDraft, reload, refreshMaterials, update, undo, redo, save, discard, canUndo, canRedo } = useProject(root, projectId)
-  const transport = usePlayback(root, projectId)
+  const musicSettings = useMonitorSettings()
+  const [clicks] = useState(clickMonitor)
+  const transport = usePlayback(root, projectId, clicks)
+  const grid = project?.musicGrid
+  const { enabled, volume } = musicSettings.monitor
+  useEffect(() => clicks.configure(grid, enabled, volume), [grid, enabled, volume, clicks])
+  const setGrid = useCallback(value => {
+    update(draft => {
+      if (value) draft.musicGrid = value
+      else delete draft.musicGrid
+    }, tr('调整节拍网格', 'Adjust beat grid'))
+  }, [update])
   const setTransportProject = transport.setProject
   const [selection, setSelection] = useState(null)
   const [range, setRange] = useState(null)
@@ -576,6 +613,10 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
   // registered editor wants to draw. Null means nothing is open, and a build with
   // no editor registered can never reach this state (no button is drawn either).
   const [rollState, setRollState] = useState(null)
+  // Envelope curve editor: { trackId, itemId, kind } or null. Non-modal so the
+  // person keeps transport, Save and global undo while shaping a curve.
+  const [envelopeTarget, setEnvelopeTarget] = useState(null)
+  const [envelopeClipboard, setEnvelopeClipboard] = useState(null)
   // 添加到对话 gets richer while 卷帘窗 is open: the editor can publish its
   // selection (track, clip, project-time range, the chosen note and the lyric) and
   // the mention carries it (方案 §4 第 6 条). Null means "the clip's own mention",
@@ -604,7 +645,9 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
   // "reserve the part of it that actually overlaps". A callback ref, because the
   // loading placeholder renders before the panel does.
   const [panelNode, setPanelNode] = useState(null)
-  const composerInset = useComposerInset(panelNode)
+  const ownComposerCollapse = useComposerCollapse(composerCollapse ? false : true)
+  const composer = composerCollapse ?? ownComposerCollapse
+  const composerInset = useComposerInset(panelNode, !composer.collapsed)
   // A floating surface has no shell ancestor to inherit from, so it names the
   // shell background explicitly (2026-11-10).
   const surface = useSurface()
@@ -863,6 +906,55 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
     if (request.kind === 'delete' || request.kind === 'track-delete') setSelection(null)
   }, [project, selection, transport.positionSec, update])
 
+  useEffect(() => {
+    if (!envelopeTarget || !project) return
+    const track = project.tracks.find((entry) => entry.id === envelopeTarget.trackId)
+    if (!track?.items?.some((entry) => entry.id === envelopeTarget.itemId)) setEnvelopeTarget(null)
+  }, [project, envelopeTarget])
+
+  const openEnvelopeEditor = useCallback((trackId, itemId, kind = 'gainDb') => {
+    if (!trackId || !itemId) return
+    setSelection({ trackId, itemId })
+    setEnvelopeTarget({ trackId, itemId, kind: kind === 'pan' ? 'pan' : 'gainDb' })
+  }, [])
+
+  const changeEnvelopeKind = useCallback((kind) => {
+    setEnvelopeTarget((previous) => (previous ? { ...previous, kind: kind === 'pan' ? 'pan' : 'gainDb' } : previous))
+  }, [])
+
+  const closeEnvelopeEditor = useCallback(() => {
+    if (project) setTransportProject(project)
+    setEnvelopeTarget(null)
+  }, [project, setTransportProject])
+
+  const applyEnvelopeRequest = useCallback((envelopes) => {
+    if (!envelopeTarget) return
+    applyEdit({
+      kind: 'envelope',
+      trackId: envelopeTarget.trackId,
+      itemId: envelopeTarget.itemId,
+      envelopes,
+    })
+    // usePlayback's setProject -> applyMix detects curveKey changes and reschedules
+    // envGain / panLeft / panRight curves on the running graph without restarting.
+  }, [applyEdit, envelopeTarget])
+
+  // During a pointer drag the project itself is not pushed per frame; the
+  // playback graph receives a temporary arrangement so audition hears the drag.
+  const previewEnvelopeRequest = useCallback((envelopes) => {
+    if (!project || !envelopeTarget) return
+    if (!envelopes) {
+      setTransportProject(project)
+      return
+    }
+    const preview = applyEnvelopeEdit(project, {
+      trackId: envelopeTarget.trackId,
+      itemId: envelopeTarget.itemId,
+      envelopes,
+    })
+    if (preview.changed) setTransportProject(preview.project)
+  }, [project, envelopeTarget, setTransportProject])
+
   /**
    * 改谱: hand the track to the registered 卷帘窗 and render what it returns.
    *
@@ -920,6 +1012,15 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
   const selectedMaterial = selectedItem
     ? materials.find((entry) => entry.id === selectedItem.material) ?? null
     : null
+  const envelopeTrack = envelopeTarget
+    ? project.tracks.find((entry) => entry.id === envelopeTarget.trackId) ?? null
+    : null
+  const envelopeItem = envelopeTrack
+    ? envelopeTrack.items.find((entry) => entry.id === envelopeTarget.itemId) ?? null
+    : null
+  const envelopeMaterial = envelopeItem
+    ? materials.find((entry) => entry.id === envelopeItem.material) ?? null
+    : null
   const formats = availableFormats(project)
   const chosenFormat = formats.includes(exportFormat) ? exportFormat : formats[0]
   // The bus fader reads the stored field every render, so it never drifts from
@@ -974,7 +1075,8 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
   return h('div', {
     ref: setPanelNode,
     'data-conversation-composer-overlay': '',
-    style: {
+    ...(composer.collapsed ? { [COMPOSER_COLLAPSED_ATTR]: 'true' } : {}),
+    style: collapsedRootStyle({
       ...S.workbench,
       height: '100%',
       minHeight: 300,
@@ -982,12 +1084,13 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
       // Only the overlapping part of the composer: 0 when the host already ends
       // the view above it (measured 675px view → 9 rows, was 8).
       paddingBottom: composerInset,
+      '--aa-composer-inset': composer.collapsed ? '0px' : composerInset + 'px',
       // The guide is a drawer over the clip bay, not over the whole window: it
       // explains the surface the person is looking at, so it must not cover the
       // session list or the right sidebar. `position: relative` is what gives it
       // this box to fill (2026-11-10).
       position: 'relative',
-    },
+    }, composer.bounds, composer.collapsed),
   },
     // The title row, and only the title row: 返回 · 工程名 · 保存 · 撤销重做 ·
     // 添加到对话 · 导出 (方案 §3). Everything that used to share this row — the
@@ -1081,6 +1184,10 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
             )
             : null,
         ),
+      composer.supported ? h(ComposerCollapseButton, {
+        collapsed: composer.collapsed,
+        onToggle: () => composer.setCollapsed(!composer.collapsed),
+      }) : null,
       h(Btn, { onClick: () => setHelpOpen(true), title: tr('剪辑台使用说明', 'Clip bay guide') }, t('帮助')),
       // 只有宿主声明了独立设置页才出现。开新标签页是必须的：设置页没有回剪辑台
       // 的入口，当前页跳过去就等于回不来了（2026-12-02）。
@@ -1137,6 +1244,14 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
         `${clockLabel(transport?.positionSec ?? 0)} / ${clockLabel(contentEnd)}`),
       h('span', { style: { width: 1, height: 18, background: C.border, margin: '0 2px' } }),
       h(ZoomControls, { setScale, fitAll }),
+      h(GridControls, { grid, onChange: setGrid, settings: musicSettings, root, project, materials, selectedId: selectedItem?.id, pause: transport.pause, position: transport.positionSec ?? 0 }),
+      selectedItem ? h('button', {
+        type: 'button',
+        onClick: () => openEnvelopeEditor(selectedTrack?.id, selectedItem.id, envelopeTarget?.itemId === selectedItem.id ? envelopeTarget.kind : 'gainDb'),
+        title: tr('打开所选片段的音量 / 声像包络曲线编辑器', 'Open volume / pan envelopes for the selected clip'),
+        style: { ...S.btn(envelopeTarget?.itemId === selectedItem.id ? 'primary' : 'normal'), ...TOOL_BTN, padding: '4px 8px' },
+        'data-open-envelope-button': true,
+      }, tr('∿ 包络', '∿ Envelopes')) : null,
       h('span', { style: { flex: 1 } }),
       h(Btn, {
         onClick: () => setDensity(density === 'compact' ? 'standard' : 'compact'),
@@ -1182,7 +1297,7 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
     // the right column stops beside them instead of pushing them down (方案 §3:
     // 「右侧停靠栏，上方等比视频、下方片段属性」).
     h('div', { style: { display: 'flex', gap: 8, flex: 1, minHeight: 0 } },
-      h('div', { style: { flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      h('div', { style: { flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
         h(Timeline, {
           keyboardSuspended: !!rollState?.roll?.Render,
           root,
@@ -1194,6 +1309,7 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
           selection,
           onSelect: selectClip,
           onClipOpen: () => { setDockOpen(true); setDockView('clip') },
+          onOpenEnvelope: openEnvelopeEditor,
           onOpenScore: openScore,
           onMentionPayload: setRollMention,
           refreshMaterials,
@@ -1208,6 +1324,28 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
           onVisibleSpan: setVisibleSpan,
           rowHeight: density === 'compact' ? TRACK_HEIGHT_COMPACT : TRACK_HEIGHT,
         }),
+        envelopeTarget && envelopeTrack && envelopeItem
+          ? h(EnvelopeEditor, {
+            root,
+            projectId,
+            project,
+            track: envelopeTrack,
+            item: envelopeItem,
+            material: envelopeMaterial,
+            transport,
+            activeKind: envelopeTarget.kind,
+            onKindChange: changeEnvelopeKind,
+            onApply: applyEnvelopeRequest,
+            onPreview: previewEnvelopeRequest,
+            onClose: closeEnvelopeEditor,
+            onUndo: undo,
+            onRedo: redo,
+            canUndo,
+            canRedo,
+            clipboard: envelopeClipboard,
+            onClipboardChange: setEnvelopeClipboard,
+          })
+          : null,
       ),
       dockOpen
         ? h('aside', {
@@ -1295,6 +1433,7 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
                   // name the track whose level drives it.
                   tracks: project.tracks,
                   onClear: clearSelection,
+                  onOpenEnvelope: openEnvelopeEditor,
                   onEdit: (request) => applyEdit({ ...request, trackId: selection?.trackId, itemId: selection?.itemId }),
                 }),
           ),
@@ -1343,7 +1482,7 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
     // this is only the slot it draws into.
     rollState?.roll?.Render
       ? h(rollState.roll.Render, {
-        context: rollState.context,
+        context: { ...rollState.context, musicSettings, setGrid, grid, composerCollapse: composer },
         onClose: () => { setRollState(null); setRollMention(null) },
       })
       : null,
@@ -1388,9 +1527,9 @@ function ProjectShell({ root, projectId, onBack, inputActions, useInput, setting
  */
 function HelpDrawer({ open, onClose, surface }) {
   if (!open) return null
-  const section = (title, children) => h('section', { style: { marginBottom: 16 } },
+  const section = (title, ...children) => h('section', { style: { marginBottom: 16 } },
     h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 5 } }, title),
-    children,
+    ...children,
   )
   const p = (text) => h('p', { style: { margin: '0 0 5px', fontSize: 12, lineHeight: 1.6 } }, text)
   const item = (text) => h('li', { style: { fontSize: 12, lineHeight: 1.6 } }, text)
@@ -1425,11 +1564,24 @@ function HelpDrawer({ open, onClose, surface }) {
           item(t('「导出成品」用的是当前状态，不是上次保存的版本。')),
         ),
       ),
+      section(tr('按小节编辑', 'Edit by bar'),
+        p(tr('打开「节拍网格」，设置四分音符 BPM 和拍号。把播放头放在第一小节的强拍上，点「取播放头位置」。有弱起时，前一小节记作 0。',
+          'Open Beat grid and set quarter-note BPM and meter. Put the playhead on the first downbeat and choose Use playhead. A pickup is in bar 0.')),
+        p(tr('小节和拍从 1 开始。打开吸附，片段和音符拖动时会对齐网格。改速度只移动网格，节拍器仅供试听。保存后，模型也能按小节定位。',
+          'Bars and beats start at 1. Snap aligns clips and notes as you drag. Tempo changes only move the grid. Clicks are for monitoring only. Save to let the agent use bar positions.')),
+      ),
       section(t('片段怎么调'),
         h('ul', { style: { margin: 0, paddingLeft: 18 } },
           item(t('点一下选中，右侧改增益、声像、淡入淡出。')),
           item(t('拖动片段移动；拖左右边缘裁剪；在播放头处点「分割」。')),
           item(t('M 静音这条轨，S 独奏这条轨；轨道只是分组，没有音量。')),
+        ),
+      ),
+      section(tr('音量与声像包络', 'Volume & pan envelopes'),
+        h('ul', { style: { margin: 0, paddingLeft: 18 } },
+          item(tr('选中片段后点右侧「∿ 编辑包络曲线」，或直接点片段右上角「∿ 包络」。', 'Select a clip and click "∿ Edit envelopes" on the right, or "∿ Curve" on the clip.')),
+          item(tr('双击波形加点、拖动调时间或数值；Shift/Ctrl 或框选多点后可整组移动。', 'Double-click waveform to add points, drag to adjust; Shift/Ctrl or marquee selects several to move together.')),
+          item(tr('支持精确时间/数值输入、按工程节拍吸附、跨片段复制粘贴、撤销重做；播放中修改能实时听到，保存复用上方「保存」。', 'Exact time/value input, beat-grid snapping, cross-clip copy/paste and undo/redo are built in; edits are audible live and saved with Save.')),
         ),
       ),
       section(t('添加到对话'),
@@ -1473,7 +1625,17 @@ function HelpDrawer({ open, onClose, surface }) {
   )
 }
 
-export function ClipBayPanel({ useWorkspaces, sessionId, inputActions, useInput, locale }) {
+export function ClipBayPanel({ useWorkspaces, sessionId, inputActions, useInput, locale, standalone = false }) {
+  const composerCollapse = useComposerCollapse(!standalone)
+  useEffect(() => {
+    if (!composerCollapse.collapsed) return undefined
+    const closeOnTabSwitch = (event) => {
+      const tab = event.target?.closest?.('[role="tab"]')
+      if (tab && tab.getAttribute('aria-selected') !== 'true') composerCollapse.setCollapsed(false)
+    }
+    document.addEventListener('click', closeOnTabSwitch, true)
+    return () => document.removeEventListener('click', closeOnTabSwitch, true)
+  }, [composerCollapse.collapsed, composerCollapse.setCollapsed])
   const snapshot = useWorkspaces ? useWorkspaces((value) => value) : undefined
   const workspace = workspaceForSession(snapshot?.items, sessionId)
   const [opened, setOpened] = useState(null)
@@ -1614,9 +1776,10 @@ export function ClipBayPanel({ useWorkspaces, sessionId, inputActions, useInput,
     return h(ProjectShell, {
       root: workspace.path,
       projectId: opened.id,
-      onBack: () => setOpened(null),
+      onBack: () => { composerCollapse.setCollapsed(false); setOpened(null) },
       inputActions,
       useInput,
+      composerCollapse,
       // The host capability is read once, by the panel; the shell draws the
       // button that uses it. Passing it down keeps one fetch for both.
       settingsEntry,

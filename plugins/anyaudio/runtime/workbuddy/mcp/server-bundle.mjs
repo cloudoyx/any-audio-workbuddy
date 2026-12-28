@@ -1276,6 +1276,124 @@ var init_paths = __esm({
   }
 });
 
+// src/project/music-grid.js
+function placedGrid(grid, item, speed = 1) {
+  if (!grid || !item || !(speed > 0)) return null;
+  const bpm = +(grid.bpm * speed).toFixed(6);
+  const raw = item.startSec + (grid.offsetSec - item.inSec) / speed;
+  const bar = timing(grid).bar / speed;
+  const offsetSec = +(raw < 0 ? raw + Math.ceil(-raw / bar - 1e-8) * bar : raw).toFixed(6);
+  const next = { ...grid, bpm, offsetSec: Math.max(0, offsetSec) };
+  return validGrid(next) ? next : null;
+}
+function validGrid(g) {
+  return g && typeof g === "object" && !Array.isArray(g) && Object.keys(g).every((k2) => Object.hasOwn(DEFAULT_GRID, k2)) && Number.isFinite(g.bpm) && g.bpm >= 20 && g.bpm <= 400 && METERS.includes(g.meter) && Number.isFinite(g.offsetSec) && g.offsetSec >= 0 && g.offsetSec <= 900 && ["time", "bars", "both"].includes(g.display) && DIVISIONS.includes(g.division) && typeof g.snap === "boolean";
+}
+function timing(g) {
+  const [count, unit] = g.meter.split("/").map(Number);
+  const quarter = 60 / g.bpm;
+  const beat = quarter * 4 / unit;
+  const bar = count * beat;
+  const step = g.division === "bar" ? bar : quarter * 4 / parseInt(g.division.slice(2), 10) * (g.division.endsWith("T") ? 2 / 3 : 1);
+  return { count, unit, beat, bar, step, compound: unit === 8 && count >= 6 && count % 3 === 0 };
+}
+function atBar(g, pos) {
+  if (!validGrid(g)) throw new Error("Set musicGrid before using bar positions");
+  const { count, bar, beat } = timing(g);
+  const b = pos?.beat ?? 1;
+  if (!Number.isInteger(pos?.bar) || !Number.isFinite(b) || b < 1 || b >= count + 1)
+    throw new Error("Use an integer bar and a 1-based beat within the meter");
+  const seconds2 = +(g.offsetSec + (pos.bar - 1) * bar + (b - 1) * beat).toFixed(6);
+  if (!Number.isFinite(seconds2) || seconds2 < 0) throw new Error("Bar position is outside the project timeline");
+  return Math.max(0, seconds2);
+}
+function barPosition(g, seconds2, fractional = false) {
+  const { bar, beat, count } = timing(g);
+  const index = Math.floor((seconds2 - g.offsetSec + 51e-8) / bar);
+  const local = seconds2 - g.offsetSec - index * bar;
+  if (fractional) {
+    const part = Math.max(0, local / beat);
+    return { bar: index + 1, beat: Math.abs(local - Math.round(part) * beat) <= 51e-8 ? 1 + Math.round(part) : +(1 + part).toFixed(8) };
+  }
+  return { bar: index + 1, beat: Math.min(count, 1 + Math.floor((local + 51e-8) / beat)) };
+}
+var METERS, DIVISIONS, DEFAULT_GRID;
+var init_music_grid = __esm({
+  "src/project/music-grid.js"() {
+    METERS = ["2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "2/2"];
+    DIVISIONS = ["bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8T", "1/16T"];
+    DEFAULT_GRID = Object.freeze({
+      bpm: 120,
+      meter: "4/4",
+      offsetSec: 0,
+      display: "both",
+      division: "1/4",
+      snap: false
+    });
+  }
+});
+
+// src/project/envelopes.js
+function envelopeAt(points, timeSec) {
+  if (!Array.isArray(points) || points.length === 0) return 0;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const t = Number(timeSec);
+  if (!Number.isFinite(t)) return 0;
+  if (t <= first.timeSec) return Number(first.value);
+  if (t >= last.timeSec) return Number(last.value);
+  let low = 0;
+  let high = points.length - 1;
+  while (high - low > 1) {
+    const mid = low + high >> 1;
+    if (points[mid].timeSec <= t) low = mid;
+    else high = mid;
+  }
+  const a = points[low];
+  const b = points[high];
+  const span = b.timeSec - a.timeSec;
+  if (!(span > 0)) return Number(a.value);
+  const ratio = (t - a.timeSec) / span;
+  return Number(a.value) + (Number(b.value) - Number(a.value)) * ratio;
+}
+function tidyTime(value) {
+  return Number(Number(value).toFixed(6));
+}
+function sliceEnvelope(points, startOffsetSec, lengthSec) {
+  if (!Array.isArray(points) || points.length === 0) return [];
+  const length = Number(lengthSec);
+  if (!Number.isFinite(length) || length <= 0) return [];
+  const start = Number(startOffsetSec) || 0;
+  const end = start + length;
+  const raw = [{ t: 0, v: envelopeAt(points, start) }];
+  for (const point of points) {
+    const time = Number(point?.timeSec);
+    if (!Number.isFinite(time) || time <= start || time >= end) continue;
+    raw.push({ t: time - start, v: Number(point.value) });
+  }
+  raw.push({ t: length, v: envelopeAt(points, end) });
+  const out = [];
+  for (const entry of raw) {
+    const timeSec = Math.min(length, Math.max(0, tidyTime(entry.t)));
+    if (out.length > 0 && timeSec <= out[out.length - 1].timeSec) continue;
+    out.push({ timeSec, value: entry.v });
+  }
+  if (out.every((point) => point.value === 0)) return [];
+  while (out.length > 1 && out[1].value === out[0].value) out.shift();
+  while (out.length > 1 && out[out.length - 2].value === out[out.length - 1].value) out.pop();
+  return out;
+}
+var ENVELOPE_KINDS, ENVELOPE_RANGES;
+var init_envelopes = __esm({
+  "src/project/envelopes.js"() {
+    ENVELOPE_KINDS = ["gainDb", "pan"];
+    ENVELOPE_RANGES = {
+      gainDb: [-60, 24],
+      pan: [-2, 2]
+    };
+  }
+});
+
 // src/project/schema.js
 function isPlainObject2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -1331,7 +1449,9 @@ function defaultTrack(id, name = id) {
 }
 function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}) {
   return {
-    schemaVersion: SCHEMA_VERSION,
+    // A fresh in-memory project declares the compatible version; every writer
+    // restamps it from the content with `schemaVersionFor`.
+    schemaVersion: BASE_SCHEMA_VERSION,
     id,
     name,
     sampleRate,
@@ -1348,10 +1468,30 @@ function emptyProject({ id, name, sampleRate = 48e3, createdAt = nowIso() } = {}
     tracks: []
   };
 }
+function hasEnvelopePoints(envelopes) {
+  if (!isPlainObject2(envelopes)) return false;
+  return ENVELOPE_KINDS.some((kind) => Array.isArray(envelopes[kind]) && envelopes[kind].length > 0);
+}
+function schemaVersionFor(project) {
+  if (!isPlainObject2(project)) return BASE_SCHEMA_VERSION;
+  if (isPlainObject2(project.musicGrid)) return SCHEMA_VERSION;
+  for (const track of Array.isArray(project.tracks) ? project.tracks : []) {
+    for (const item of Array.isArray(track?.items) ? track.items : []) {
+      if (hasEnvelopePoints(item?.envelopes)) return SCHEMA_VERSION;
+    }
+  }
+  return BASE_SCHEMA_VERSION;
+}
+function refuseNewerSchema(project) {
+  const declared = project?.schemaVersion;
+  if (Number.isInteger(declared) && declared > SCHEMA_VERSION) {
+    fail(`project schemaVersion ${declared} is newer than this plugin understands (${SCHEMA_VERSION})`);
+  }
+}
 function migrate(raw) {
   if (!isPlainObject2(raw)) fail("project file is not a JSON object");
-  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 1;
-  if (version < 1) fail(`project schemaVersion ${version} is not valid`);
+  const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : BASE_SCHEMA_VERSION;
+  if (version < BASE_SCHEMA_VERSION) fail(`project schemaVersion ${version} is not valid`);
   if (version > SCHEMA_VERSION) {
     fail(`project schemaVersion ${version} is newer than this plugin understands (${SCHEMA_VERSION})`);
   }
@@ -1359,7 +1499,9 @@ function migrate(raw) {
   const project = {
     ...emptyProject({ id: raw.id, name: raw.name ?? "untitled", sampleRate: raw.sampleRate ?? 48e3, createdAt }),
     ...raw,
-    schemaVersion: SCHEMA_VERSION,
+    // Decided from the content at the end of this function, never trusted from
+    // the header: a file is as new as the fields it actually carries.
+    schemaVersion: BASE_SCHEMA_VERSION,
     history: Array.isArray(raw.history) ? raw.history : [],
     tracks: Array.isArray(raw.tracks) ? raw.tracks : [],
     video: raw.video === void 0 ? null : raw.video
@@ -1369,6 +1511,7 @@ function migrate(raw) {
     ...track,
     items: Array.isArray(track?.items) ? track.items : []
   }));
+  project.schemaVersion = schemaVersionFor(project);
   return project;
 }
 function contentEndSec(project) {
@@ -1419,10 +1562,37 @@ function validateFxChain(chain, path6) {
   });
   return chain;
 }
+function validateEnvelopes(envelopes, path6 = "envelopes", lengthSec) {
+  if (envelopes === void 0 || envelopes === null) return void 0;
+  if (!isPlainObject2(envelopes)) fail(`${path6} must be an object with optional gainDb and pan arrays`);
+  for (const key of Object.keys(envelopes)) {
+    if (!ENVELOPE_KINDS.includes(key)) fail(`${path6}.${key} is not a supported envelope; use gainDb or pan`);
+  }
+  const maxTime = Number.isFinite(lengthSec) && lengthSec >= 0 ? lengthSec + 1e-6 : Infinity;
+  for (const kind of ENVELOPE_KINDS) {
+    const list = envelopes[kind];
+    if (list === void 0 || list === null) continue;
+    if (!Array.isArray(list)) fail(`${path6}.${kind} must be an array of { timeSec, value } points`);
+    const [min, max] = ENVELOPE_RANGES[kind];
+    let previousTime = -Infinity;
+    list.forEach((point, index) => {
+      const at = `${path6}.${kind}[${index}]`;
+      if (!isPlainObject2(point)) fail(`${at} must be an object with timeSec and value`);
+      const timeSec = number(point.timeSec, `${at}.timeSec`, { min: 0, max: maxTime });
+      number(point.value, `${at}.value`, { min, max });
+      if (!(timeSec > previousTime)) {
+        fail(`${at}.timeSec must be strictly increasing (got ${timeSec} after ${previousTime})`);
+      }
+      previousTime = timeSec;
+    });
+  }
+  return envelopes;
+}
 function validateProject(project) {
   if (!isPlainObject2(project)) fail("project must be an object");
-  if (project.schemaVersion !== SCHEMA_VERSION) {
-    fail(`project.schemaVersion must be ${SCHEMA_VERSION}, got ${String(project.schemaVersion)}`);
+  const version = project.schemaVersion;
+  if (!Number.isInteger(version) || version < BASE_SCHEMA_VERSION || version > SCHEMA_VERSION) {
+    fail(`project.schemaVersion must be ${BASE_SCHEMA_VERSION} or ${SCHEMA_VERSION}, got ${String(version)}`);
   }
   const id = text2(project.id, "project.id", { max: 120 });
   if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
@@ -1431,6 +1601,7 @@ function validateProject(project) {
   if (!Number.isInteger(project.sampleRate)) fail("project.sampleRate must be an integer");
   number(project.normalizeGainDb, "project.normalizeGainDb", { min: -120, max: 120 });
   number(project.masterFaderDb, "project.masterFaderDb", { min: -120, max: 120 });
+  if (project.musicGrid !== void 0 && !validGrid(project.musicGrid)) fail("project.musicGrid is invalid");
   timestamp(project.createdAt, "project.createdAt");
   timestamp(project.modifiedAt, "project.modifiedAt");
   if (!Array.isArray(project.history)) fail("project.history must be an array");
@@ -1484,6 +1655,7 @@ function validateProject(project) {
       flag(item.muted, `${at}.muted`);
       if (typeof item.label !== "string") fail(`${at}.label must be a string`);
       validateFxChain(item.fx, `${at}.fx`);
+      validateEnvelopes(item.envelopes, `${at}.envelopes`, item.outSec - item.inSec);
     });
   });
   const duration = contentEndSec(project);
@@ -1493,14 +1665,23 @@ function validateProject(project) {
   return project;
 }
 function stampForSave(project, { by = "user", note: note2 = "" } = {}) {
-  const stamped = { ...project, modifiedAt: nowIso(), durationSec: contentEndSec(project) };
+  refuseNewerSchema(project);
+  const stamped = {
+    ...project,
+    schemaVersion: schemaVersionFor(project),
+    modifiedAt: nowIso(),
+    durationSec: contentEndSec(project)
+  };
   if (note2) stamped.history = [...project.history ?? [], { at: stamped.modifiedAt, by, note: note2 }];
   return stamped;
 }
-var SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
+var SCHEMA_VERSION, BASE_SCHEMA_VERSION, LIMITS, TRACK_CATEGORIES, MATERIAL_KINDS, FX_TYPES, MAX_FX_PER_CHAIN, MAX_EQ_BANDS, EQ_BAND_TYPES, EQ_RANGE, FX_RANGES, ProjectSchemaError, ISO;
 var init_schema = __esm({
   "src/project/schema.js"() {
-    SCHEMA_VERSION = 1;
+    init_music_grid();
+    init_envelopes();
+    SCHEMA_VERSION = 2;
+    BASE_SCHEMA_VERSION = 1;
     LIMITS = { durationSec: 15 * 60, tracks: 20 };
     TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
     MATERIAL_KINDS = ["music", "music-stem", "tts", "sing", "sfx", "ambience", "video-audio", "imported", "library"];
@@ -1580,14 +1761,16 @@ async function readJson(path6) {
 function emptyMaterialIndex() {
   return { materials: [] };
 }
-async function createProject(workspaceRoot, { name, id, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
+async function createProject(workspaceRoot, { name, id, musicGrid, sampleRate = 48e3, by = "agent", note: note2 = "created" } = {}) {
   if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
   const projectId = id ? safeName(id, "prj") : newProjectId();
   const dir = projectDir(workspaceRoot, projectId);
   if (existsSync5(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
   const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
   const project = emptyProject({ id: projectId, name: title, sampleRate });
+  if (musicGrid) project.musicGrid = musicGrid;
   project.history = [{ at: project.createdAt, by, note: note2 }];
+  project.schemaVersion = schemaVersionFor(project);
   validateProject(project);
   await mkdir5(materialsDir(workspaceRoot, projectId), { recursive: true });
   await mkdir5(sourcesDir(workspaceRoot, projectId), { recursive: true });
@@ -1640,7 +1823,9 @@ async function readDraft(workspaceRoot, projectId) {
   }
 }
 async function writeDraft(workspaceRoot, projectId, project) {
-  await atomicWriteJson(draftFile(workspaceRoot, projectId), project);
+  refuseNewerSchema(project);
+  const draft = { ...project, schemaVersion: schemaVersionFor(project) };
+  await atomicWriteJson(draftFile(workspaceRoot, projectId), draft);
 }
 async function deleteDraft(workspaceRoot, projectId) {
   await rm3(draftFile(workspaceRoot, projectId), { force: true });
@@ -2062,6 +2247,7 @@ var materials_exports = {};
 __export(materials_exports, {
   MaterialError: () => MaterialError,
   SOURCES_DIR: () => SOURCES_DIR,
+  assertMaterialUnused: () => assertMaterialUnused,
   deleteMaterial: () => deleteMaterial,
   ensureMaterialLevels: () => ensureMaterialLevels,
   findMaterial: () => findMaterial,
@@ -2148,17 +2334,19 @@ function referencesFor(project, materialId) {
   }
   return rows;
 }
+function assertMaterialUnused(project, materialId) {
+  const used = referencesFor(project, materialId);
+  if (used.length === 0) return;
+  const plural = used.length === 1 ? "clip" : "clips";
+  const where = used.slice(0, 6).map((row) => `${row.label || row.itemId} on "${row.trackName}"`).join(", ");
+  const more = used.length > 6 ? ` and ${used.length - 6} more` : "";
+  throw new MaterialError(
+    `this material is still used by ${used.length} ${plural} (${where}${more}); remove or re-point those clips first, then delete it`
+  );
+}
 async function deleteMaterial(workspaceRoot, projectId, materialId, { deleteFiles = true } = {}) {
   const project = await readProject(workspaceRoot, projectId);
-  const used = referencesFor(project, materialId);
-  if (used.length > 0) {
-    const plural = used.length === 1 ? "clip" : "clips";
-    const where = used.slice(0, 6).map((row) => `${row.label || row.itemId} on "${row.trackName}"`).join(", ");
-    const more = used.length > 6 ? ` and ${used.length - 6} more` : "";
-    throw new MaterialError(
-      `this material is still used by ${used.length} ${plural} (${where}${more}); remove or re-point those clips first, then delete it`
-    );
-  }
+  assertMaterialUnused(project, materialId);
   const index = await readMaterialIndex(workspaceRoot, projectId);
   const entry = findMaterial(index, materialId);
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
@@ -2769,6 +2957,19 @@ var init_import = __esm({
   }
 });
 
+// src/project/score-grid.js
+function declaredGrid(score) {
+  const value = score?.musicGrid ?? (score?.bpm != null && score?.meter != null ? { bpm: score.bpm, meter: score.meter, offsetSec: score.offsetSec ?? 0 } : null);
+  if (!value || value.bpm == null || !value.meter) return null;
+  const grid = { ...DEFAULT_GRID, ...value };
+  return validGrid(grid) ? grid : null;
+}
+var init_score_grid = __esm({
+  "src/project/score-grid.js"() {
+    init_music_grid();
+  }
+});
+
 // src/audio/freesound.js
 import { mkdir as mkdir16, readFile as readFile17, rename as rename11, rm as rm9, stat as stat13, writeFile as writeFile15 } from "node:fs/promises";
 import { join as join20, resolve as resolve16 } from "node:path";
@@ -3224,9 +3425,11 @@ async function attachClip(workspaceRoot, projectId, material, {
   fadeInSec = 0,
   fadeOutSec = 0,
   label,
-  note: note2
+  note: note2,
+  scoreGrid
 } = {}) {
   const project = await readProject(workspaceRoot, projectId);
+  const seedGrid = scoreGrid && !project.musicGrid && !project.tracks.some((t) => t.category === "music" && t.items.length);
   const length = (outSec === void 0 ? material.durationSec : Number(outSec)) - (inSec === void 0 ? 0 : Number(inSec));
   if (!(length > 0)) {
     throw new AttachError(`${material.id}: the clip range ${inSec ?? 0}\u2013${outSec ?? material.durationSec}s is empty`);
@@ -3244,6 +3447,10 @@ async function attachClip(workspaceRoot, projectId, material, {
     fadeOutSec,
     label: label ?? material.label ?? material.id
   });
+  if (seedGrid) {
+    const grid = placedGrid(scoreGrid, clip2);
+    if (grid) project.musicGrid = grid;
+  }
   assertWithinLimits(project);
   await saveProject(workspaceRoot, project, {
     by: "agent",
@@ -3313,6 +3520,7 @@ async function attachMaterialFile(workspaceRoot, projectId, sourcePath, {
     material = imported.material;
   }
   const placed = await attachClip(workspaceRoot, projectId, material, {
+    scoreGrid: tool === "anyaudio_music" ? declaredGrid(snapshot) : null,
     trackName,
     category,
     startSec,
@@ -3346,6 +3554,8 @@ var init_attach = __esm({
     init_paths();
     init_store();
     init_import();
+    init_music_grid();
+    init_score_grid();
     AttachError = class extends Error {
       constructor(message) {
         super(message);
@@ -9235,6 +9445,9 @@ var LOUDNESS_OFFSET = -0.691;
 var FRAME_SEC = 0.01;
 var BLOCK_FRAMES = 40;
 var HOP_FRAMES = 10;
+var SHORT_TERM_FRAMES = 300;
+var SHORT_TERM_HOP_FRAMES = 10;
+var LRA_RELATIVE_GATE_LU = -20;
 var CLIP_LEVEL = 0.9977;
 function highShelf(f0, gainDb, q, sampleRate) {
   const A = Math.pow(10, gainDb / 40);
@@ -9295,6 +9508,35 @@ function toDecibels(value) {
 }
 function loudnessOf(energy) {
   return energy > 0 ? LOUDNESS_OFFSET + 10 * Math.log10(energy) : -Infinity;
+}
+function loudnessRangeOf(shortTermEnergies) {
+  const windows = shortTermEnergies.length;
+  if (windows < 2) return { lu: null, windows, gated: 0, gateLufs: null, reason: "too-short" };
+  const aboveAbsolute = [];
+  for (const energy of shortTermEnergies) {
+    const loudness = loudnessOf(energy);
+    if (loudness > ABSOLUTE_GATE_LUFS) aboveAbsolute.push({ energy, loudness });
+  }
+  if (!aboveAbsolute.length) return { lu: null, windows, gated: 0, gateLufs: null, reason: "silent" };
+  const meanEnergy = aboveAbsolute.reduce((sum2, item) => sum2 + item.energy, 0) / aboveAbsolute.length;
+  const gateLufs = loudnessOf(meanEnergy) + LRA_RELATIVE_GATE_LU;
+  const kept = aboveAbsolute.filter((item) => item.loudness > gateLufs).map((item) => item.loudness).sort((left, right) => left - right);
+  const range = percentileOf(kept, 0.95) - percentileOf(kept, 0.1);
+  return {
+    lu: round(range, 1),
+    windows,
+    gated: kept.length,
+    gateLufs: Number.isFinite(gateLufs) ? round(gateLufs, 1) : null,
+    reason: null
+  };
+}
+function percentileOf(sorted, fraction) {
+  if (sorted.length === 1) return sorted[0];
+  const position = fraction * (sorted.length - 1);
+  const lower = Math.floor(position);
+  const upper = Math.min(sorted.length - 1, lower + 1);
+  const weight = position - lower;
+  return sorted[lower] * (1 - weight) + sorted[upper] * weight;
 }
 function round(value, digits = 2) {
   if (!Number.isFinite(value)) return value;
@@ -9441,6 +9683,13 @@ function createMeter({ sampleRate, channelCount = 2 } = {}) {
         shortTermMaxAtSec = index * (HOP_FRAMES * FRAME_SEC);
       }
     }
+    const shortTermEnergies = [];
+    for (let start = 0; start + SHORT_TERM_FRAMES <= frameEnergy.length; start += SHORT_TERM_HOP_FRAMES) {
+      let energy = 0;
+      for (let offset = 0; offset < SHORT_TERM_FRAMES; offset++) energy += frameEnergy[start + offset];
+      shortTermEnergies.push(energy / SHORT_TERM_FRAMES);
+    }
+    const loudnessRange = loudnessRangeOf(shortTermEnergies);
     return {
       sampleRate,
       channelCount,
@@ -9453,6 +9702,11 @@ function createMeter({ sampleRate, channelCount = 2 } = {}) {
       relativeGateLufs: Number.isFinite(relativeGate) ? round(relativeGate, 1) : null,
       shortTermMaxLufs: Number.isFinite(shortTermMax) ? shortTermMax : null,
       shortTermMaxAtSec: round(shortTermMaxAtSec, 2),
+      loudnessRangeLu: loudnessRange.lu,
+      loudnessRangeWindows: loudnessRange.windows,
+      loudnessRangeGated: loudnessRange.gated,
+      loudnessRangeGateLufs: loudnessRange.gateLufs,
+      loudnessRangeReason: loudnessRange.reason,
       samplePeak,
       samplePeakDb: round(toDecibels(samplePeak), 2),
       samplePeakAtSec: round(samplePeakAtSec, 3),
@@ -9649,6 +9903,7 @@ import { dirname as dirname8 } from "node:path";
 
 // src/audio/mix.js
 init_mix_params();
+init_envelopes();
 function applyFades(channels, sampleRate, fadeInSec, fadeOutSec) {
   const frames = channels[0].length;
   const fadeIn = Math.min(frames, Math.max(0, Math.round(fadeInSec * sampleRate)));
@@ -9669,6 +9924,34 @@ function applyGainDb(channels, gainDb) {
     for (let i = 0; i < channel.length; i++) out[i] = channel[i] * gain;
     return out;
   });
+}
+function applyGainEnvelope(channels, sampleRate, points) {
+  if (!Array.isArray(points) || points.length === 0) return channels;
+  const frames = channels[0].length;
+  const gains = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) gains[i] = dbToGain(envelopeAt(points, i / sampleRate));
+  for (let channel = 0; channel < channels.length; channel++) {
+    const data = channels[channel];
+    for (let i = 0; i < data.length; i++) data[i] *= gains[i];
+  }
+  return channels;
+}
+function accumulatePanEnvelope(acc, source, offsetFrames, gainScale, basePan, points, sampleRate) {
+  if (!Array.isArray(points) || points.length === 0) {
+    accumulateInto(acc, source, offsetFrames, gainScale, gainScale);
+    return;
+  }
+  const length = source[0].length;
+  const start = Math.max(0, offsetFrames);
+  const end = Math.min(acc[0].length, offsetFrames + length);
+  for (let i = start; i < end; i++) {
+    const j = i - offsetFrames;
+    const offsetValue = envelopeAt(points, j / sampleRate);
+    const pan = Math.max(-1, Math.min(1, (Number(basePan) || 0) + offsetValue));
+    const [panLeft, panRight] = panGains(pan);
+    acc[0][i] += source[0][j] * gainScale * panLeft;
+    acc[1][i] += source[1][j] * gainScale * panRight;
+  }
 }
 function accumulateInto(acc, source, offsetFrames, gainLeft, gainRight) {
   const length = source[0].length;
@@ -9928,14 +10211,23 @@ var ALLPASS_TUNING = [556, 441, 341, 225];
 var STEREO_SPREAD = 23;
 var FIXED_GAIN = 0.015;
 function createReverbProcessor(sampleRate, fx) {
-  const resolved = resolveFx(fx);
   const scale = sampleRate / 44100;
-  const feedback = resolved.roomSize * 0.28 + 0.7;
-  const damp1 = resolved.damping * 0.4;
-  const damp2 = 1 - damp1;
-  const wet1 = resolved.wet * (resolved.width / 2 + 0.5);
-  const wet2 = resolved.wet * ((1 - resolved.width) / 2);
-  const dry = resolved.dry;
+  let feedback = 0.7;
+  let damp1 = 0;
+  let damp2 = 1;
+  let wet1 = 0;
+  let wet2 = 0;
+  let dry = 1;
+  const configure = (nextFx) => {
+    const resolved = resolveFx(nextFx);
+    feedback = resolved.roomSize * 0.28 + 0.7;
+    damp1 = resolved.damping * 0.4;
+    damp2 = 1 - damp1;
+    wet1 = resolved.wet * (resolved.width / 2 + 0.5);
+    wet2 = resolved.wet * ((1 - resolved.width) / 2);
+    dry = resolved.dry;
+  };
+  configure(fx);
   const makeBank = (offset) => ({
     combs: COMB_TUNING.map((tuning) => ({
       buffer: new Float32Array(Math.max(1, Math.round((tuning + offset) * scale))),
@@ -9976,6 +10268,13 @@ function createReverbProcessor(sampleRate, fx) {
   let wetLeft = new Float32Array(128);
   let wetRight = new Float32Array(128);
   return {
+    /**
+     * Change parameters without resetting the comb/allpass memory, so a live
+     * knob move in preview keeps the running reverb tail instead of chopping it.
+     */
+    setParams(nextFx) {
+      configure(nextFx);
+    },
     /**
      * Process one block in place. Blocks may be any length; state carries over, so
      * a 128-frame worklet block and one 15-minute buffer give the same result.
@@ -10050,14 +10349,17 @@ function monoEnvelope(channels) {
   }
   return env;
 }
-function applyDuck(channels, sampleRate, fx, envelope2) {
+function applyDuck(channels, sampleRate, fx, envelope2, { offsetSec = 0 } = {}) {
   const resolved = resolveFx(fx);
   if (!envelope2 || envelope2.length === 0) return channels;
   const curve = buildDuckCurve(envelope2, sampleRate, resolved);
-  const frames = Math.min(channels[0].length, curve.length);
+  const offsetFrames = Math.max(0, Math.round((Number(offsetSec) || 0) * sampleRate));
+  const last = curve.length - 1;
+  const frames = channels[0].length;
   for (let i = 0; i < frames; i++) {
-    channels[0][i] *= curve[i];
-    if (channels[1]) channels[1][i] *= curve[i];
+    const value = curve[Math.min(last, offsetFrames + i)];
+    channels[0][i] *= value;
+    if (channels[1]) channels[1][i] *= value;
   }
   return channels;
 }
@@ -10106,27 +10408,48 @@ function stretchChannels(channels, factor) {
     return out;
   });
 }
-function applyPitch(channels, sampleRate, fx, { preserveLength = false } = {}) {
+function fitChannelsToLength(channels, targetFrames) {
+  const target = Math.max(1, Math.round(targetFrames));
+  return channels.map((source) => {
+    if (source.length === target) return source;
+    const fitted = new Float32Array(target);
+    fitted.set(source.subarray(0, Math.min(source.length, target)));
+    return fitted;
+  });
+}
+function applyPitch(channels, sampleRate, fx, { preserveLength = false, targetFrames } = {}) {
   const resolved = resolveFx(fx);
   const factor = pitchFactor(resolved);
   if (Math.abs(factor - 1) < 1e-9) return channels;
   let out = resolved.preservePitch ? stretchChannels(channels, factor) : resampleChannels(channels, factor);
   if (preserveLength) {
-    const target = channels[0].length;
-    out = out.map((source) => {
-      if (source.length === target) return source;
-      const fitted = new Float32Array(target);
-      fitted.set(source.subarray(0, Math.min(source.length, target)));
-      return fitted;
-    });
+    const target = Number.isFinite(targetFrames) && targetFrames > 0 ? Math.round(targetFrames) : channels[0].length;
+    out = fitChannelsToLength(out, target);
   }
   return out;
 }
 function applyFxChain(channels, sampleRate, chain, context = {}) {
   const resolved = resolveChain(chain);
   if (resolved.length === 0) return channels;
+  const preserveLength = context.preserveLength === true;
+  const lengthFrames = Number(context.lengthFrames);
   let out = channels;
-  for (const fx of resolved) {
+  for (let index = 0; index < resolved.length; index++) {
+    const fx = resolved[index];
+    if (fx.type === "pitch") {
+      const runLength = out[0].length;
+      let end = index;
+      while (end + 1 < resolved.length && resolved[end + 1].type === "pitch") end++;
+      for (let step = index; step <= end; step++) out = applyPitch(out, sampleRate, resolved[step], { preserveLength: false });
+      if (preserveLength) {
+        const slotLength = index === 0 && Number.isFinite(lengthFrames) && lengthFrames > 0 ? Math.round(lengthFrames) : 0;
+        const reserved = slotLength > 0 ? Math.max(0, runLength - slotLength) : 0;
+        out = fitChannelsToLength(out, slotLength > 0 ? slotLength : runLength);
+        if (reserved > 0) out = fitChannelsToLength(out, slotLength + reserved);
+      }
+      index = end;
+      continue;
+    }
     switch (fx.type) {
       case "eq":
         out = applyEq(out, sampleRate, fx);
@@ -10144,10 +10467,7 @@ function applyFxChain(channels, sampleRate, chain, context = {}) {
         out = applyDelay(out, sampleRate, fx);
         break;
       case "duck":
-        out = applyDuck(out, sampleRate, fx, context.duckEnvelopes?.get(fx.sourceTrackId));
-        break;
-      case "pitch":
-        out = applyPitch(out, sampleRate, fx, { preserveLength: context.preserveLength === true });
+        out = applyDuck(out, sampleRate, fx, context.duckEnvelopes?.get(fx.sourceTrackId), { offsetSec: context.offsetSec });
         break;
       default:
         break;
@@ -10573,12 +10893,18 @@ async function renderProject({ project, workspaceRoot, signal, onProgress } = {}
     if (params.fadeInSec > 0 || params.fadeOutSec > 0) {
       piece = applyFades(piece, sampleRate, params.fadeInSec, params.fadeOutSec);
     }
-    if (!withEffects || !item.fx?.length) return piece;
+    if (!withEffects || !item.fx?.length) return applyGainEnvelope(piece, sampleRate, item.envelopes?.gainDb);
     for (const fx of item.fx) {
       if (fx?.type === "duck" && fx.sourceTrackId) await duckEnvelopeFor(fx.sourceTrackId);
     }
     const padded = needsTail(item.fx) ? padTail(piece, Math.round(TAIL_SEC * sampleRate)) : piece;
-    return applyFxChain(padded, sampleRate, item.fx, { duckEnvelopes, preserveLength: true });
+    const processed = applyFxChain(padded, sampleRate, item.fx, {
+      duckEnvelopes,
+      preserveLength: true,
+      offsetSec: Number(item.startSec) || 0,
+      lengthFrames: piece[0].length
+    });
+    return applyGainEnvelope(processed, sampleRate, item.envelopes?.gainDb);
   };
   const duckEnvelopeFor = async (trackId) => {
     if (duckEnvelopes.has(trackId)) return duckEnvelopes.get(trackId);
@@ -10615,8 +10941,14 @@ async function renderProject({ project, workspaceRoot, signal, onProgress } = {}
       if (item.muted) continue;
       const piece = await renderClip(track, item);
       const params = itemParams(item, track);
-      const [panLeft, panRight] = panGains(params.pan);
-      accumulateInto(acc, piece, Math.round(item.startSec * sampleRate), trackGain * panLeft, trackGain * panRight);
+      const offsetFrames = Math.round(item.startSec * sampleRate);
+      const panEnvelope = item.envelopes?.pan;
+      if (Array.isArray(panEnvelope) && panEnvelope.length > 0) {
+        accumulatePanEnvelope(acc, piece, offsetFrames, trackGain, params.pan, panEnvelope, sampleRate);
+      } else {
+        const [panLeft, panRight] = panGains(params.pan);
+        accumulateInto(acc, piece, offsetFrames, trackGain * panLeft, trackGain * panRight);
+      }
       report.clips++;
       clipCount++;
       onProgress?.({ phase: "render", track: trackIndex + 1, tracks: tracks.length, clips: clipCount });
@@ -10773,7 +11105,7 @@ async function exportProject({
 // src/audio/ears-checkup.js
 init_schema();
 init_store();
-var CHECKUP_VERSION = 1;
+var CHECKUP_VERSION = 2;
 var MAX_ANALYZE_SEC = 15 * 60;
 var MIN_RANGE_SEC = 0.05;
 var NATIVE_FORMATS = /* @__PURE__ */ new Set([".wav"]);
@@ -11350,6 +11682,11 @@ function analyzeSignal(described, decoded) {
     blocksKept: measured.blocksKept,
     shortTermMaxLufs: measured.shortTermMaxLufs,
     shortTermMaxAtSec: round2((measured.shortTermMaxAtSec ?? 0) + winFrom, 2),
+    loudnessRangeLu: measured.loudnessRangeLu,
+    loudnessRangeReason: measured.loudnessRangeReason ?? null,
+    loudnessRangeWindows: measured.loudnessRangeWindows ?? 0,
+    loudnessRangeGated: measured.loudnessRangeGated ?? 0,
+    loudnessRangeGateLufs: measured.loudnessRangeGateLufs ?? null,
     samplePeakDb: measured.samplePeakDb,
     samplePeakAtSec: round2((measured.samplePeakAtSec ?? 0) + winFrom, 3),
     truePeakDb: truePeak.truePeakDb,
@@ -11498,6 +11835,7 @@ function compareSignals(main, other, { window: window2, alignment }) {
   };
   add("\u79EF\u5206\u54CD\u5EA6", "LUFS", a.integratedLufs, b.integratedLufs, "\u54CD\u5EA6\u5DEE\u672C\u8EAB\u4E0D\u662F\u9519\uFF0C\u9664\u975E\u4E24\u7248\u672C\u672C\u5E94\u5B8C\u5168\u76F8\u540C\u3002");
   add("\u6700\u54CD 100 \u6BEB\u79D2", "LUFS", a.shortTermMaxLufs, b.shortTermMaxLufs, "\u7528\u6765\u5224\u65AD\u5CF0\u503C\u6BB5\u843D\u662F\u5426\u88AB\u6539\u52A8\u3002");
+  add("\u54CD\u5EA6\u8303\u56F4", "LU", a.loudnessRangeLu, b.loudnessRangeLu, "\u540C\u4E00\u7A97\u53E3\u5185\u7684\u77ED\u65F6\u54CD\u5EA6\u5206\u5E03\u5BBD\u5EA6\uFF08EBU Tech 3342\uFF09\uFF1B\u53D8\u5927\u5E38\u610F\u5473\u7740\u538B\u7F29\u53D8\u5C11\u6216\u6BB5\u843D\u7535\u5E73\u66F4\u60AC\u6B8A\u3002");
   add("\u91C7\u6837\u5CF0\u503C", "dBFS", a.samplePeakDb, b.samplePeakDb, "\u5CF0\u503C\u53D8\u5316\u5E38\u6765\u81EA\u97F3\u91CF\u3001\u9650\u5E45\u6216\u6548\u679C\u94FE\u3002");
   add("\u771F\u5CF0\u503C\u4F30\u7B97", "dBTP", a.truePeakDb, b.truePeakDb, "\u8D85\u8FC7 0 \u5C31\u8981\u7559\u610F\u5BFC\u51FA\u524A\u9876\u3002");
   add("\u5DE6\u53F3\u7535\u5E73\u5DEE", "dB", a.balance?.balanceDb ?? null, b.balance?.balanceDb ?? null, "\u58F0\u50CF\u6216\u5355\u58F0\u9053\u72B6\u6001\u662F\u5426\u6539\u53D8\u3002");
@@ -11560,6 +11898,7 @@ function compareSignals(main, other, { window: window2, alignment }) {
   if (main.described.project?.soloActive || other.described.project?.soloActive) {
     limits.push("\u6E32\u67D3\u65F6\u6709\u8F68\u9053\u5904\u4E8E\u72EC\u594F\u72B6\u6001\uFF0C\u542C\u5230\u7684\u4E0D\u662F\u5B8C\u6574\u6DF7\u97F3\u3002");
   }
+  limits.push("\u54CD\u5EA6\u8303\u56F4\uFF08LRA\uFF09\u4F9D\u8D56\u7A97\u53E3\u957F\u5EA6\uFF1A\u8FD9\u91CC\u7684\u4E24\u4E2A\u503C\u53D6\u81EA\u540C\u4E00\u5BF9\u9F50\u7A97\u53E3\uFF0C\u53EF\u4E0E\u5F7C\u6B64\u6BD4\u8F83\uFF0C\u4E0D\u80FD\u548C\u4E0D\u540C\u7A97\u53E3\u957F\u5EA6\u7684\u6D4B\u91CF\u503C\u76F4\u63A5\u5BF9\u7167\u3002");
   limits.push('\u54CD\u5EA6\u3001\u5CF0\u503C\u3001\u9759\u97F3\u7684\u53D8\u5316\u8BF4\u660E"\u58F0\u97F3\u53D8\u4E86"\uFF0C\u4E0D\u80FD\u8BF4\u660E"\u53D8\u5F97\u66F4\u597D"\uFF1B\u597D\u4E0D\u597D\u8981\u4EBA\u8033\u5224\u65AD\u3002');
   return {
     comparable: true,
@@ -11626,6 +11965,15 @@ function fingerprintOf(sides) {
   }));
   return sha256(JSON.stringify({ version: CHECKUP_VERSION, sides: parts }));
 }
+function loudnessRangeNote(metrics) {
+  if (metrics.loudnessRangeReason === "too-short") {
+    return `EBU Tech 3342 \u81F3\u5C11\u9700\u8981\u4E24\u4E2A\u5B8C\u6574\u7684 3 \u79D2\u77ED\u65F6\u7A97\u53E3\uFF1B\u8FD9\u6BB5\u53EA\u6709 ${metrics.loudnessRangeWindows ?? 0} \u4E2A\uFF0C\u65E0\u6CD5\u7ED9\u51FA\u8303\u56F4\u3002`;
+  }
+  if (metrics.loudnessRangeReason === "silent") {
+    return "\u8FD9\u6BB5\u7684\u77ED\u65F6\u54CD\u5EA6\u90FD\u4F4E\u4E8E -70 LUFS \u7EDD\u5BF9\u95E8\u9650\uFF0C\u6CA1\u6709\u53EF\u6D4B\u7684\u54CD\u5EA6\u8303\u56F4\u3002";
+  }
+  return `EBU Tech 3342\uFF1A3 \u79D2\u77ED\u65F6\u7A97\u53E3\u3001100 \u6BEB\u79D2\u6B65\u8FDB\uFF0C\u7EDD\u5BF9\u95E8\u9650 -70 LUFS\u3001\u76F8\u5BF9\u95E8\u9650 ${metrics.loudnessRangeGateLufs ?? "\u2014"} LUFS\uFF08\u4F4E 20 LU\uFF09\uFF0C\u4FDD\u7559 ${metrics.loudnessRangeGated}/${metrics.loudnessRangeWindows} \u4E2A\u7A97\u53E3\uFF1B\u767E\u5206\u4F4D\u6309\u95E8\u9650\u5185\u7A97\u53E3\u63D2\u503C\u3002`;
+}
 function renderReportMarkdown(payload) {
   const { analysis, comparison } = payload;
   const lines = [];
@@ -11678,6 +12026,7 @@ function renderReportMarkdown(payload) {
   lines.push(`| \u79EF\u5206\u54CD\u5EA6 | ${m.integratedLufs ?? "\u2014"} LUFS | ITU-R BS.1770-4\uFF0C400 ms \u5757\u3001\u7EDD\u5BF9\u95E8\u9650 -70 LUFS\u3001\u76F8\u5BF9\u95E8\u9650 -10 LU |`);
   lines.push(`| \u672A\u95E8\u9650\u54CD\u5EA6 | ${m.ungatedLufs ?? "\u2014"} LUFS | \u4E0D\u505A\u76F8\u5BF9\u95E8\u9650\u7684\u7ED3\u679C\uFF0C\u53EA\u7528\u6765\u770B\u7D20\u6750\u672C\u8EAB\u7684\u52A8\u6001 |`);
   lines.push(`| \u6700\u54CD 100 \u6BEB\u79D2 | ${m.shortTermMaxLufs ?? "\u2014"} LUFS @ ${m.shortTermMaxAtSec}s | \u77ED\u65F6\u5CF0\u503C\uFF0C\u4FBF\u4E8E\u627E\u6700\u54CD\u7684\u4E00\u6BB5 |`);
+  lines.push(`| \u54CD\u5EA6\u8303\u56F4\uFF08LRA\uFF09 | ${m.loudnessRangeLu ?? "\u2014"} LU | ${loudnessRangeNote(m)} |`);
   lines.push(`| \u91C7\u6837\u5CF0\u503C | ${m.samplePeakDb ?? "\u2014"} dBFS @ ${m.samplePeakAtSec}s | \u9010\u4E2A\u6837\u672C\u7684\u6700\u5927\u7EDD\u5BF9\u503C |`);
   lines.push(`| \u771F\u5CF0\u503C\u4F30\u7B97 | ${m.truePeakDb ?? "\u2014"} dBTP | ${m.truePeakMethod === "4x-oversampled" ? "4 \u500D\u8FC7\u91C7\u6837\uFF0C\u53EA\u7B97\u5CF0\u503C\u9644\u8FD1" : m.truePeakMethod === "sample-peak-only" ? "\u5CF0\u503C\u4F4E\u4E8E -6 dBFS\uFF0C\u4E0D\u505A\u8FC7\u91C7\u6837" : "\u65E0\u4FE1\u53F7"} |`);
   lines.push(`| RMS \u7535\u5E73\u53C2\u8003 | ${m.rmsDb ?? "\u2014"} dBFS | \u4EC5\u4F5C\u7535\u5E73\u53C2\u8003\uFF0C**\u4E0D\u662F** LUFS |`);
@@ -11741,6 +12090,7 @@ function renderReportMarkdown(payload) {
   lines.push("");
   lines.push('- \u8FD9\u91CC\u62A5\u544A\u7684\u662F\u6D4B\u91CF\u503C\u548C\u636E\u6B64\u63D0\u51FA\u7684\u7591\u70B9\uFF0C\u4E0D\u662F"\u597D\u4E0D\u597D\u542C"\u7684\u7ED3\u8BBA\u3002');
   lines.push("- \u9759\u97F3\u3001\u5C16\u5CF0\u3001\u58F0\u9053\u5DEE\u90FD\u6709\u6B63\u5E38\u89E3\u91CA\uFF1B\u62A5\u544A\u53EA\u6807\u51FA\u503C\u5F97\u590D\u542C\u7684\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u66FF\u4EBA\u8033\u5224\u65AD\u3002");
+  lines.push("- \u54CD\u5EA6\u8303\u56F4\uFF08LRA\uFF09\u4F9D\u8D56\u7A97\u53E3\u957F\u5EA6\uFF1A\u672C\u6B21\u6309\u6574\u6BB5\u6216\u6240\u9009\u8303\u56F4\u7684\u77ED\u65F6\u5206\u5E03\u8BA1\u7B97\uFF0C\u548C\u4E0D\u540C\u957F\u5EA6\u7A97\u53E3\u7684\u6D4B\u91CF\u503C\u4E0D\u80FD\u76F4\u63A5\u5BF9\u7167\u3002");
   lines.push("- \u5DE5\u7A0B\u7684\u5206\u6790\u5BF9\u8C61\u662F**\u5DF2\u4FDD\u5B58\u7248\u672C**\uFF1B\u526A\u8F91\u53F0\u91CC\u6CA1\u4FDD\u5B58\u7684\u6539\u52A8\u4E0D\u5728\u5176\u4E2D\u3002");
   lines.push("");
   return lines.join("\n");
@@ -11993,6 +12343,7 @@ function compareOverSameWindow({ main, other }) {
     material: other.described.material ?? null,
     metrics: {
       integratedLufs: otherWindowMetrics.integratedLufs,
+      loudnessRangeLu: otherWindowMetrics.loudnessRangeLu,
       samplePeakDb: otherWindowMetrics.samplePeakDb,
       truePeakDb: otherWindowMetrics.truePeakDb
     }
@@ -12688,12 +13039,12 @@ function collectNotes(track, warn, drums = false) {
 }
 function applyHumanize(notes, humanize, seed) {
   if (!humanize) return notes;
-  const timing = Math.max(0, Number(humanize.timingMs ?? 0)) / 1e3;
+  const timing2 = Math.max(0, Number(humanize.timingMs ?? 0)) / 1e3;
   const velocitySpread = Math.max(0, Number(humanize.velocity ?? 0));
-  if (!timing && !velocitySpread) return notes;
+  if (!timing2 && !velocitySpread) return notes;
   const random = mulberry32(seed);
   return notes.map((note2) => {
-    const shift = timing ? (random() * 2 - 1) * timing : 0;
+    const shift = timing2 ? (random() * 2 - 1) * timing2 : 0;
     const velocityJitter = velocitySpread ? Math.round((random() * 2 - 1) * velocitySpread) : 0;
     return {
       ...note2,
@@ -17623,7 +17974,9 @@ function summarizeCheckup(result) {
       integratedLufs: metrics.integratedLufs,
       ungatedLufs: metrics.ungatedLufs,
       shortTermMaxLufs: metrics.shortTermMaxLufs,
-      shortTermMaxAtSec: metrics.shortTermMaxAtSec
+      shortTermMaxAtSec: metrics.shortTermMaxAtSec,
+      loudnessRangeLu: metrics.loudnessRangeLu ?? null,
+      loudnessRangeReason: metrics.loudnessRangeReason ?? null
     },
     peaks: {
       samplePeakDb: metrics.samplePeakDb,
@@ -17753,7 +18106,9 @@ function checkupLines(checkup) {
   const origin = checkup.timeOrigin === "project" ? "\u5DE5\u7A0B\u79D2" : "\u6587\u4EF6\u79D2";
   lines.push(`\u58F0\u97F3\u4F53\u68C0\uFF1A${checkup.label}`);
   lines.push(`\u5206\u6790\u8303\u56F4\uFF1A${checkup.range.fromSec}s \u2013 ${checkup.range.toSec}s\uFF08${origin}\uFF1B${checkup.timeOriginLabel}\uFF09`);
-  lines.push(`\u54CD\u5EA6\uFF1A${metric(checkup.loudness.integratedLufs, " LUFS")}\uFF08ITU-R BS.1770-4\uFF1B\u6700\u54CD 100 \u6BEB\u79D2 ${metric(checkup.loudness.shortTermMaxLufs, " LUFS")} @ ${checkup.loudness.shortTermMaxAtSec}s\uFF09\uFF1BRMS \u4EC5\u4F5C\u53C2\u8003 ${metric(checkup.rmsDb, " dBFS")}`);
+  const loudnessRange = checkup.loudness.loudnessRangeLu;
+  const loudnessRangeText = loudnessRange !== null && loudnessRange !== void 0 ? `\u54CD\u5EA6\u8303\u56F4 LRA ${loudnessRange} LU\uFF08EBU Tech 3342\uFF0C3 \u79D2\u77ED\u65F6\u7A97\u53E3\uFF09` : checkup.loudness.loudnessRangeReason === "too-short" ? "\u54CD\u5EA6\u8303\u56F4 LRA \u2014\uFF08\u4E0D\u8DB3\u4E24\u4E2A 3 \u79D2\u77ED\u65F6\u7A97\u53E3\uFF09" : checkup.loudness.loudnessRangeReason === "silent" ? "\u54CD\u5EA6\u8303\u56F4 LRA \u2014\uFF08\u6574\u6BB5\u4F4E\u4E8E -70 LUFS \u95E8\u9650\uFF09" : "\u54CD\u5EA6\u8303\u56F4 LRA \u2014";
+  lines.push(`\u54CD\u5EA6\uFF1A${metric(checkup.loudness.integratedLufs, " LUFS")}\uFF08ITU-R BS.1770-4\uFF1B\u6700\u54CD 100 \u6BEB\u79D2 ${metric(checkup.loudness.shortTermMaxLufs, " LUFS")} @ ${checkup.loudness.shortTermMaxAtSec}s\uFF09\uFF1B${loudnessRangeText}\uFF1BRMS \u4EC5\u4F5C\u53C2\u8003 ${metric(checkup.rmsDb, " dBFS")}`);
   lines.push(`\u5CF0\u503C\uFF1A\u91C7\u6837 ${metric(checkup.peaks.samplePeakDb, " dBFS")}\uFF0C\u771F\u5CF0\u503C ${metric(checkup.peaks.truePeakDb, " dBTP")}\uFF08${checkup.peaks.truePeakMethod}\uFF09\uFF1B\u8D34\u9876 ${checkup.peaks.clipRuns} \u5904${checkup.peaks.firstClipAtSec !== null ? `\uFF08\u9996\u6B21 ${checkup.peaks.firstClipAtSec}s\uFF09` : ""}`);
   const channelText = (checkup.channels ?? []).map((channel) => `${channel.name} \u5CF0\u503C ${channel.peakDb} / RMS ${channel.rmsDb} dBFS`).join("\uFF0C");
   if (channelText) lines.push(`\u58F0\u9053\uFF1A${channelText}`);
@@ -17878,7 +18233,7 @@ function failureMessage({ error, status, outDir, workspaceRoot, separated, vocal
 }
 var earsToolDefinition = finalizeTool({
   name: "anyaudio_ears",
-  description: 'Analyse local audio. Supply input (file path) or project (saved project id for checkup, score_coord, or music with one materials id). Optional projectId explicitly links an analysis or original song to an existing project (results go under .anyaudio/ears/projects/) without replacing project as audio input. tasks:["history"] is standalone: pass projectId or input (or neither for recent jobs); refresh:true forces recalculation of non-history checks and never changes history queries. Results return earsJob when a score exists; pass earsJob to anyaudio_sing, or its outDir back to query/retry. tasks:["coord"] alone may pass sources:[{path,label}] (2+) without input; sources with other tasks is invalid. Choose tasks independently or combine them: separate (vocal and backing stems), transcribe (timed words), score (vocal notes with lyrics and review flags), music (BPM, beats, bars, key, chords and bass), perform (score vs audio), coord (parts vs parts), checkup (levels). Results are local files and timing data. No project or voicebank is required. For a vocal score from a mixed song run all three. For a dry vocal use transcribe + score. For dialogue or timed words use transcribe only. For stems alone use separate. music answers "what chord is under these words": run tasks:["music"] on the song or accompaniment, then pass range and the same outDir to read chords, bass and bars without analysing again. Read harmony from the accompaniment: prefer separated backing or original accompaniment material over a mix (lead vocal bends chords). Meter is given only when strong-beat marks support one, else meter is not identified. Doubled beat intervals are split only when grid and onsets support it (marked fill-half); unconfirmed stretches are reported as uncertain (possibly a real tempo change). Silent beats have no chord or bass. Whole-song key and local key are separate. The optional beat model (Beat This!) is installed under Settings \u2192 AnyAudio \u2192 \u8033\u6735, never download it yourself: when absent, music still returns the key and fixed-window chord/bass candidates (analysisUnit "fixed-window", harmonyDegraded true, no BPM/beats/meter/bars). checkup renders a saved project: pass project:"<id>" with optional tracks, clips, materials (original file), range and compareWith. Trims, speed, effects, mute and solo apply to the saved project.json; an unsaved draft is reported, never substituted. Needs no model, never edits the project; loudness is LUFS (BS.1770-4), reported apart from RMS. Agent-run only: no clip-bay button or panel. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Use language:"zh" (FunASR) or "en" (Whisper Medium), "auto" if unknown. Chinese is read by FunASR and English by Whisper Medium. A leftover Whisper small is a compatibility fallback. The result identifies the engine that actually read the words. The upgrade hint applies only when the old small ran. Default workspace jobs return product paths and, for a score, earsJob and a compact handoff with note ranges, unmatched words and warnings. Check analysis for the actual signal used. To retry pass retry.outDir as outDir. Missing components are named under Settings \u2192 AnyAudio \u2192 \u8033\u6735. Never download models yourself. "score_coord" is a standalone pure-score task: use tasks:["score_coord"] alone, with no audio input, model, ears runtime or settings check, and exactly one of score (path), scoreData (inline original or exported score object) or project (saved id). Optional scoreTracks and range limit it. It reads only committed project.json and frozen score snapshots (applying mute/solo, start and in/out trims), returns scoreCoord with summary, issues, coverage and limits, and never replaces perform/coord on audio.',
+  description: 'Analyse local audio. Supply input (file path) or project (saved project id for checkup, score_coord, or music with one materials id). Optional projectId explicitly links an analysis or original song to an existing project (results go under .anyaudio/ears/projects/) without replacing project as audio input. tasks:["history"] is standalone: pass projectId or input (or neither for recent jobs); refresh:true forces recalculation of non-history checks and never changes history queries. Results return earsJob when a score exists; pass earsJob to anyaudio_sing, or its outDir back to query/retry. tasks:["coord"] alone may pass sources:[{path,label}] (2+) without input; sources with other tasks is invalid. Choose tasks independently or combine them: separate (vocal and backing stems), transcribe (timed words), score (vocal notes with lyrics and review flags), music (BPM, beats, bars, key, chords and bass), perform (score vs audio), coord (parts vs parts), checkup (levels). Results are local files and timing data. No project or voicebank is required. For a vocal score from a mixed song run all three. For a dry vocal use transcribe + score. For dialogue or timed words use transcribe only. For stems alone use separate. music answers "what chord is under these words": run tasks:["music"] on the song or accompaniment, then pass range and the same outDir to read chords, bass and bars without analysing again. Read harmony from the accompaniment: prefer separated backing or original accompaniment material over a mix (lead vocal bends chords). Meter is given only when strong-beat marks support one, else meter is not identified. Doubled beat intervals are split only when grid and onsets support it (marked fill-half); unconfirmed stretches are reported as uncertain (possibly a real tempo change). Silent beats have no chord or bass. Whole-song key and local key are separate. The optional beat model (Beat This!) is installed under Settings \u2192 AnyAudio \u2192 \u8033\u6735, never download it yourself: when absent, music still returns the key and fixed-window chord/bass candidates (analysisUnit "fixed-window", harmonyDegraded true, no BPM/beats/meter/bars). checkup renders a saved project: pass project:"<id>" with optional tracks, clips, materials (original file), range and compareWith. Trims, speed, effects, mute and solo apply to the saved project.json; an unsaved draft is reported, never substituted. Needs no model, never edits the project; loudness is LUFS (BS.1770-4) with its loudness range LRA (EBU Tech 3342), reported apart from RMS. Agent-run only: no clip-bay button or panel. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Use language:"zh" (FunASR) or "en" (Whisper Medium), "auto" if unknown. Chinese is read by FunASR and English by Whisper Medium. A leftover Whisper small is a compatibility fallback. The result identifies the engine that actually read the words. The upgrade hint applies only when the old small ran. Default workspace jobs return product paths and, for a score, earsJob and a compact handoff with note ranges, unmatched words and warnings. Check analysis for the actual signal used. To retry pass retry.outDir as outDir. Missing components are named under Settings \u2192 AnyAudio \u2192 \u8033\u6735. Never download models yourself. "score_coord" is a standalone pure-score task: use tasks:["score_coord"] alone, with no audio input, model, ears runtime or settings check, and exactly one of score (path), scoreData (inline original or exported score object) or project (saved id). Optional scoreTracks and range limit it. It reads only committed project.json and frozen score snapshots (applying mute/solo, start and in/out trims), returns scoreCoord with summary, issues, coverage and limits, and never replaces perform/coord on audio.',
   parameters: {
     type: "object",
     properties: {
@@ -17937,7 +18292,7 @@ var earsToolDefinition = finalizeTool({
       tasks: {
         type: "array",
         items: { type: "string", enum: ALL_TASKS },
-        description: `Default: separate+transcribe+score. Mixed song: all three (or separate alone for stems). Dry vocal: transcribe + score. Dialogue: transcribe only. score alone pulls in transcription. checkup measures levels without any model (combinable on file input). score_coord must be used alone as tasks:["score_coord"] with exactly one of score, scoreData or project (optional scoreTracks/range); no audio, model or runtime, never combined with other tasks. music returns BPM, beats, bars, key, chords/bass and supports range follow-up; reads separated backing if present else input, and only takes project + one materials id. Without beat model, music only degrades to fixed-window harmony (harmonyDegraded). perform checks input against score (a .score.json) with optional scoreTracks. coord compares sources [{path,label}] (2+; input optional) for timing and held clashes; to reuse a separated job's stems pass original input, its outDir and separate+coord. Use same outDir + range to query a finished job. history is standalone (tasks:["history"] only): projectId or input (or neither for recent jobs); refresh is ignored for history, and refresh:true on analysis forces recalculation. Explicit tasks are independent: missing-model tasks go to skipped, others still run. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Before delivering finished original music or a rearrangement, run music on actual audio for tempo and harmony, perform against score (mix vs whole score, real stems vs own part) and coord between real stems; resolve doubts and re-check (if a model is missing, name the skipped or degraded check and keep the others). Do not blame doubts on overtones without evidence; correct a misattributed analysis or report before re-checking and leave what cannot be verified unresolved. After changes re-run affected checks.`
+        description: `Default: separate+transcribe+score. Mixed song: all three (or separate alone for stems). Dry vocal: transcribe + score. Dialogue: transcribe only. score alone pulls in transcription. checkup measures levels without any model (combinable on file input), including loudness range LRA by EBU Tech 3342; a clip shorter than two 3-second short-term windows, or silence, returns no LRA with the reason instead of 0 LU. score_coord must be used alone as tasks:["score_coord"] with exactly one of score, scoreData or project (optional scoreTracks/range); no audio, model or runtime, never combined with other tasks. music returns BPM, beats, bars, key, chords/bass and supports range follow-up; reads separated backing if present else input, and only takes project + one materials id. Without beat model, music only degrades to fixed-window harmony (harmonyDegraded). perform checks input against score (a .score.json) with optional scoreTracks. coord compares sources [{path,label}] (2+; input optional) for timing and held clashes; to reuse a separated job's stems pass original input, its outDir and separate+coord. Use same outDir + range to query a finished job. history is standalone (tasks:["history"] only): projectId or input (or neither for recent jobs); refresh is ignored for history, and refresh:true on analysis forces recalculation. Explicit tasks are independent: missing-model tasks go to skipped, others still run. checkup measures levels only and does not replace tempo and harmony, perform or coord checks. Before delivering finished original music or a rearrangement, run music on actual audio for tempo and harmony, perform against score (mix vs whole score, real stems vs own part) and coord between real stems; resolve doubts and re-check (if a model is missing, name the skipped or degraded check and keep the others). Do not blame doubts on overtones without evidence; correct a misattributed analysis or report before re-checking and leave what cannot be verified unresolved. After changes re-run affected checks.`
       },
       score: {
         type: "string",
@@ -18117,7 +18472,7 @@ var earsToolDefinition = finalizeTool({
         },
         checkup: {
           oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
-          description: "Sound check-up: what was analysed (saved project, clip, tracks, range, time origin), loudness in LUFS with RMS kept separate, peaks and suspected clipping, silence runs, isolated spikes, channel balance, findings that each carry a time to re-listen, an optional A/B comparison measured over one equal window (with its alignment, conditions and limits), and the paths of the full local report (checkup.md / checkup.json). reused:true means the answer came from an identical earlier request; a different range or comparison is always measured again."
+          description: "Sound check-up: what was analysed (saved project, clip, tracks, range, time origin), loudness in LUFS with RMS kept separate, loudness range LRA in LU (EBU Tech 3342: 3-second short-term windows, absolute gate -70 LUFS and a relative gate 20 LU below the mean; null with its reason when the clip is too short or silent), peaks and suspected clipping, silence runs, isolated spikes, channel balance, findings that each carry a time to re-listen, an optional A/B comparison measured over one equal window (with its alignment, conditions and limits), and the paths of the full local report (checkup.md / checkup.json). reused:true means the answer came from an identical earlier request; a different range or comparison is always measured again."
         },
         reuse: { oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }], description: "What was reused: the separation and/or the transcript." },
         retry: {
@@ -37310,6 +37665,7 @@ function normalizeTimbres(items) {
 // src/tools/music.js
 init_wav();
 init_attach();
+init_score_grid();
 init_paths();
 
 // src/tools/instrument.js
@@ -37726,7 +38082,7 @@ async function renderMixedScore({ compiled, sf2Compiled, plan, vst3Tracks, sampl
 }
 var musicToolDefinition = finalizeTool({
   name: "anyaudio_music",
-  description: "Render an instrumental score to WAV in projectId. With stems:true each score track becomes a separate project track. Each track needs a source id from anyaudio_sources list. Use instrument for SoundFont (GM alias, program or {program,bank,name}), preset for VST3 (omit for its default). Drum kits use the default bank or font override. Score: {title, tracks:[{name,source,instrument,preset,gainDb,pan,reverb,drums,humanize:{timingMs,velocity},notes}], automation:[{track,controller,points:[[sec,value]]}]}. Up to 16 tracks. Notes: [startSec,durSec,pitch,velocity,art?] in seconds. Pitch accepts MIDI numbers, names like F#4, or arrays for chords. Velocity 1\u2013127 defaults to 88. VST3 articulations sus, pm, ls and hp require matching instrument support. Chord strum-down and strum-up work on either source with successive notes 18 ms apart. Object notes may set expr (CC11, 0\u2013127). It starts at 127, reaches each value at note end, and affects the whole channel. Simultaneous marks use the lower value. Each track's gainDb sets the level its stem is rendered at. Levels are measured as part of rendering. A gap over 12 dB below the loudest part triggers a warning. Subsequent playback gain lives on the project clip. Keep scores concise: a chord array is one simultaneous chord; strum-down/strum-up expands it as staggered attacks. Write only the attacks you need; for sustained parts hold the note with duration, velocity and accents instead of retriggering every beat. Do not add expression curves just to save note count: CC automation and expr curves can expand to one control change per 50 ms, so use them sparingly only where shaping is essential. For quick folk arrangements use a sparse arpeggio skeleton or longer chord durations, not hundreds of repeated notes. For long scores, write the score JSON to a file in sections using your file editing tool, not the shell, and pass its path. For an unchanged passage already rendered, reuse its clip in the project (move, trim, or adjust clip gain/pan/fades) rather than re-rendering; there is no clip-copy operation, so write only genuinely new or changed short sections when another occurrence needs independent placement. There are no chord-name, automatic arpeggio or repeat directives; unsupported fields are ignored. Follow the requested duration, tempo and start/ending, including the needed tail; do not shorten the piece, use silent/empty tracks to pad it, or skip checks. The reply includes earScore (a compiled audit score usable by anyaudio_ears perform), stemFiles (track/material/clip/audio mapping), and earCalls with ready-to-use perform/coord arguments. For original music or a rearrangement, this render is not the final delivery by itself: before rendering the final file, run anyaudio_ears music on the actual audio for tempo and harmony, perform against earScore (use earCalls.perform; a mix checks the whole score, each real stem checks only its own part), and, only where stems:true produced at least two real stems, coord with earCalls.coord; when no coord call is returned, say there are no separate stems to compare rather than inventing one. After changes, resolve doubts and re-check whenever an issue is fixed or a checked part was changed, comparing the issue list. checkup measures levels only and does not replace these checks; if a model is missing or music is degraded to fixed-window harmony, name which check was skipped or lacks beats and keep the others. Do not claim a check ran unless its call actually returned.",
+  description: `Render an instrumental score to WAV in projectId. With stems:true each score track becomes a separate project track. Each track needs a source id from anyaudio_sources list. Use instrument for SoundFont (GM alias, program or {program,bank,name}), preset for VST3 (omit for its default). Drum kits use the default bank or font override. For fixed tempo, include musicGrid in the score: {bpm: quarter-note BPM, meter: "4/4" or another signature, offsetSec: first downbeat in source seconds}. This initializes the project grid on first music placement without changing audio. Omit when tempo varies. Score: {title, musicGrid, tracks:[{name,source,instrument,preset,gainDb,pan,reverb,drums,humanize:{timingMs,velocity},notes}], automation:[{track,controller,points:[[sec,value]]}]}. Up to 16 tracks. Notes: [startSec,durSec,pitch,velocity,art?] in seconds. Pitch accepts MIDI numbers, names like F#4, or arrays for chords. Velocity 1\u2013127 defaults to 88. VST3 articulations sus, pm, ls and hp require matching instrument support. Chord strum-down and strum-up work on either source with successive notes 18 ms apart. Object notes may set expr (CC11, 0\u2013127). It starts at 127, reaches each value at note end, and affects the whole channel. Simultaneous marks use the lower value. Each track's gainDb sets the level its stem is rendered at. Levels are measured as part of rendering. A gap over 12 dB below the loudest part triggers a warning. Subsequent playback gain lives on the project clip. Keep scores concise: a chord array is one simultaneous chord; strum-down/strum-up expands it as staggered attacks. Write only the attacks you need; for sustained parts hold the note with duration, velocity and accents instead of retriggering every beat. Do not add expression curves just to save note count: CC automation and expr curves can expand to one control change per 50 ms, so use them sparingly only where shaping is essential. For quick folk arrangements use a sparse arpeggio skeleton or longer chord durations, not hundreds of repeated notes. For long scores, write the score JSON to a file in sections using your file editing tool, not the shell, and pass its path. For an unchanged passage already rendered, reuse its clip in the project (move, trim, or adjust clip gain/pan/fades) rather than re-rendering; there is no clip-copy operation, so write only genuinely new or changed short sections when another occurrence needs independent placement. There are no chord-name, automatic arpeggio or repeat directives; unsupported fields are ignored. Follow the requested duration, tempo and start/ending, including the needed tail; do not shorten the piece, use silent/empty tracks to pad it, or skip checks. The reply includes earScore (a compiled audit score usable by anyaudio_ears perform), stemFiles (track/material/clip/audio mapping), and earCalls with ready-to-use perform/coord arguments. For original music or a rearrangement, this render is not the final delivery by itself: before rendering the final file, run anyaudio_ears music on the actual audio for tempo and harmony, perform against earScore (use earCalls.perform; a mix checks the whole score, each real stem checks only its own part), and, only where stems:true produced at least two real stems, coord with earCalls.coord; when no coord call is returned, say there are no separate stems to compare rather than inventing one. After changes, resolve doubts and re-check whenever an issue is fixed or a checked part was changed, comparing the issue list. checkup measures levels only and does not replace these checks; if a model is missing or music is degraded to fixed-window harmony, name which check was skipped or lacks beats and keep the others. Do not claim a check ran unless its call actually returned.`,
   parameters: {
     type: "object",
     properties: {
@@ -37811,6 +38167,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
     const projectId = requireProjectId(args, "anyaudio_music");
     const { config } = await readConfig();
     const score = await readJsonParam(args.score, "score", { workspaceRoot });
+    if (score?.musicGrid != null && !declaredGrid(score)) throw new Error("Invalid score.musicGrid. Supply bpm, meter and optional offsetSec.");
     const sampleRate = Math.round(seconds(args.sampleRate ?? config.music.sampleRate, config.music.sampleRate)) || config.music.sampleRate;
     const compiled = compileScore(score, { sampleRate });
     const selection = await selectSources(compiled, { workspaceRoot });
@@ -40506,7 +40863,9 @@ var sourcesToolDefinition = finalizeTool({
 });
 
 // src/tools/project.js
+init_music_grid();
 init_schema();
+init_envelopes();
 init_store();
 init_materials();
 init_import();
@@ -41147,9 +41506,44 @@ function requireWorkspace(exec) {
     return root2;
   });
 }
-async function projectSummary(workspaceRoot, project) {
+function trackAudible(track, anySolo) {
+  return track.muted !== true && (!anySolo || track.solo === true);
+}
+var MIX_SIGNAL_ORDER = [
+  "trim to inSec/outSec",
+  "clip gainDb",
+  "fadeInSec/fadeOutSec (cosine, overlapping fades multiply)",
+  "clip fx in array order",
+  "gain envelope",
+  "pan plus pan envelope (equal power, centre is unity)",
+  "track mute/solo",
+  "normalizeGainDb + masterFaderDb",
+  "masterFx in array order"
+];
+function clipMixSettings(item) {
+  const inSec = Number(item.inSec) || 0;
+  const outSec = Number(item.outSec) || 0;
+  const lengthSec = Math.max(0, outSec - inSec);
+  return {
+    endSec: Number(((Number(item.startSec) || 0) + lengthSec).toFixed(6)),
+    lengthSec: Number(lengthSec.toFixed(6)),
+    inSec,
+    outSec,
+    gainDb: Number(item.gainDb) || 0,
+    pan: Number(item.pan) || 0,
+    fadeInSec: Number(item.fadeInSec) || 0,
+    fadeOutSec: Number(item.fadeOutSec) || 0,
+    muted: item.muted === true,
+    envelopes: item.envelopes ?? null,
+    fx: resolveChain(item.fx ?? [])
+  };
+}
+async function projectSummary(workspaceRoot, project, { mixDetail = false } = {}) {
   const index = await ensureMaterialLevels(workspaceRoot, project.id, await readMaterialIndex(workspaceRoot, project.id));
   const draft = await readDraft(workspaceRoot, project.id).catch(() => null);
+  const anySolo = project.tracks.some((track) => track.solo);
+  const masterFaderDb = Number(project.masterFaderDb) || 0;
+  const normalizeGainDb = Number(project.normalizeGainDb) || 0;
   return {
     projectId: project.id,
     name: project.name,
@@ -41157,6 +41551,7 @@ async function projectSummary(workspaceRoot, project) {
     ...draft ? { draft: true } : {},
     folder: relativeToWorkspace(workspaceRoot, projectDir(workspaceRoot, project.id)),
     masterFaderDb: project.masterFaderDb,
+    ...project.musicGrid ? { musicGrid: project.musicGrid } : {},
     ...project.masterFx?.length ? { masterFx: project.masterFx } : {},
     tracks: project.tracks.map((track) => ({
       id: track.id,
@@ -41164,11 +41559,19 @@ async function projectSummary(workspaceRoot, project) {
       category: track.category,
       muted: track.muted,
       solo: track.solo,
+      // Only a mix-detail read pays for these: the compact reply stays exactly
+      // what it was, because most calls only need the arrangement.
+      ...mixDetail ? {
+        audible: trackAudible(track, anySolo),
+        clipCount: track.items.length,
+        audibleClipCount: track.items.filter((item) => item.muted !== true).length
+      } : {},
       clips: track.items.map((item) => ({
         id: item.id,
         material: item.material,
         label: item.label,
         startSec: item.startSec,
+        ...project.musicGrid ? { startBar: barPosition(project.musicGrid, item.startSec, true) } : {},
         inSec: item.inSec,
         outSec: item.outSec,
         gainDb: item.gainDb,
@@ -41178,9 +41581,25 @@ async function projectSummary(workspaceRoot, project) {
         muted: item.muted,
         // Effects are reported on the level they belong to, so "where does this
         // EQ live" is answered by the shape of the value rather than by asking.
-        ...item.fx?.length ? { fx: item.fx } : {}
+        ...item.fx?.length ? { fx: item.fx } : {},
+        ...item.envelopes ? { envelopes: item.envelopes } : {},
+        ...mixDetail ? { mix: clipMixSettings(item) } : {}
       }))
     })),
+    ...mixDetail ? {
+      mix: {
+        sampleRate: project.sampleRate,
+        masterFaderDb,
+        normalizeGainDb,
+        normalizeFrozen: normalizeGainDb !== 0,
+        normalizeTargetDb: EXPORT_NORMALIZE_PEAK_DB,
+        appliedGainDb: Number((normalizeGainDb + masterFaderDb).toFixed(2)),
+        anySolo,
+        masterFx: resolveChain(project.masterFx ?? []),
+        fxLimits: { perChain: MAX_FX_PER_CHAIN, eqBands: MAX_EQ_BANDS },
+        signalOrder: MIX_SIGNAL_ORDER
+      }
+    } : {},
     materials: index.materials.map((material) => ({
       id: material.id,
       kind: material.kind,
@@ -41199,9 +41618,40 @@ async function projectSummary(workspaceRoot, project) {
     video: project.video ?? null
   };
 }
-function applyUpdate(project, { target, trackId, clipId, field, value }) {
+function gridSettings(value, current = DEFAULT_GRID) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("musicGrid needs an object");
+  const next = { ...current, ...value };
+  if (!validGrid(next)) throw new Error("Invalid musicGrid. Check quarter BPM (20\u2013400), meter, offsetSec (0\u2013900), display, division and snap.");
+  return next;
+}
+function ensureEnvelopeJob(jobs, clip2) {
+  let job = jobs.get(clip2.id);
+  if (!job) {
+    job = {
+      clipId: clip2.id,
+      originInSec: Number(clip2.inSec),
+      originOutSec: Number(clip2.outSec),
+      originEnvelopes: clip2.envelopes ? structuredClone(clip2.envelopes) : {},
+      explicit: {}
+    };
+    jobs.set(clip2.id, job);
+  }
+  return job;
+}
+function findClipInProject(project, clipId) {
+  for (const track of project.tracks ?? []) {
+    const clip2 = (track.items ?? []).find((item) => item.id === clipId);
+    if (clip2) return clip2;
+  }
+  return null;
+}
+function applyUpdate(project, { target, trackId, clipId, field, value }, envelopeJobs = /* @__PURE__ */ new Map()) {
   if (target === "project") {
     switch (field) {
+      case "musicGrid":
+        if (value === null) delete project.musicGrid;
+        else project.musicGrid = gridSettings(value, project.musicGrid);
+        return "\u66F4\u65B0\u5DE5\u7A0B\u8282\u62CD\u7F51\u683C";
       case "name":
         project.name = String(value).trim().slice(0, 80);
         return `\u91CD\u547D\u540D\u5DE5\u7A0B\u300C${project.name}\u300D`;
@@ -41217,7 +41667,7 @@ function applyUpdate(project, { target, trackId, clipId, field, value }) {
           'project field "normalizeGainDb" is measured by the renderer, not set: it is fixed the first time the project is exported (spec \xA710.2), so a manual value would be overwritten anyway. Adjust the mix with masterFaderDb or a clip gainDb instead.'
         );
       default:
-        throw new Error(`unknown project field "${field}"; use name, masterFaderDb or masterFx`);
+        throw new Error(`unknown project field "${field}"; use name, masterFaderDb or masterFx, musicGrid`);
     }
   }
   let resolvedTrackId = trackId;
@@ -41281,15 +41731,22 @@ function applyUpdate(project, { target, trackId, clipId, field, value }) {
     return `\u5220\u9664\u7247\u6BB5\u300C${clip2.label || clip2.id}\u300D\uFF08\u8F68\u9053\u300C${track.name}\u300D\uFF09`;
   }
   switch (field) {
+    case "startBar":
+      clip2.startSec = atBar(project.musicGrid, value);
+      break;
     case "startSec":
       clip2.startSec = Number(value);
       break;
-    case "inSec":
+    case "inSec": {
+      ensureEnvelopeJob(envelopeJobs, clip2);
       clip2.inSec = Number(value);
-      break;
-    case "outSec":
+      return "";
+    }
+    case "outSec": {
+      ensureEnvelopeJob(envelopeJobs, clip2);
       clip2.outSec = Number(value);
-      break;
+      return "";
+    }
     case "gainDb":
       clip2.gainDb = Number(value);
       break;
@@ -41312,10 +41769,101 @@ function applyUpdate(project, { target, trackId, clipId, field, value }) {
       clip2.fx = validateFxChain(value, "fx");
       return `\u8BBE\u7F6E\u7247\u6BB5\u300C${clip2.label || clip2.id}\u300D\u6548\u679C\u94FE\uFF08${describeChain(clip2.fx)}\uFF09`;
     }
+    case "envelopes":
+    case "envelopeGainDb":
+    case "envelopePan":
+    case "gainEnvelope":
+    case "panEnvelope":
+      return recordClipEnvelopeUpdate(ensureEnvelopeJob(envelopeJobs, clip2), field, value);
     default:
-      throw new Error(`unknown clip field "${field}"; use startSec, inSec, outSec, gainDb, pan, fadeInSec, fadeOutSec, muted, label or fx`);
+      throw new Error(`unknown clip field "${field}"; use startSec, inSec, outSec, gainDb, pan, fadeInSec, fadeOutSec, muted, label, fx, envelopes, envelopeGainDb or envelopePan`);
   }
   return `\u8C03\u6574\u7247\u6BB5\u300C${clip2.label || clip2.id}\u300D\u7684 ${field}`;
+}
+var ENVELOPE_UNIT_HINT = "timeSec \u4E3A\u7247\u6BB5\u5185\u4ECE 0 \u7B97\u7684\u65F6\u95F4\u7EBF\u79D2\u6570\uFF080 \u81F3 outSec-inSec\u3001\u4E25\u683C\u5347\u5E8F\uFF09\uFF1BgainDb \u4E3A\u76F8\u5BF9\u9759\u6001\u589E\u76CA\u7684 dB \u504F\u79FB\uFF08-60..24\uFF09\uFF0Cpan \u4E3A\u76F8\u5BF9\u58F0\u50CF\u504F\u79FB\uFF08-2..2\uFF0C\u6700\u7EC8\u58F0\u50CF\u5939\u5230 [-1,1]\uFF09\uFF1B\u7EBF\u6027\u63D2\u503C\uFF0C\u9996\u5C3E\u5916\u4FDD\u6301\u7AEF\u70B9\u503C\uFF0C\u7A7A\u6570\u7EC4\u65E0\u6548\u679C";
+function cleanEnvelopeList(list) {
+  return list.map((point) => ({ timeSec: point.timeSec, value: point.value }));
+}
+function recordClipEnvelopeUpdate(job, field, value) {
+  if (field === "envelopes") {
+    if (value === null || value === void 0) {
+      job.explicit.gainDb = { field, points: [] };
+      job.explicit.pan = { field, points: [] };
+      return "";
+    }
+    if (typeof value !== "object" || Array.isArray(value)) {
+      throw new Error('field "envelopes" needs an object { gainDb?: [...], pan?: [...] }, or null to clear both channels');
+    }
+    for (const key of Object.keys(value)) {
+      if (key !== "gainDb" && key !== "pan") {
+        throw new Error(`envelopes.${key} is not a supported channel; use gainDb or pan`);
+      }
+    }
+    for (const kind2 of ["gainDb", "pan"]) {
+      const list = value[kind2];
+      if (list === void 0 || list === null) job.explicit[kind2] = { field, points: [] };
+      else if (!Array.isArray(list)) throw new Error(`envelopes.${kind2} must be an array of { timeSec, value } points`);
+      else job.explicit[kind2] = { field, points: list };
+    }
+    return "";
+  }
+  const kind = field === "envelopeGainDb" || field === "gainEnvelope" ? "gainDb" : "pan";
+  job.explicit[kind] = { field, points: value === null || value === void 0 ? [] : value };
+  return "";
+}
+function resolveClipEnvelopes(project, jobs) {
+  const notes = [];
+  for (const job of jobs.values()) {
+    const clip2 = findClipInProject(project, job.clipId);
+    if (!clip2) continue;
+    const name = clip2.label || clip2.id;
+    const inSec = Number(clip2.inSec);
+    const outSec = Number(clip2.outSec);
+    const lengthSec = outSec - inSec;
+    if (!Number.isFinite(inSec) || !Number.isFinite(outSec) || !(lengthSec > 0)) {
+      throw new Error(
+        `clip "${name}" (${clip2.id}) would end with inSec ${clip2.inSec} and outSec ${clip2.outSec}. outSec must be greater than inSec. Moving both ends in one update is fine \u2014 only the final window counts \u2014 but that final window has to be positive. Nothing was saved.`
+      );
+    }
+    const windowChanged = Math.abs(job.originInSec - inSec) > 1e-9 || Math.abs(job.originOutSec - outSec) > 1e-9;
+    const next = {};
+    for (const kind of ["gainDb", "pan"]) {
+      const request = job.explicit[kind];
+      if (request) {
+        validateEnvelopes({ [kind]: request.points }, "envelopes", lengthSec);
+        if (Array.isArray(request.points) && request.points.length > 0) next[kind] = cleanEnvelopeList(request.points);
+        continue;
+      }
+      if (windowChanged) {
+        const sliced = sliceEnvelope(job.originEnvelopes[kind], inSec - job.originInSec, lengthSec);
+        if (sliced.length > 0) next[kind] = sliced;
+        continue;
+      }
+      const original = job.originEnvelopes[kind];
+      if (Array.isArray(original) && original.length > 0) next[kind] = cleanEnvelopeList(original);
+    }
+    if (Object.keys(next).length > 0) clip2.envelopes = next;
+    else delete clip2.envelopes;
+    const sets = [];
+    const clears = [];
+    for (const kind of ["gainDb", "pan"]) {
+      const request = job.explicit[kind];
+      if (!request) continue;
+      const label = kind === "gainDb" ? "\u589E\u76CA\u5305\u7EDC" : "\u58F0\u50CF\u5305\u7EDC";
+      if (request.points.length > 0) sets.push(label);
+      else clears.push(label);
+    }
+    if (sets.length > 0) {
+      notes.push(`\u8BBE\u7F6E\u7247\u6BB5\u300C${name}\u300D${sets.join("\u3001")}\uFF08${ENVELOPE_UNIT_HINT}\uFF1B\u6309\u6700\u7EC8\u7247\u957F ${lengthSec}s \u6821\u9A8C\uFF09`);
+    }
+    if (clears.length > 0) notes.push(`\u6E05\u9664\u7247\u6BB5\u300C${name}\u300D${clears.join("\u3001")}`);
+    if (windowChanged) {
+      const recut = ["gainDb", "pan"].filter((kind) => !job.explicit[kind] && next[kind]);
+      const recutLabels = recut.map((kind) => kind === "gainDb" ? "\u589E\u76CA" : "\u58F0\u50CF");
+      notes.push(recutLabels.length > 0 ? `\u7247\u6BB5\u300C${name}\u300D\u533A\u95F4\u6539\u4E3A ${inSec}\u2013${outSec}s\uFF08\u7247\u957F ${lengthSec}s\uFF09\uFF0C${recutLabels.join("\u3001")}\u5305\u7EDC\u5DF2\u6309\u65B0\u533A\u95F4\u63D2\u503C\u88C1\u526A\u5E76\u5F52\u96F6` : `\u7247\u6BB5\u300C${name}\u300D\u533A\u95F4\u6539\u4E3A ${inSec}\u2013${outSec}s\uFF08\u7247\u957F ${lengthSec}s\uFF09`);
+    }
+  }
+  return notes;
 }
 function describeChain(chain) {
   if (!chain?.length) return "\u7A7A";
@@ -41323,6 +41871,7 @@ function describeChain(chain) {
 }
 async function runCreate(workspaceRoot, args) {
   const project = await createProject(workspaceRoot, {
+    ...args.musicGrid !== void 0 ? { musicGrid: gridSettings(args.musicGrid) } : {},
     name: args.name,
     sampleRate: Number(args.sampleRate) || 48e3,
     by: "agent",
@@ -41338,6 +41887,9 @@ async function runCreate(workspaceRoot, args) {
 }
 async function runAddMaterial(workspaceRoot, args, exec) {
   const project = await readProject(workspaceRoot, args.projectId);
+  if (args.startBar != null && args.startSec != null) throw new Error("Use either startSec or startBar");
+  const startSec = args.startBar == null ? args.startSec : atBar(project.musicGrid, args.startBar);
+  if (startSec > LIMITS.durationSec) throw new Error("Clip starts beyond the project limit");
   const sourcePath = isAbsolute12(args.sourcePath) ? args.sourcePath : resolve20(workspaceRoot, String(args.sourcePath ?? ""));
   if (!args.sourcePath) throw new Error("sourcePath is required");
   const kind = MATERIAL_KINDS.includes(args.kind) ? args.kind : "imported";
@@ -41376,7 +41928,7 @@ async function runAddMaterial(workspaceRoot, args, exec) {
     const category = args.category || (material.kind === "video-audio" ? "video-audio" : kind === "tts" ? "tts" : kind === "music" ? "music" : "other");
     const track = ensureTrack(reloaded, { name: trackName, category });
     clip2 = placeClip(track, material, {
-      startSec: args.startSec,
+      startSec,
       inSec: args.inSec,
       outSec: args.outSec,
       gainDb: args.gainDb,
@@ -41407,43 +41959,85 @@ async function runRead(workspaceRoot, args) {
     return { ok: true, mode: "read", projects: rows };
   }
   const project = await readProject(workspaceRoot, args.projectId);
-  return { ok: true, mode: "read", ...await projectSummary(workspaceRoot, project) };
+  return { ok: true, mode: "read", ...await projectSummary(workspaceRoot, project, { mixDetail: args.mixDetail === true }) };
 }
-async function applyMaterialUpdate(workspaceRoot, project, { materialId, field }) {
-  if (field !== "delete") {
-    throw new Error(`unknown material field "${field}"; the only one is "delete" \u2014 a material's audio can never be edited, only removed`);
+function planMaterialDeletes(project, index, changes) {
+  const planned = [];
+  const listed = /* @__PURE__ */ new Set();
+  for (const change of changes) {
+    if (change.field !== "delete") {
+      throw new Error(`unknown material field "${change.field}"; the only one is "delete" \u2014 a material's audio can never be edited, only removed`);
+    }
+    const id = typeof change.materialId === "string" ? change.materialId.trim() : "";
+    if (!id) throw new Error('target:"material" needs materialId');
+    if (listed.has(id)) {
+      throw new Error(`material "${id}" is listed for deletion more than once in this update; name it once so the batch has one outcome for it. Nothing was deleted.`);
+    }
+    listed.add(id);
+    if (!findMaterial(index, id)) {
+      const known = index.materials.map((entry) => entry.id).join(", ");
+      throw new Error(
+        `material "${id}" is not in project "${project.id}". ${known ? `This project holds: ${known}` : "This project holds no materials"}. Nothing was deleted.`
+      );
+    }
+    try {
+      assertMaterialUnused(project, id);
+    } catch (error) {
+      throw new Error(`${error.message}. Nothing was deleted and no other change was saved.`);
+    }
+    planned.push(id);
   }
-  const id = typeof materialId === "string" ? materialId.trim() : "";
-  if (!id) throw new Error('target:"material" needs materialId');
-  try {
-    await deleteMaterial(workspaceRoot, project.id, id);
-    return `\u5220\u9664\u7D20\u6750\u300C${id}\u300D`;
-  } catch (error) {
-    const index = await readMaterialIndex(workspaceRoot, project.id);
-    const known = index.materials.map((entry) => entry.id).join(", ");
-    throw new Error(
-      `${error.message}. ${known ? `This project holds: ${known}` : "This project holds no materials"}.`
-    );
-  }
+  return planned;
 }
 async function runUpdate(workspaceRoot, args) {
   const project = await readProject(workspaceRoot, args.projectId);
-  const notes = [];
-  for (const change of args.changes ?? []) {
+  const changes = Array.isArray(args.changes) ? args.changes : [];
+  if (changes.length === 0) throw new Error("changes must contain at least one edit");
+  const entries = [];
+  const envelopeJobs = /* @__PURE__ */ new Map();
+  for (const change of changes) {
     if (change?.target === "material") {
-      notes.push(await applyMaterialUpdate(workspaceRoot, project, change));
+      entries.push({ change });
       continue;
     }
-    notes.push(applyUpdate(project, change));
+    const note2 = applyUpdate(project, change, envelopeJobs);
+    if (note2) entries.push({ note: note2 });
   }
-  if (notes.length === 0) throw new Error("changes must contain at least one edit");
+  for (const note2 of resolveClipEnvelopes(project, envelopeJobs)) entries.push({ note: note2 });
   const end = contentEndSec(project);
   if (end > LIMITS.durationSec) {
     throw new Error(`this edit would make the project ${end.toFixed(1)}s long; the limit is ${LIMITS.durationSec}s`);
   }
-  await saveProject(workspaceRoot, project, { by: "agent", note: args.note || notes.join("\uFF1B") });
+  const materialChanges = entries.filter((entry) => entry.change).map((entry) => entry.change);
+  const deletes = materialChanges.length > 0 ? planMaterialDeletes(project, await readMaterialIndex(workspaceRoot, project.id), materialChanges) : [];
+  let next = 0;
+  for (const entry of entries) {
+    if (entry.change) entry.materialId = deletes[next++];
+  }
+  const noteFor = (entry) => entry.note ?? `\u5220\u9664\u7D20\u6750\u300C${entry.materialId}\u300D`;
+  await saveProject(workspaceRoot, project, { by: "agent", note: args.note || entries.map(noteFor).join("\uFF1B") });
+  const applied = [];
+  const failed = [];
+  for (const entry of entries) {
+    if (!entry.change) {
+      applied.push(entry.note);
+      continue;
+    }
+    try {
+      await deleteMaterial(workspaceRoot, project.id, entry.materialId);
+      applied.push(noteFor(entry));
+    } catch (error) {
+      failed.push({ materialId: entry.materialId, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   const updated = await readProject(workspaceRoot, project.id);
-  return { ok: true, mode: "update", applied: notes, ...await projectSummary(workspaceRoot, updated) };
+  return {
+    ok: true,
+    mode: "update",
+    applied,
+    ...failed.length > 0 ? { failedDeletes: failed } : {},
+    ...await projectSummary(workspaceRoot, updated)
+  };
 }
 async function runRender(workspaceRoot, args, exec) {
   const project = await readProject(workspaceRoot, args.projectId);
@@ -41484,12 +42078,16 @@ async function runRender(workspaceRoot, args, exec) {
 }
 var projectToolDefinition = finalizeTool({
   name: "anyaudio_project",
-  description: `Manage a multitrack project. "create" returns projectId. "add_material" imports an external file and places its clip. Generated clips already in the project need no second import. "read" returns the arrangement, material levels and stable identifiers. "update" edits by identifier. Tracks group clips, while gain, pan, fades and effects belong to clips. "render" exports WAV or MP3, or MP4 when video is attached. Limits: ${LIMITS.tracks} tracks and ${LIMITS.durationSec / 60} minutes. Writes are validated and recorded in project history.`,
+  description: `Manage a multitrack project. "create" returns projectId. "add_material" imports an external file and places its clip. Generated clips already in the project need no second import. "read" returns the arrangement, material levels, clip envelopes and stable identifiers; pass mixDetail:true for every clip's mix settings as the renderer hears them plus the bus and each track's audible state. "update" edits by identifier. Tracks group clips, while gain, pan, fades, envelopes and effects belong to clips. Clip envelopes have the optional shape {gainDb:[{timeSec,value}],pan:[{timeSec,value}]}: timeSec is seconds measured from the start of the clip on the timeline (0 to outSec-inSec, strictly increasing); gainDb value is dB relative to static gainDb (-60..24), pan value is relative to static pan (-2..2, final pan clamped to [-1,1]); linear interpolation, endpoint hold outside the points, an empty or omitted array has no effect. Set both at once with field:"envelopes" (value null clears all) or one channel with field:"envelopeGainDb"/"envelopePan" (value [] or null clears only that channel). Changing inSec/outSec re-cuts the curves against the final window of that batch (interpolated at both cut edges, endpoint-held outside), no matter in which order the changes are listed \u2014 moving both ends in one update is safe, and an explicit envelope set in the same update replaces that channel (validated against the final window) instead of being trimmed. "render" exports WAV or MP3, or MP4 when video is attached. Effect chains: "fx" on a clip or "masterFx" on the project is an ordered array of at most ` + MAX_FX_PER_CHAIN + " effects. The array order is the processing order (each effect hears the output of the one before it), and setting the field replaces the whole chain rather than appending ([] or null clears it). Every field below is optional and takes the default shown unless marked required; a value outside its range is rejected, never clamped. eq: bands 1\u2013" + MAX_EQ_BANDS + " applied in series, 0 dB bands skipped; each {type peaking|lowshelf|highshelf (default peaking), freqHz 20\u201320000 Hz (default 1000), gainDb -24\u201324 dB (default 0), q 0.1\u201318 (default 1)}. compressor: thresholdDb -60\u20130 dB (default -18), ratio 1\u201320 (default 3), attackSec 0.001\u20131 s (default 0.01), releaseSec 0.01\u20132 s (default 0.12), kneeDb 0\u201340 dB (default 6), makeupDb -24\u201324 dB (default 0). limiter: ceilingDb -12\u20130 dB (default -1), releaseSec 0.01\u20132 s (default 0.08); instant attack. reverb: roomSize 0\u20131 (default 0.6), damping 0\u20131 (default 0.4), wet 0\u20131 (default 0.28), dry 0\u20131 (default 0.85), width 0\u20131 (default 0.8); a clip chain gets 2 s of tail to decay into. delay: timeSec 0.01\u20132 s (default 0.28), feedback 0\u20130.95 (default 0.3), wet 0\u20131 (default 0.22), dry 0\u20131 (default 0.85), pingPong boolean (default false); a clip chain gets 2 s of tail. duck: sourceTrackId (required, the track id whose level drives it), targetDb -40\u20130 dB (default -9), thresholdDb -60\u20130 dB (default -42), attackSec 0.001\u20131 s (default 0.12), releaseSec 0.01\u20132 s (default 0.4); the sidechain is the clips of that track with their gain, fades and gain envelope, without effects or pan. pitch: rate 0.25\u20134 (default 1), pitchSemitones -12\u201312 (default 0), preservePitch boolean (default false); rate is playback speed and a semitone is a 2^(1/12) speed step unless preservePitch keeps the pitch; a clip chain fits the result back into the clip length. Bus: export gain is normalizeGainDb + masterFaderDb, applied once and never re-normalised (normalizeGainDb is measured on the first export toward a " + EXPORT_NORMALIZE_PEAK_DB + " dBFS peak and then frozen, so update refuses it, while masterFaderDb is yours, -120\u2013120 dB). masterFx runs after that sum, never before (or a bus limiter would be undone by the fader), holds at most " + MAX_FX_PER_CHAIN + ` effects like every chain, and exists only on the project, never on a track. A clip runs trim, then gainDb, then fades (cosine; overlapping fades multiply), then fx in array order, then the gain envelope, then pan, then track mute/solo. Limits: ${LIMITS.tracks} tracks and ${LIMITS.durationSec / 60} minutes. Writes are validated and recorded in project history. A batch is decided before it is written: every change is validated first, including each material delete against the arrangement that batch leaves behind, and material files are removed only after the edit is saved \u2014 so a rejected change removes nothing, and one update may delete a clip and the material only that clip used. If a file cannot be removed the saved edit is kept and the reply names the material to retry.`,
   parameters: {
     type: "object",
     properties: {
       mode: { type: "string", enum: MODES, description: "What to do: create, add_material, read, update or render." },
       projectId: { type: "string", description: "The project id. Required for every mode except create, and optional for read (omit to list projects)." },
+      mixDetail: {
+        type: "boolean",
+        description: "read: also return the mix as the renderer hears it \u2014 every clip end and length, trim, gain, pan, fades, mute, envelopes and effect settings with defaults filled in, each track's audible state, and the bus (fader, frozen normalisation, bus chain, per-chain limits and signal order). Off by default so an ordinary read stays short."
+      },
       name: { type: "string", description: "create: the project name." },
       sampleRate: { type: "number", description: "create: internal sample rate, default 48000." },
       note: { type: "string", description: "A short human sentence recorded in the project history." },
@@ -41501,6 +42099,26 @@ var projectToolDefinition = finalizeTool({
       },
       trackName: { type: "string", description: "add_material: the track to place this clip on; created when it does not exist. Omit to only register the material." },
       category: { type: "string", enum: TRACK_CATEGORIES, description: "add_material: the track category when the track is created." },
+      musicGrid: {
+        type: "object",
+        additionalProperties: false,
+        description: "create: fixed project grid only. BPM counts quarters. offsetSec is bar 1 beat 1. Never retimes audio.",
+        properties: {
+          bpm: { type: "number" },
+          meter: { type: "string", enum: METERS },
+          offsetSec: { type: "number" },
+          division: { type: "string", enum: DIVISIONS },
+          snap: { type: "boolean" },
+          display: { type: "string", enum: ["time", "bars", "both"] }
+        }
+      },
+      startBar: {
+        type: "object",
+        required: ["bar"],
+        additionalProperties: false,
+        description: "add_material: instead of startSec on a configured project. Bar 1 starts at offsetSec. Bar 0 is the preceding pickup. Beat starts at 1 and may be fractional. Beat uses the meter denominator.",
+        properties: { bar: { type: "integer" }, beat: { type: "number" } }
+      },
       startSec: { type: "number", description: "add_material: where the clip starts on the timeline, default 0." },
       inSec: { type: "number", description: "add_material: the in point within the material, default 0." },
       outSec: { type: "number", description: "add_material: the out point within the material, default the whole material." },
@@ -41515,11 +42133,11 @@ var projectToolDefinition = finalizeTool({
         items: {
           type: "object",
           properties: {
-            target: { type: "string", enum: ["project", "track", "clip", "material"], description: 'project: name, masterFaderDb or masterFx (no trackId needed). track: name, muted, solo, or "delete" to remove the whole track \u2014 a track is a grouping and has no volume, pan or effects of its own; set those on its clips. clip: startSec, inSec, outSec, gainDb, pan, fadeInSec, fadeOutSec, muted, label, fx, or "delete" to remove that one clip. material: "delete" to remove a material file \u2014 refused while any clip still uses it.' },
+            target: { type: "string", enum: ["project", "track", "clip", "material"], description: 'project: musicGrid (partial settings as in create, null clears), name, masterFaderDb or masterFx (no trackId needed). track: name, muted, solo, or "delete" to remove the whole track \u2014 a track is a grouping and has no volume, pan or effects of its own; set those on its clips. clip: startBar ({bar,beat} as in add_material), startSec, inSec, outSec, gainDb, pan, fadeInSec, fadeOutSec, muted, label, fx, envelopes ({gainDb?,pan?}, null clears both), envelopeGainDb or envelopePan ([] or null clears only that channel), or "delete" to remove that one clip. material: "delete" to remove a material file \u2014 refused while any clip still uses it.' },
             trackId: { type: "string", description: 'Required for target:"track". For target:"clip" it may be left out: the clip id is unique across the project, so the host works out which track owns it.' },
             clipId: { type: "string", description: 'Required for target:"clip".' },
             materialId: { type: "string", description: 'Required for target:"material". mode:"read" lists every material id with its measured level and how many clips use it.' },
-            field: { type: "string" },
+            field: { type: "string", description: 'Field name on the target. For envelopes: "envelopes" (value {gainDb?,pan?} replaces both, null clears all) or "envelopeGainDb" / "envelopePan" (value [{timeSec,value}, ...] sets one channel, [] or null clears only that one). Units: timeSec = clip-local seconds 0..outSec-inSec strictly increasing; gainDb value = relative dB to clip gainDb (-60..24); pan value = relative pan to clip pan (-2..2, final pan clamped [-1,1]). Field "fx" replaces the whole effect chain \u2014 the array order is the processing order, at most ' + MAX_FX_PER_CHAIN + ' - and "masterFx" replaces the whole bus chain; see the effect reference in the tool description for every type, unit, range and default.' },
             value: {}
           },
           required: ["target", "field"]
@@ -41552,6 +42170,8 @@ var projectToolDefinition = finalizeTool({
         materials: { type: "array", items: { type: "object", additionalProperties: true } },
         projects: { type: "array", items: { type: "object", additionalProperties: true } },
         applied: { type: "array", items: { type: "string" } },
+        failedDeletes: { type: "array", items: { type: "object", additionalProperties: true } },
+        mix: { type: "object", additionalProperties: true },
         // `null` is a real answer here, not a missing field: importing a picture
         // that carries no audio stream legitimately produces no material and no
         // clip. Declaring only `object` made the host reject the whole call with
@@ -41613,7 +42233,16 @@ var projectToolDefinition = finalizeTool({
         return lines2.join("\n");
       }
       if (value.mode === "update") {
-        return [`Applied ${value.applied.length} change(s):`, ...value.applied.map((note2) => `- ${note2}`)].join("\n");
+        const lines2 = [`Applied ${value.applied.length} change(s):`, ...value.applied.map((note2) => `- ${note2}`)];
+        const failed = value.failedDeletes ?? [];
+        if (failed.length > 0) {
+          lines2.push(
+            `\u26A0 The edit above is saved, but ${failed.length} material file(s) could not be removed:`,
+            ...failed.map((row) => `- ${row.materialId}: ${row.error}`),
+            'Do not resend the whole batch \u2014 its track and clip changes are already on disk. Retry only the delete with target:"material", field:"delete", materialId:"...".'
+          );
+        }
+        return lines2.join("\n");
       }
       if (Array.isArray(value.projects)) {
         if (value.projects.length === 0) return "This workspace has no clip bay projects yet.";
@@ -41621,6 +42250,7 @@ var projectToolDefinition = finalizeTool({
       }
       const lines = [
         `Project "${value.name}" (${value.projectId}), ${Number(value.durationSec).toFixed(2)}s`,
+        ...value.musicGrid ? ["Grid: " + JSON.stringify(value.musicGrid)] : [],
         `Tracks (${value.tracks.length} of ${LIMITS.tracks}):`
       ];
       if (value.draft) {
@@ -41628,12 +42258,36 @@ var projectToolDefinition = finalizeTool({
       }
       for (const track of value.tracks) {
         const clips = track.clips ?? [];
-        lines.push(`- ${track.id} "${track.name}" [${track.category}]${track.muted ? " (muted)" : ""}${track.solo ? " (solo)" : ""} ${clips.length ? `(${clips.length} clips)` : "(empty)"}`);
+        const trackDetail = track.audible === void 0 ? "" : `, ${track.audible ? "audible" : "silent"}, ${track.audibleClipCount}/${track.clipCount} clips unmuted`;
+        lines.push(`- ${track.id} "${track.name}" [${track.category}]${track.muted ? " (muted)" : ""}${track.solo ? " (solo)" : ""} ${clips.length ? `(${clips.length} clips)` : "(empty)"}${trackDetail}`);
         for (const item of clips) {
           const end = Number(item.startSec) + (Number(item.outSec) - Number(item.inSec));
           const gain = Number(item.gainDb) || 0;
-          lines.push(`    ${item.id} "${item.label}" ${Number(item.startSec).toFixed(2)}\u2013${end.toFixed(2)}s, gain ${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB, material ${item.material}`);
+          lines.push(`    ${item.id} "${item.label}" ${Number(item.startSec).toFixed(2)}\u2013${end.toFixed(2)}s${item.startBar ? ` (bar ${item.startBar.bar}, beat ${item.startBar.beat})` : ""}, gain ${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB, material ${item.material}`);
+          const envParts = [];
+          if (item.envelopes?.gainDb?.length) envParts.push(`gainDb ${JSON.stringify(item.envelopes.gainDb)}`);
+          if (item.envelopes?.pan?.length) envParts.push(`pan ${JSON.stringify(item.envelopes.pan)}`);
+          if (envParts.length > 0) {
+            lines.push(`      envelopes (timeSec: seconds from clip start, 0 to outSec-inSec = 0\u2013${(Number(item.outSec) - Number(item.inSec)).toFixed(3)}s; gainDb value: dB relative to static gainDb, -60..24; pan value: relative to static pan, -2..2, final pan clamped [-1,1]; linear interp, endpoint hold outside points, empty = no effect): ${envParts.join("; ")}`);
+          }
+          if (item.mix) {
+            const mix = item.mix;
+            lines.push(`      mix: position ${Number(item.startSec).toFixed(2)}s, ends ${mix.endSec.toFixed(2)}s, trim ${mix.inSec.toFixed(2)}\u2013${mix.outSec.toFixed(2)}s (length ${mix.lengthSec.toFixed(2)}s), pan ${mix.pan.toFixed(2)}, fade in ${mix.fadeInSec.toFixed(2)}s / out ${mix.fadeOutSec.toFixed(2)}s, ${mix.muted ? "muted" : "unmuted"}`);
+            lines.push(`      fx: ${mix.fx.length === 0 ? "none" : mix.fx.map((fx) => JSON.stringify(fx)).join(" \u2192 ")}`);
+          }
         }
+      }
+      if (value.mix) {
+        const mix = value.mix;
+        const chain = mix.masterFx.length === 0 ? "none" : mix.masterFx.map((fx) => fx.type).join(" \u2192 ");
+        const normalize3 = mix.normalizeFrozen ? `frozen at ${Number(mix.normalizeGainDb).toFixed(2)} dB toward a ${Number(mix.normalizeTargetDb).toFixed(1)} dBFS peak` : `not measured yet; the first export freezes it toward a ${Number(mix.normalizeTargetDb).toFixed(1)} dBFS peak`;
+        lines.push(`Bus: master fader ${Number(mix.masterFaderDb).toFixed(1)} dB + normalize ${Number(mix.normalizeGainDb).toFixed(1)} dB (${normalize3}) = ${Number(mix.appliedGainDb).toFixed(1)} dB, then master chain: ${chain}`);
+        if (mix.masterFx.length > 0) lines.push(`  master fx: ${mix.masterFx.map((fx) => JSON.stringify(fx)).join(" \u2192 ")}`);
+        lines.push(`Signal order: ${mix.signalOrder.join(" \u2192 ")}`);
+        lines.push(`FX limits: ${mix.fxLimits.perChain} effects per chain, ${mix.fxLimits.eqBands} EQ bands, project rate ${mix.sampleRate} Hz; a value outside its range is rejected, not clamped.`);
+      }
+      if (value.tracks.some((track) => (track.clips ?? []).some((item) => item.envelopes?.gainDb?.length || item.envelopes?.pan?.length))) {
+        lines.push('Envelope edits: target:"clip" with field:"envelopes" (replaces {gainDb?,pan?}, value null clears both) or field:"envelopeGainDb" / "envelopePan" (one channel; value [] or null clears only that channel). Changing inSec/outSec re-cuts the curves to the final window of that update (both ends may move together, in any order); an explicit envelope set in the same update wins for the channels it names and is validated against that final length.');
       }
       if (value.video) lines.push(`Video: ${value.video.path} (${Number(value.video.durationSec).toFixed(2)}s)`);
       const materials = value.materials ?? [];

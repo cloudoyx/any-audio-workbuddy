@@ -197,10 +197,11 @@ window.__ModuleLoader__.load({
     }
     return false;
   }
-  function Select({ value, onChange, options, title, style }) {
+  function Select({ value, onChange, options, title, style, ...rest }) {
     const surface = useSurface();
     const dark = isDarkColor(surface);
     return h("select", {
+      ...rest,
       value,
       onChange: (event) => onChange(event.target.value),
       title,
@@ -655,6 +656,7 @@ window.__ModuleLoader__.load({
     "分割": "Split",
     "复制": "Duplicate",
     "所属轨道": "Track",
+    "增益": "gain",
     "声像": "pan",
     "双击改名": "Double-click to rename",
     "删除轨道": "Delete track",
@@ -778,6 +780,8 @@ window.__ModuleLoader__.load({
     "复制片段「{0}」": "Duplicated clip “{0}”",
     "调整片段「{0}」增益 {1} dB": "Set clip “{0}” gain to {1} dB",
     "调整片段「{0}」声像 {1}": "Set clip “{0}” pan to {1}",
+    "设置片段「{0}」{1}包络": "Set the {1} envelope on clip “{0}”",
+    "清除片段「{0}」{1}包络": "Clear the {1} envelope on clip “{0}”",
     "调整片段「{0}」淡入淡出": "Changed fades on clip “{0}”",
     "重命名轨道「{0}」为「{1}」": "Renamed track “{0}” to “{1}”",
     "（同时取消独奏）": " (solo cleared)",
@@ -4133,9 +4137,10 @@ window.__ModuleLoader__.load({
   // src/client/clipbay/serialize.js
   function serializeProject(project) {
     return {
-      schemaVersion: project.schemaVersion,
+      schemaVersion: projectSchemaVersion(project),
       id: project.id,
       name: project.name,
+      ...project.musicGrid ? { musicGrid: { ...project.musicGrid } } : {},
       sampleRate: project.sampleRate,
       durationSec: project.durationSec,
       normalizeGainDb: project.normalizeGainDb,
@@ -4166,7 +4171,8 @@ window.__ModuleLoader__.load({
           fadeOutSec: item.fadeOutSec,
           muted: item.muted,
           label: item.label,
-          ...item.fx?.length ? { fx: serializeChain(item.fx) } : {}
+          ...item.fx?.length ? { fx: serializeChain(item.fx) } : {},
+          ...serializeEnvelopeField(item.envelopes)
         }))
       }))
     };
@@ -4210,6 +4216,37 @@ window.__ModuleLoader__.load({
     "pitchSemitones",
     "preservePitch"
   ];
+  var BASE_SCHEMA_VERSION = 1;
+  var PROJECT_SCHEMA_VERSION = 2;
+  function projectSchemaVersion(project) {
+    if (!project || typeof project !== "object") return BASE_SCHEMA_VERSION;
+    const declared = project.schemaVersion;
+    if (Number.isInteger(declared) && declared > PROJECT_SCHEMA_VERSION) return declared;
+    const grid = project.musicGrid;
+    if (grid && typeof grid === "object" && !Array.isArray(grid)) return PROJECT_SCHEMA_VERSION;
+    for (const track of project.tracks ?? []) {
+      for (const item of track?.items ?? []) {
+        if (envelopePoints(item?.envelopes)) return PROJECT_SCHEMA_VERSION;
+      }
+    }
+    return BASE_SCHEMA_VERSION;
+  }
+  function envelopePoints(envelopes) {
+    if (!envelopes || typeof envelopes !== "object" || Array.isArray(envelopes)) return false;
+    return ENVELOPE_CHANNELS.some((kind) => Array.isArray(envelopes[kind]) && envelopes[kind].length > 0);
+  }
+  var ENVELOPE_CHANNELS = ["gainDb", "pan"];
+  function serializeEnvelopeField(envelopes) {
+    if (!envelopes || typeof envelopes !== "object" || Array.isArray(envelopes)) return {};
+    const out = {};
+    for (const kind of ENVELOPE_CHANNELS) {
+      const list = envelopes[kind];
+      if (Array.isArray(list) && list.length > 0) {
+        out[kind] = list.map((point) => ({ timeSec: point.timeSec, value: point.value }));
+      }
+    }
+    return Object.keys(out).length > 0 ? { envelopes: out } : {};
+  }
   function itemLengthSec(item) {
     return Math.max(0, Number(item?.outSec) - Number(item?.inSec));
   }
@@ -4620,6 +4657,30 @@ window.__ModuleLoader__.load({
     });
   }
 
+  // src/project/envelopes.js
+  function envelopeAt(points, timeSec) {
+    if (!Array.isArray(points) || points.length === 0) return 0;
+    const first = points[0];
+    const last = points[points.length - 1];
+    const t2 = Number(timeSec);
+    if (!Number.isFinite(t2)) return 0;
+    if (t2 <= first.timeSec) return Number(first.value);
+    if (t2 >= last.timeSec) return Number(last.value);
+    let low = 0;
+    let high = points.length - 1;
+    while (high - low > 1) {
+      const mid = low + high >> 1;
+      if (points[mid].timeSec <= t2) low = mid;
+      else high = mid;
+    }
+    const a = points[low];
+    const b = points[high];
+    const span = b.timeSec - a.timeSec;
+    if (!(span > 0)) return Number(a.value);
+    const ratio = (t2 - a.timeSec) / span;
+    return Number(a.value) + (Number(b.value) - Number(a.value)) * ratio;
+  }
+
   // src/client/clipbay/mix-params.js
   function dbToGain(db) {
     const value = Number(db) || 0;
@@ -4693,20 +4754,16 @@ window.__ModuleLoader__.load({
     const value = Math.max(0, Math.min(1, Number(progress) || 0));
     return 0.5 - 0.5 * Math.cos(Math.PI * value);
   }
-  function fadeCurve(frames, sampleRate, fadeInSec, fadeOutSec) {
-    const total = Math.max(0, Math.floor(Number(frames) || 0));
-    const curve = new Float32Array(total);
-    const rate = Number(sampleRate) || 0;
-    const fadeIn = Math.min(total, Math.max(0, Math.round((Number(fadeInSec) || 0) * rate)));
-    const fadeOut = Math.min(total, Math.max(0, Math.round((Number(fadeOutSec) || 0) * rate)));
-    for (let index = 0; index < total; index++) {
-      let gain = 1;
-      if (fadeIn > 0 && index < fadeIn) gain *= fadeShape(index / fadeIn);
-      const tail = total - 1 - index;
-      if (fadeOut > 0 && tail < fadeOut) gain *= fadeShape(tail / fadeOut);
-      curve[index] = gain;
-    }
-    return curve;
+  function fadeGainAt(materialSec, totalSec, fadeInSec, fadeOutSec) {
+    const total = Math.max(0, Number(totalSec) || 0);
+    const t2 = Math.max(0, Math.min(total, Number(materialSec) || 0));
+    const fadeIn = Math.min(total, Math.max(0, Number(fadeInSec) || 0));
+    const fadeOut = Math.min(total, Math.max(0, Number(fadeOutSec) || 0));
+    let gain = 1;
+    if (fadeIn > 0 && t2 < fadeIn) gain *= fadeShape(t2 / fadeIn);
+    const tail = Math.max(0, total - t2);
+    if (fadeOut > 0 && tail < fadeOut) gain *= fadeShape(tail / fadeOut);
+    return gain;
   }
 
   // src/client/clipbay/fx-nodes.js
@@ -4730,12 +4787,16 @@ window.__ModuleLoader__.load({
     workletState.set(context, null);
     return null;
   }
+  function biquadFrequency(context, hz) {
+    const nyquist = Number(context?.sampleRate) > 0 ? context.sampleRate / 2 - 1 : 2e4;
+    return Math.max(20, Math.min(hz, Math.min(2e4, nyquist)));
+  }
   function makeBiquad(context, band) {
     const node = context.createBiquadFilter();
     node.type = band.type === "lowshelf" ? "lowshelf" : band.type === "highshelf" ? "highshelf" : "peaking";
-    node.frequency.value = band.freqHz;
+    node.frequency.value = biquadFrequency(context, band.freqHz);
     node.gain.value = band.gainDb;
-    if (node.type === "peaking") node.Q.value = band.q;
+    node.Q.value = band.q;
     return node;
   }
   function buildEffect(context, fx, { hasWorklet = false } = {}) {
@@ -4769,16 +4830,54 @@ window.__ModuleLoader__.load({
         return chainOf([node]);
       }
       case "delay": {
+        if (typeof context.createChannelSplitter === "function" && typeof context.createChannelMerger === "function") {
+          const input2 = context.createGain();
+          const output2 = context.createGain();
+          const dry2 = context.createGain();
+          const wet2 = context.createGain();
+          const splitter = context.createChannelSplitter(2);
+          const merger = context.createChannelMerger(2);
+          const delayL = context.createDelay(2);
+          const delayR = context.createDelay(2);
+          const fbSelfL = context.createGain();
+          const fbSelfR = context.createGain();
+          const fbCrossL = context.createGain();
+          const fbCrossR = context.createGain();
+          const delaySpec2 = { stereo: true, delayL, delayR, dryNode: dry2, wetNode: wet2, fbSelfL, fbSelfR, fbCrossL, fbCrossR };
+          configureDelaySpec(delaySpec2, resolved);
+          input2.connect(dry2);
+          dry2.connect(output2);
+          input2.connect(splitter);
+          splitter.connect(delayL, 0);
+          splitter.connect(delayR, 1);
+          delayL.connect(merger, 0, 0);
+          delayR.connect(merger, 0, 1);
+          merger.connect(wet2);
+          wet2.connect(output2);
+          delayL.connect(fbSelfL);
+          fbSelfL.connect(delayL);
+          delayR.connect(fbSelfR);
+          fbSelfR.connect(delayR);
+          delayR.connect(fbCrossL);
+          fbCrossL.connect(delayL);
+          delayL.connect(fbCrossR);
+          fbCrossR.connect(delayR);
+          return {
+            input: input2,
+            output: output2,
+            nodes: [input2, output2, dry2, wet2, splitter, merger, delayL, delayR, fbSelfL, fbSelfR, fbCrossL, fbCrossR],
+            effectType: "delay",
+            delaySpec: delaySpec2
+          };
+        }
         const input = context.createGain();
         const output = context.createGain();
         const delay = context.createDelay(2);
-        delay.delayTime.value = resolved.timeSec;
         const feedback = context.createGain();
-        feedback.gain.value = resolved.feedback;
         const wet = context.createGain();
-        wet.gain.value = resolved.wet;
         const dry = context.createGain();
-        dry.gain.value = resolved.dry;
+        const delaySpec = { stereo: false, legacyNodes: [input, output, delay, feedback, wet, dry] };
+        configureDelaySpec(delaySpec, resolved);
         input.connect(dry);
         dry.connect(output);
         input.connect(delay);
@@ -4786,7 +4885,7 @@ window.__ModuleLoader__.load({
         wet.connect(output);
         delay.connect(feedback);
         feedback.connect(delay);
-        return { input, output, nodes: [input, output, delay, feedback, wet, dry], effectType: "delay" };
+        return { input, output, nodes: [input, output, delay, feedback, wet, dry], effectType: "delay", delaySpec };
       }
       case "reverb": {
         if (!hasWorklet) return passthrough(context);
@@ -4808,6 +4907,26 @@ window.__ModuleLoader__.load({
         return passthrough(context);
     }
   }
+  function configureDelaySpec(spec, fx) {
+    if (spec.stereo) {
+      spec.delayL.delayTime.value = fx.timeSec;
+      spec.delayR.delayTime.value = fx.timeSec;
+      spec.wetNode.gain.value = fx.wet;
+      spec.dryNode.gain.value = fx.dry;
+      spec.fbSelfL.gain.value = fx.pingPong ? 0 : fx.feedback;
+      spec.fbSelfR.gain.value = fx.pingPong ? 0 : fx.feedback;
+      spec.fbCrossL.gain.value = fx.pingPong ? fx.feedback : 0;
+      spec.fbCrossR.gain.value = fx.pingPong ? fx.feedback : 0;
+      return;
+    }
+    const [input, output, delay, feedback, wet, dry] = spec.legacyNodes;
+    void input;
+    void output;
+    delay.delayTime.value = fx.timeSec;
+    feedback.gain.value = fx.feedback;
+    wet.gain.value = fx.wet;
+    dry.gain.value = fx.dry;
+  }
   function passthrough(context) {
     const node = context.createGain();
     node.gain.value = 1;
@@ -4816,6 +4935,13 @@ window.__ModuleLoader__.load({
   function chainOf(nodes) {
     for (let index = 0; index < nodes.length - 1; index++) nodes[index].connect(nodes[index + 1]);
     return { input: nodes[0], output: nodes[nodes.length - 1], nodes };
+  }
+  function chainStructureKey(chain) {
+    return JSON.stringify(resolveChain(chain).filter((fx) => fx.type !== "pitch").map((fx) => {
+      if (fx.type === "eq") return ["eq", fx.bands.map((band) => band.type).join(",")];
+      if (fx.type === "compressor") return ["compressor", Boolean(fx.makeupDb)];
+      return [fx.type];
+    }));
   }
   function buildFxChain(context, chain, { hasWorklet = false } = {}) {
     const resolved = resolveChain(chain);
@@ -4836,9 +4962,16 @@ window.__ModuleLoader__.load({
       nodes,
       effects: usable,
       effectTypes: usable.map((entry) => entry.effectType ?? entry.fx.type),
+      structureKey: chainStructureKey(chain),
       pitchFx: built.filter((entry) => entry.fx.type === "pitch").map((entry) => entry.fx),
       duckCurves: usable.filter((entry) => entry.duckGain).map((entry) => ({ fx: entry.fx, gain: entry.duckGain })),
       dispose() {
+        for (const entry of usable) {
+          try {
+            entry.worklet?.port.postMessage({ type: "stop" });
+          } catch {
+          }
+        }
         for (const node of nodes) {
           try {
             node.disconnect();
@@ -4853,11 +4986,13 @@ window.__ModuleLoader__.load({
     const resolved = resolveChain(chain);
     const wanted = resolved.filter((fx) => fx.type !== "pitch");
     if (wanted.length !== built.effects.length) return false;
+    let duckSlot = 0;
     for (let index = 0; index < wanted.length; index++) {
       const fx = wanted[index];
       const entry = built.effects[index];
       const currentType = entry.effectType ?? entry.fx.type;
       if (currentType !== fx.type) return false;
+      entry.fx = fx;
       switch (fx.type) {
         case "eq": {
           const bands = entry.nodes;
@@ -4865,13 +5000,15 @@ window.__ModuleLoader__.load({
           for (let b = 0; b < bands.length; b++) {
             const wanted2 = fx.bands[b];
             const node = bands[b];
-            node.frequency.value = wanted2.freqHz;
+            if (node.type !== wanted2.type) return false;
+            node.frequency.value = biquadFrequency(node.context, wanted2.freqHz);
             node.gain.value = wanted2.gainDb;
-            if (node.type === "peaking") node.Q.value = wanted2.q;
+            node.Q.value = wanted2.q;
           }
           break;
         }
         case "compressor": {
+          if (Boolean(fx.makeupDb) !== Boolean(entry.nodes[1])) return false;
           const node = entry.nodes[0];
           node.threshold.value = fx.thresholdDb;
           node.ratio.value = fx.ratio;
@@ -4888,21 +5025,18 @@ window.__ModuleLoader__.load({
           break;
         }
         case "delay": {
-          const [input, output, delay, feedback, wet, dry] = entry.nodes;
-          void input;
-          void output;
-          delay.delayTime.value = fx.timeSec;
-          feedback.gain.value = fx.feedback;
-          wet.gain.value = fx.wet;
-          dry.gain.value = fx.dry;
+          if (entry.delaySpec) configureDelaySpec(entry.delaySpec, fx);
           break;
         }
         case "reverb":
           entry.worklet?.port.postMessage({ type: "params", fx });
           break;
-        case "duck":
-          entry.duckGain = entry.duckGain ?? null;
+        case "duck": {
+          const slot = built.duckCurves?.[duckSlot];
+          if (slot) slot.fx = fx;
+          duckSlot++;
           break;
+        }
         default:
           break;
       }
@@ -4915,13 +5049,20 @@ window.__ModuleLoader__.load({
     return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
   }
   function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
-    if (!gainNode || !curve || curve.length === 0) return;
-    const start = Math.max(0, Math.floor(fromSec * pointsPerSecond));
-    const count = Math.max(2, Math.min(curve.length - start, Math.ceil(durationSec * pointsPerSecond)));
-    if (count <= 1) return;
-    const slice = curve.subarray(start, start + count);
-    const span = count / pointsPerSecond;
-    gainNode.gain.setValueCurveAtTime(slice, when, span);
+    if (!gainNode || !curve || curve.length === 0 || !(pointsPerSecond > 0)) return;
+    const lastIndex = curve.length - 1;
+    const start = Math.max(0, Math.min(lastIndex, Math.floor(Math.max(0, Number(fromSec) || 0) * pointsPerSecond)));
+    const wanted = Math.max(1, Math.ceil(Math.max(0, Number(durationSec) || 0) * pointsPerSecond) + 1);
+    const count = Math.min(curve.length - start, wanted);
+    const param = gainNode.gain;
+    if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(when);
+    else param.cancelScheduledValues?.(when);
+    if (count >= 2) {
+      const slice = curve.subarray(start, start + count);
+      param.setValueCurveAtTime(slice, when, (count - 1) / pointsPerSecond);
+    } else {
+      param.setValueAtTime(curve[start], when);
+    }
   }
   function chainPitch(chain) {
     const list = resolveChain(chain).filter((fx) => fx.type === "pitch");
@@ -4952,9 +5093,12 @@ window.__ModuleLoader__.load({
   var DUCK_POINTS_PER_SEC = 50;
   var PREVIEW_TAIL_SEC = 2;
   var WORKLET_URL = `${API}/clipbay/worklet`;
-  async function sidechainEnvelope(project, trackId, cache2) {
+  function sidechainEnvelope(project, trackId, cache2) {
     const track = (project?.tracks ?? []).find((entry) => entry.id === trackId);
     if (!track) return null;
+    return sidechainEnvelopeOf(track, cache2);
+  }
+  async function sidechainEnvelopeOf(track, cache2) {
     let end = 0;
     const clips = [];
     for (const item of track.items ?? []) {
@@ -4962,7 +5106,7 @@ window.__ModuleLoader__.load({
       const lengthSec = Math.max(0, Number(item.outSec) - Number(item.inSec));
       if (!(lengthSec > 0)) continue;
       clips.push({ item, lengthSec });
-      end = Math.max(end, Number(item.startSec) + lengthSec);
+      end = Math.max(end, (Number(item.startSec) || 0) + lengthSec);
     }
     if (clips.length === 0 || !(end > 0)) return null;
     const points = Math.max(2, Math.ceil(end * DUCK_POINTS_PER_SEC));
@@ -4974,23 +5118,33 @@ window.__ModuleLoader__.load({
       } catch {
         continue;
       }
-      const startPoint = Math.max(0, Math.floor((Number(item.startSec) || 0) * DUCK_POINTS_PER_SEC));
+      const params = itemParams(item, { muted: false });
+      const startSec = Number(item.startSec) || 0;
+      const startPoint = Math.max(0, Math.floor(startSec * DUCK_POINTS_PER_SEC));
       const inFrames = Math.max(0, Math.round((Number(item.inSec) || 0) * buffer.sampleRate));
       const limit = Math.min(buffer.length, inFrames + Math.round(lengthSec * buffer.sampleRate));
       const step = Math.max(1, Math.round(buffer.sampleRate / DUCK_POINTS_PER_SEC));
-      const channels = [];
-      for (let channel = 0; channel < buffer.numberOfChannels; channel++) channels.push(buffer.getChannelData(channel));
+      const raw = [];
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) raw.push(buffer.getChannelData(channel));
+      const channels = toStereoChannels(raw) ?? [new Float32Array(0), new Float32Array(0)];
+      const left = channels[0];
+      const right = channels[1] ?? channels[0];
+      const gainPoints = item.envelopes?.gainDb;
       for (let point = 0; startPoint + point < points; point++) {
-        const from = inFrames + point * step;
+        const localSec = (startPoint + point) / DUCK_POINTS_PER_SEC - startSec;
+        if (localSec < 0 || localSec >= lengthSec) continue;
+        const from = inFrames + Math.round(localSec * buffer.sampleRate);
         if (from >= limit) break;
         const to = Math.min(limit, from + step);
         let peak = 0;
-        for (const data of channels) {
-          for (let i = from; i < to; i++) {
-            const value = Math.abs(data[i]);
-            if (value > peak) peak = value;
-          }
+        for (let i = from; i < to; i++) {
+          const l = Math.abs(left[i]);
+          const r = Math.abs(right[i]);
+          if (l > peak) peak = l;
+          if (r > peak) peak = r;
         }
+        const fade = fadeGainAt(localSec, lengthSec, params.fadeInSec, params.fadeOutSec);
+        peak *= params.gain * dbToGain(envelopeOffset(gainPoints, localSec)) * fade;
         if (peak > envelope[startPoint + point]) envelope[startPoint + point] = peak;
       }
     }
@@ -4998,19 +5152,142 @@ window.__ModuleLoader__.load({
   }
   var TARGET_TAU_SEC = 0.01;
   var FADE_CURVE_POINTS_PER_SEC = 200;
-  function scheduleFades(gain, when, duration, fadeInSec, fadeOutSec) {
-    gain.setValueAtTime(1, when);
-    const total = Math.max(0, Number(duration) || 0);
-    const fadeIn = Math.max(0, Math.min(Number(fadeInSec) || 0, total));
-    const fadeOut = Math.max(0, Math.min(Number(fadeOutSec) || 0, total - fadeIn));
-    if (fadeIn > 0) {
-      const points = Math.max(2, Math.round(fadeIn * FADE_CURVE_POINTS_PER_SEC));
-      gain.setValueCurveAtTime(fadeCurve(points, points / fadeIn, fadeIn, 0), when, fadeIn);
+  var ENVELOPE_CURVE_POINTS_PER_SEC = 200;
+  function envelopeOffset(points, timeSec) {
+    if (typeof envelopeAt === "function") return envelopeAt(points, timeSec);
+    if (!Array.isArray(points) || points.length === 0) return 0;
+    const t2 = Number(timeSec);
+    if (!Number.isFinite(t2)) return 0;
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (t2 <= first.timeSec) return Number(first.value);
+    if (t2 >= last.timeSec) return Number(last.value);
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].timeSec >= t2) {
+        const a = points[i - 1];
+        const b = points[i];
+        return Number(a.value) + (Number(b.value) - Number(a.value)) * ((t2 - a.timeSec) / (b.timeSec - a.timeSec));
+      }
     }
-    if (fadeOut > 0) {
-      const points = Math.max(2, Math.round(fadeOut * FADE_CURVE_POINTS_PER_SEC));
-      gain.setValueCurveAtTime(fadeCurve(points, points / fadeOut, 0, fadeOut), when + total - fadeOut, fadeOut);
+    return Number(last.value);
+  }
+  function itemPanAt(item, clipLocalSec) {
+    const pan = (Number(item?.pan) || 0) + envelopeOffset(item?.envelopes?.pan, clipLocalSec);
+    return Math.max(-1, Math.min(1, pan));
+  }
+  function schedulePanEnvelope(leftParam, rightParam, {
+    points,
+    basePan = 0,
+    startLocalSec = 0,
+    spanSec = 0,
+    when,
+    pointsPerSecond = ENVELOPE_CURVE_POINTS_PER_SEC
+  } = {}) {
+    if (!leftParam || !rightParam || !(spanSec > 0)) return;
+    const count = Math.max(2, Math.min(16384, Math.ceil(spanSec * pointsPerSecond) + 1));
+    const hasPoints = Array.isArray(points) && points.length > 0;
+    const leftValues = new Float32Array(count);
+    const rightValues = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const local = startLocalSec + i / (count - 1) * spanSec;
+      const pan = hasPoints ? itemPanAt({ pan: basePan, envelopes: { pan: points } }, local) : Math.max(-1, Math.min(1, Number(basePan) || 0));
+      const [gl, gr] = panGains(pan);
+      leftValues[i] = gl;
+      rightValues[i] = gr;
     }
+    leftParam.cancelScheduledValues?.(when);
+    rightParam.cancelScheduledValues?.(when);
+    leftParam.setValueCurveAtTime(leftValues, when, spanSec);
+    rightParam.setValueCurveAtTime(rightValues, when, spanSec);
+  }
+  function scheduleClipGainCurve(gain, when, durationSec, {
+    startLocalSec = 0,
+    startMaterialSec = 0,
+    totalMaterialSec,
+    fadeInSec = 0,
+    fadeOutSec = 0,
+    gainEnvelope,
+    speed = 1,
+    pointsPerSecond = FADE_CURVE_POINTS_PER_SEC
+  } = {}) {
+    if (!gain || !(durationSec > 0)) return;
+    const rate = Number(speed) > 0 ? Number(speed) : 1;
+    const total = Number.isFinite(totalMaterialSec) && totalMaterialSec > 0 ? totalMaterialSec : startMaterialSec + durationSec * rate;
+    const hasEnvelope = Array.isArray(gainEnvelope) && gainEnvelope.length > 0;
+    const valueAt = (t2) => {
+      const fade = fadeGainAt(startMaterialSec + t2 * rate, total, fadeInSec, fadeOutSec);
+      return hasEnvelope ? fade * dbToGain(envelopeOffset(gainEnvelope, startLocalSec + t2)) : fade;
+    };
+    if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(when);
+    else gain.cancelScheduledValues?.(when);
+    const inEnd = fadeInSec > 0 ? Math.max(0, Math.min(durationSec, (fadeInSec - startMaterialSec) / rate)) : 0;
+    const outStart = fadeOutSec > 0 ? Math.max(0, Math.min(durationSec, (total - fadeOutSec - startMaterialSec) / rate)) : durationSec;
+    const windows = outStart < inEnd ? [[0, Math.max(inEnd, outStart)]] : [[0, inEnd], [outStart, durationSec]].filter(([a, b]) => b - a > 1e-6);
+    if (windows.length === 0) {
+      gain.setValueAtTime(valueAt(0), when);
+      return;
+    }
+    if (windows[0][0] > 0) gain.setValueAtTime(valueAt(0), when);
+    for (const [a, b] of windows) {
+      const span = b - a;
+      const count = Math.max(2, Math.min(16384, Math.ceil(span * pointsPerSecond) + 1));
+      const values = new Float32Array(count);
+      for (let i = 0; i < count; i++) values[i] = valueAt(a + i / (count - 1) * span);
+      gain.setValueCurveAtTime(values, when + a, span);
+    }
+  }
+  function scheduleClipEnvelopeStages({ envGain, panLeft, panRight }, { item, spanSec, startLocalSec = 0, when }) {
+    if (!(spanSec > 0)) return;
+    const gainPoints = item?.envelopes?.gainDb;
+    const hasGainPoints = Array.isArray(gainPoints) && gainPoints.length > 0;
+    const gainParam = envGain?.gain;
+    if (gainParam) {
+      if (typeof gainParam.cancelAndHoldAtTime === "function") gainParam.cancelAndHoldAtTime(when);
+      else gainParam.cancelScheduledValues?.(when);
+      if (hasGainPoints) {
+        const count = Math.max(2, Math.min(16384, Math.ceil(spanSec * ENVELOPE_CURVE_POINTS_PER_SEC) + 1));
+        const values = new Float32Array(count);
+        for (let i = 0; i < count; i++) {
+          const local = startLocalSec + i / (count - 1) * spanSec;
+          values[i] = dbToGain(envelopeOffset(gainPoints, local));
+        }
+        gainParam.setValueCurveAtTime(values, when, spanSec);
+      } else {
+        gainParam.setValueAtTime(1, when);
+      }
+    }
+    const panPoints = item?.envelopes?.pan;
+    if (Array.isArray(panPoints) && panPoints.length > 0) {
+      schedulePanEnvelope(panLeft?.gain, panRight?.gain, {
+        points: panPoints,
+        basePan: item?.pan,
+        startLocalSec,
+        spanSec,
+        when
+      });
+    } else {
+      const [gl, gr] = panGains(item?.pan);
+      if (typeof panLeft?.gain?.cancelAndHoldAtTime === "function") {
+        panLeft.gain.cancelAndHoldAtTime(when);
+        panRight?.gain?.cancelAndHoldAtTime?.(when);
+      } else {
+        panLeft?.gain?.cancelScheduledValues?.(when);
+        panRight?.gain?.cancelScheduledValues?.(when);
+      }
+      panLeft?.gain?.setValueAtTime(gl, when);
+      panRight?.gain?.setValueAtTime(gr, when);
+    }
+  }
+  function planSourceSpan(entry, { bufferDuration, stretchDuration } = {}) {
+    const stretch = Number(entry?.stretch) > 0 ? Number(entry.stretch) : 1;
+    const playbackRate = Number(entry?.playbackRate) > 0 ? Number(entry.playbackRate) : 1;
+    const sourceIn = Math.max(0, Number(entry?.inSec) || 0);
+    const dur = Number(stretch !== 1 ? stretchDuration : bufferDuration);
+    const playOffset = stretch !== 1 ? sourceIn / stretch : sourceIn;
+    const maxTimelineFromBuffer = Number.isFinite(dur) ? Math.max(0, (dur - playOffset) / playbackRate) : 0;
+    const entryDuration = Math.max(0, Number(entry?.duration) || 0);
+    const audibleSec = Math.max(0, Math.min(entryDuration, maxTimelineFromBuffer));
+    return { playOffset, playbackRate, audibleSec, playSpanBuffer: audibleSec * playbackRate };
   }
   function scheduleClips(project, fromSec = 0) {
     const start = Math.max(0, Number(fromSec) || 0);
@@ -5057,7 +5334,14 @@ window.__ModuleLoader__.load({
           // speed change), so the part already played is taken off in material
           // seconds as well.
           fadeInSec: Math.max(0, params.fadeInSec - sourceSkipped),
-          fadeOutSec: Math.min(params.fadeOutSec, sourceDuration)
+          fadeOutSec: Math.min(params.fadeOutSec, sourceDuration),
+          // Full slot and clip-local envelope anchors: envelope timeSec counts
+          // timeline seconds from the clip start (not from the playhead).
+          length,
+          startLocalSec: skipped,
+          gainEnvelope: item.envelopes?.gainDb,
+          panEnvelope: item.envelopes?.pan,
+          tailSec: needsTail(item.fx) ? PREVIEW_TAIL_SEC : 0
         });
       }
     }
@@ -5104,8 +5388,9 @@ window.__ModuleLoader__.load({
       }
     };
   }
-  function usePlayback(root, projectId) {
+  function usePlayback(root, projectId, clicks) {
     const [playing, setPlaying] = (0, import_react5.useState)(false);
+    const [preparing, setPreparing] = (0, import_react5.useState)(false);
     const [positionSec, setPositionSec] = (0, import_react5.useState)(0);
     const [error, setError] = (0, import_react5.useState)("");
     const setPositionEverywhere = (0, import_react5.useCallback)((value) => {
@@ -5119,6 +5404,10 @@ window.__ModuleLoader__.load({
     const sourcesRef = (0, import_react5.useRef)([]);
     const masterRef = (0, import_react5.useRef)(null);
     const masterChainRef = (0, import_react5.useRef)(null);
+    const sidechainEnvelopesRef = (0, import_react5.useRef)(/* @__PURE__ */ new Map());
+    const applyMixRef = (0, import_react5.useRef)(null);
+    const masterDuckKeyRef = (0, import_react5.useRef)("");
+    const sidechainSourceKeyRef = (0, import_react5.useRef)("");
     const hasWorkletRef = (0, import_react5.useRef)(false);
     const startedAtRef = (0, import_react5.useRef)(0);
     const fromRef = (0, import_react5.useRef)(0);
@@ -5138,12 +5427,13 @@ window.__ModuleLoader__.load({
       return contextRef.current;
     }, [root, projectId]);
     const stopSources = (0, import_react5.useCallback)(() => {
+      clicks?.stop();
       for (const node of sourcesRef.current) {
         try {
           node.source.stop();
         } catch {
         }
-        for (const key of ["source", "fade", "itemLevel", "splitter", "panLeft", "panRight", "merger"]) {
+        for (const key of ["source", "fade", "itemLevel", "envGain", "splitter", "panLeft", "panRight", "merger"]) {
           try {
             node[key]?.disconnect();
           } catch {
@@ -5154,6 +5444,11 @@ window.__ModuleLoader__.load({
       sourcesRef.current = [];
       masterChainRef.current?.dispose();
       masterChainRef.current = null;
+      try {
+        masterRef.current?.disconnect();
+      } catch {
+      }
+      masterRef.current = null;
       if (frameRef.current) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = 0;
@@ -5166,6 +5461,7 @@ window.__ModuleLoader__.load({
       startedAtRef.current = 0;
       playingRef.current = false;
       fromRef.current = at;
+      setPreparing(false);
       setPlaying(false);
       setPositionEverywhere(at);
     }, [setPositionEverywhere, stopSources]);
@@ -5188,9 +5484,11 @@ window.__ModuleLoader__.load({
         setError(caught.message);
         return;
       }
-      if (context.state === "suspended") await context.resume();
       const token = ++tokenRef.current;
       stopSources();
+      if (context.state === "suspended") await context.resume();
+      if (tokenRef.current !== token) return;
+      setPreparing(false);
       const asked = Math.max(0, fromSeconds === void 0 ? fromRef.current : Number(fromSeconds) || 0);
       const start = wrap ? playbackStart(project, asked) : Math.min(asked, contentEnd(project));
       const entries = scheduleClips(project, start);
@@ -5201,8 +5499,21 @@ window.__ModuleLoader__.load({
         setPlaying(false);
         return;
       }
-      startedAtRef.current = context.currentTime;
       playingRef.current = true;
+      const prepared = /* @__PURE__ */ new Map();
+      if (project.musicGrid) {
+        setPreparing(true);
+        setPlaying(true);
+        for (const { material } of entries) {
+          if (prepared.has(material)) continue;
+          try {
+            prepared.set(material, await cacheRef.current.get(material));
+          } catch {
+            prepared.set(material, null);
+          }
+          if (tokenRef.current !== token) return;
+        }
+      }
       const master = context.createGain();
       master.gain.value = masterParams(project).gain;
       masterRef.current = master;
@@ -5231,24 +5542,28 @@ window.__ModuleLoader__.load({
       }
       for (const trackId of duckSources) await loadDuckEnvelope(trackId);
       if (tokenRef.current !== token) return;
-      const when = startedAtRef.current;
+      const when = context.currentTime + (project.musicGrid ? 0.03 : 0);
+      startedAtRef.current = when;
+      setPreparing(false);
       const total = scheduledLength(entries);
-      const scheduleDucks = (built) => {
+      sidechainEnvelopesRef.current = sidechainEnvelopes;
+      const scheduleDucks = (built, timelineFrom = start, audioWhen = when, spanSec = total) => {
         if (!built) return;
         for (const { fx, gain } of built.duckCurves) {
-          const envelope = sidechainEnvelopes.get(fx.sourceTrackId);
+          const envelope = sidechainEnvelopesRef.current.get(fx.sourceTrackId);
           if (!envelope) continue;
           const curve = buildDuckCurve(envelope, DUCK_POINTS_PER_SEC, fx);
           applyDuckCurve(gain, curve, {
-            fromSec: start,
-            when,
-            durationSec: total,
+            fromSec: timelineFrom,
+            when: audioWhen,
+            durationSec: Math.max(0.04, spanSec),
             pointsPerSecond: DUCK_POINTS_PER_SEC
           });
         }
       };
       setError("");
       setPlaying(true);
+      clicks?.start(context, start, when, start + total);
       const stretchedBufferFor = (material, buffer, factor) => {
         const key = `${material}@${factor}`;
         const cache2 = stretchRef.current;
@@ -5260,17 +5575,33 @@ window.__ModuleLoader__.load({
         return stretched;
       };
       const scheduleOne = (entry, buffer) => {
+        const item = project.tracks.find((track) => track.id === entry.trackId)?.items?.find((candidate) => candidate.id === entry.itemId) ?? { id: entry.itemId, fx: [] };
         const source = context.createBufferSource();
         const fade = context.createGain();
         const itemLevel = context.createGain();
+        const envGain = context.createGain();
         itemLevel.gain.value = entry.gain;
+        envGain.gain.value = 1;
         const clipStart = startedAtRef.current + entry.when;
         const speed = Number(entry.speed) > 0 ? Number(entry.speed) : 1;
         const sourceIn = Math.max(0, entry.inSec);
-        const sourceSpan = Math.max(0, Math.min(entry.sourceDuration ?? entry.duration, buffer.duration - sourceIn));
-        if (!(sourceSpan > 0)) return null;
-        const audibleSec = sourceSpan / speed;
-        scheduleFades(fade.gain, clipStart, audibleSec, entry.fadeInSec / speed, entry.fadeOutSec / speed);
+        const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
+        let playBuffer = buffer;
+        if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
+        const { playOffset, playbackRate, audibleSec, playSpanBuffer } = planSourceSpan(entry, {
+          bufferDuration: buffer.duration,
+          stretchDuration: playBuffer.duration
+        });
+        if (!(audibleSec > 0)) return null;
+        const params = itemParams(item, { muted: false });
+        scheduleClipGainCurve(fade.gain, clipStart, audibleSec, {
+          startLocalSec: entry.startLocalSec ?? 0,
+          startMaterialSec: sourceIn - (Number(item.inSec) || 0),
+          totalMaterialSec: entry.length ?? Number(item.outSec) - Number(item.inSec),
+          fadeInSec: params.fadeInSec,
+          fadeOutSec: params.fadeOutSec,
+          speed
+        });
         const splitter = context.createChannelSplitter(2);
         const merger = context.createChannelMerger(2);
         const panLeft = context.createGain();
@@ -5278,47 +5609,55 @@ window.__ModuleLoader__.load({
         const [gainLeft, gainRight] = panGains(entry.pan);
         panLeft.gain.value = gainLeft;
         panRight.gain.value = gainRight;
-        const item = project.tracks.find((track) => track.id === entry.trackId)?.items?.find((candidate) => candidate.id === entry.itemId);
-        const clipChain = buildFxChain(context, item?.fx, { hasWorklet });
-        scheduleDucks(clipChain);
+        const spanToEnd = Math.max(audibleSec, total - entry.when);
+        scheduleClipEnvelopeStages({ envGain, panLeft, panRight }, {
+          item,
+          spanSec: spanToEnd,
+          startLocalSec: entry.startLocalSec ?? 0,
+          when: clipStart
+        });
+        const clipChain = buildFxChain(context, item.fx, { hasWorklet });
+        scheduleDucks(clipChain, start + entry.when, clipStart, spanToEnd);
         source.connect(fade);
         fade.connect(itemLevel);
-        const head = clipChain ? clipChain.input : null;
-        const tail = clipChain ? clipChain.output : null;
-        if (head) itemLevel.connect(head);
-        else itemLevel.connect(splitter);
-        if (tail) tail.connect(splitter);
+        if (clipChain) {
+          itemLevel.connect(clipChain.input);
+          clipChain.output.connect(envGain);
+        } else {
+          itemLevel.connect(envGain);
+        }
+        envGain.connect(splitter);
         splitter.connect(panLeft, 0);
         splitter.connect(panRight, 1);
         panLeft.connect(merger, 0, 0);
         panRight.connect(merger, 0, 1);
         merger.connect(master);
-        const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
-        let playBuffer = buffer;
-        let playOffset = sourceIn;
-        let playSpan = sourceSpan;
-        const playbackRate = Number(entry.playbackRate) > 0 ? Number(entry.playbackRate) : 1;
-        if (stretch !== 1) {
-          playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
-          playOffset = sourceIn / stretch;
-          playSpan = sourceSpan / stretch;
-        }
         source.buffer = playBuffer;
         if (playbackRate !== 1) source.playbackRate.value = playbackRate;
-        const tailSec = needsTail(item?.fx) ? Math.max(0, Math.min(PREVIEW_TAIL_SEC, buffer.duration - sourceIn - sourceSpan)) : 0;
-        const tailInBuffer = stretch !== 1 ? tailSec / stretch : tailSec;
-        source.start(clipStart, playOffset, playSpan + tailInBuffer);
+        source.start(clipStart, playOffset, playSpanBuffer);
         return {
           source,
           fade,
           itemLevel,
+          envGain,
           splitter,
           merger,
           panLeft,
           panRight,
           trackId: entry.trackId,
           itemId: entry.itemId,
-          clipChain
+          clipChain,
+          chainStructureKey: chainStructureKey(item.fx),
+          speed,
+          startLocalSec: entry.startLocalSec ?? 0,
+          totalMaterialSec: entry.length ?? audibleSec,
+          clipStart,
+          startMaterialSec: sourceIn - (Number(item.inSec) || 0),
+          audibleSec,
+          spanToEnd,
+          curveKey: JSON.stringify([item.envelopes?.gainDb, item.envelopes?.pan, item.pan]),
+          fadeKey: JSON.stringify([item.fadeInSec, item.fadeOutSec, item.inSec, item.outSec]),
+          duckKey: JSON.stringify((item.fx ?? []).filter((fx) => fx?.type === "duck"))
         };
       };
       const nodes = [];
@@ -5328,7 +5667,11 @@ window.__ModuleLoader__.load({
         if (tokenRef.current !== token) return;
         let buffer;
         try {
-          buffer = await cacheRef.current.get(entry.material);
+          buffer = prepared.has(entry.material) ? prepared.get(entry.material) : await cacheRef.current.get(entry.material);
+          if (!buffer) {
+            failed++;
+            continue;
+          }
         } catch {
           failed++;
           continue;
@@ -5344,6 +5687,8 @@ window.__ModuleLoader__.load({
       }
       sourcesRef.current = nodes;
       if (nodes.length === 0) {
+        clicks?.stop();
+        playingRef.current = false;
         setPlaying(false);
         setError(failed > 0 ? "no material could be decoded" : note);
         master.disconnect();
@@ -5352,7 +5697,7 @@ window.__ModuleLoader__.load({
       if (note) setError(note);
       const tick = () => {
         if (tokenRef.current !== token) return;
-        const at = fromRef.current + (context.currentTime - startedAtRef.current);
+        const at = fromRef.current + Math.max(0, context.currentTime - startedAtRef.current);
         if (at >= fromRef.current + total) {
           stopSources();
           startedAtRef.current = 0;
@@ -5367,6 +5712,7 @@ window.__ModuleLoader__.load({
         frameRef.current = requestAnimationFrame(tick);
       };
       frameRef.current = requestAnimationFrame(tick);
+      return Math.max(0, when - context.currentTime);
     }, [ensureContext, setPositionEverywhere, stopSources]);
     (0, import_react5.useEffect)(() => {
       playRef.current = play;
@@ -5378,19 +5724,160 @@ window.__ModuleLoader__.load({
       const tracks = project?.tracks ?? [];
       const anySolo = tracks.some((entry) => entry.solo);
       masterRef.current?.gain.setTargetAtTime(masterParams(project).gain, now, TARGET_TAU_SEC);
-      if (masterChainRef.current) updateFxChain(masterChainRef.current, project?.masterFx);
-      if (sourcesRef.current.length === 0) return;
-      for (const node of sourcesRef.current) {
-        const track = tracks.find((entry) => entry.id === node.trackId);
-        const item = track?.items?.find((entry) => entry.id === node.itemId);
-        const params = itemParams(item, track);
-        node.itemLevel?.gain.setTargetAtTime(clipMixGain(track, item, anySolo), now, TARGET_TAU_SEC);
-        const [gainLeft, gainRight] = panGains(params.pan);
-        node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
-        node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
-        if (node.clipChain) updateFxChain(node.clipChain, item?.fx);
+      let masterChain = masterChainRef.current;
+      const masterKey = chainStructureKey(project?.masterFx);
+      if (masterChain && masterChain.structureKey !== masterKey || !masterChain && masterKey !== "[]") {
+        const replacement = buildFxChain(context, project?.masterFx, { hasWorklet: hasWorkletRef.current });
+        const masterNode = masterRef.current;
+        try {
+          masterNode?.disconnect();
+        } catch {
+        }
+        masterChain?.dispose();
+        if (replacement) {
+          masterNode?.connect(replacement.input);
+          replacement.output.connect(context.destination);
+        } else {
+          masterNode?.connect(context.destination);
+        }
+        masterChain = replacement;
+        masterChainRef.current = replacement;
+      } else if (masterChain) {
+        updateFxChain(masterChain, project?.masterFx);
+      }
+      const sidechainTracks = (project?.tracks ?? []).filter((t2) => sidechainEnvelopesRef.current.has(t2.id) && sidechainEnvelopesRef.current.get(t2.id) !== null);
+      const sidechainSourceKey = JSON.stringify(sidechainTracks.map((t2) => [t2.id, (t2.items ?? []).map((it) => [it.startSec, it.inSec, it.outSec, it.gainDb, it.muted, it.fadeInSec, it.fadeOutSec, it.envelopes?.gainDb])]));
+      if (sidechainSourceKey !== sidechainSourceKeyRef.current) {
+        sidechainSourceKeyRef.current = sidechainSourceKey;
+        if (playingRef.current) {
+          for (const track of sidechainTracks) sidechainEnvelopesRef.current.delete(track.id);
+          Promise.all(sidechainTracks.map(async (track) => {
+            const env = await sidechainEnvelope(project, track.id, cacheRef.current);
+            sidechainEnvelopesRef.current.set(track.id, env);
+          })).then(() => {
+            if (playingRef.current && projectRef.current) applyMixRef.current?.(projectRef.current);
+          });
+        }
+      }
+      if (playingRef.current && startedAtRef.current) {
+        const timelineNow = fromRef.current + Math.max(0, now - startedAtRef.current);
+        const audioWhen = now + 0.02;
+        const timelineWhen = timelineNow + 0.02;
+        const scheduleLiveDucks = (built, span) => {
+          if (!built) return;
+          for (const { fx, gain } of built.duckCurves) {
+            let envelope = sidechainEnvelopesRef.current.get(fx.sourceTrackId);
+            if (envelope === void 0 && fx.sourceTrackId) {
+              sidechainEnvelopesRef.current.set(fx.sourceTrackId, null);
+              const loadProject = projectRef.current;
+              sidechainEnvelope(loadProject, fx.sourceTrackId, cacheRef.current).then((loaded) => {
+                sidechainEnvelopesRef.current.set(fx.sourceTrackId, loaded);
+                if (projectRef.current && playingRef.current) applyMixRef.current?.(projectRef.current);
+              }).catch(() => {
+                sidechainEnvelopesRef.current.set(fx.sourceTrackId, void 0);
+              });
+            }
+            if (!envelope) continue;
+            const curve = buildDuckCurve(envelope, DUCK_POINTS_PER_SEC, fx);
+            applyDuckCurve(gain, curve, {
+              fromSec: timelineWhen,
+              when: audioWhen,
+              durationSec: Math.max(0.04, span),
+              pointsPerSecond: DUCK_POINTS_PER_SEC
+            });
+          }
+        };
+        if (masterChain) {
+          const masterDuckKey = JSON.stringify((project?.masterFx ?? []).filter((fx) => fx?.type === "duck"));
+          if (masterDuckKey !== masterDuckKeyRef.current) {
+            scheduleLiveDucks(masterChain, 30);
+            masterDuckKeyRef.current = masterDuckKey;
+          }
+        }
+        for (const node of sourcesRef.current) {
+          const track = tracks.find((entry) => entry.id === node.trackId);
+          const item = track?.items?.find((entry) => entry.id === node.itemId);
+          const params = itemParams(item, track);
+          node.itemLevel?.gain.setTargetAtTime(clipMixGain(track, item, anySolo), now, TARGET_TAU_SEC);
+          const elapsed = Math.max(0, now - node.clipStart);
+          const localNow = node.startLocalSec + elapsed;
+          const envSpan = Math.max(0, node.clipStart + node.spanToEnd - now);
+          const curveKey = JSON.stringify([item?.envelopes?.gainDb, item?.envelopes?.pan, item?.pan]);
+          if (envSpan > 0 && curveKey !== node.curveKey && node.envGain) {
+            scheduleClipEnvelopeStages({ envGain: node.envGain, panLeft: node.panLeft, panRight: node.panRight }, {
+              item,
+              spanSec: envSpan,
+              startLocalSec: localNow,
+              when: now
+            });
+            node.curveKey = curveKey;
+          } else if (envSpan > 0 && curveKey !== node.curveKey) {
+            const [gainLeft, gainRight] = panGains(params.pan);
+            node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
+            node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
+            node.curveKey = curveKey;
+          }
+          if (!node.envGain) {
+            const [gainLeft, gainRight] = panGains(params.pan);
+            node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
+            node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
+          }
+          const fadeSpan = Math.max(0, node.clipStart + node.audibleSec - now);
+          const fadeKey = JSON.stringify([item?.fadeInSec, item?.fadeOutSec, item?.inSec, item?.outSec]);
+          if (fadeSpan > 0 && fadeKey !== node.fadeKey && node.fade) {
+            scheduleClipGainCurve(node.fade.gain, now, fadeSpan, {
+              startMaterialSec: node.startMaterialSec + elapsed * node.speed,
+              totalMaterialSec: node.totalMaterialSec,
+              fadeInSec: params.fadeInSec,
+              fadeOutSec: params.fadeOutSec,
+              speed: node.speed
+            });
+            node.fadeKey = fadeKey;
+          }
+          const itemKey = chainStructureKey(item?.fx);
+          if (node.chainStructureKey !== itemKey) {
+            try {
+              node.itemLevel?.disconnect();
+            } catch {
+            }
+            node.clipChain?.dispose();
+            const replacement = buildFxChain(context, item?.fx, { hasWorklet: hasWorkletRef.current });
+            if (replacement) {
+              node.itemLevel?.connect(replacement.input);
+              replacement.output.connect(node.envGain ?? node.splitter);
+            } else {
+              node.itemLevel?.connect(node.envGain ?? node.splitter);
+            }
+            node.clipChain = replacement;
+            node.chainStructureKey = itemKey;
+            scheduleLiveDucks(replacement, envSpan || 30);
+          } else if (node.clipChain) {
+            updateFxChain(node.clipChain, item?.fx);
+            const duckKey = JSON.stringify((item?.fx ?? []).filter((fx) => fx?.type === "duck"));
+            if (duckKey !== node.duckKey) {
+              scheduleLiveDucks(node.clipChain, envSpan || 30);
+              node.duckKey = duckKey;
+            }
+          }
+        }
+      } else if (sourcesRef.current.length === 0) {
+        return;
+      } else {
+        for (const node of sourcesRef.current) {
+          const track = tracks.find((entry) => entry.id === node.trackId);
+          const item = track?.items?.find((entry) => entry.id === node.itemId);
+          const params = itemParams(item, track);
+          node.itemLevel?.gain.setTargetAtTime(clipMixGain(track, item, anySolo), now, TARGET_TAU_SEC);
+          const [gainLeft, gainRight] = panGains(params.pan);
+          node.panLeft?.gain.setTargetAtTime(gainLeft, now, TARGET_TAU_SEC);
+          node.panRight?.gain.setTargetAtTime(gainRight, now, TARGET_TAU_SEC);
+          if (node.clipChain) updateFxChain(node.clipChain, item?.fx);
+        }
       }
     }, []);
+    (0, import_react5.useEffect)(() => {
+      applyMixRef.current = applyMix;
+    }, [applyMix]);
     const setProject = (0, import_react5.useCallback)((project) => {
       projectRef.current = project;
       applyMix(project);
@@ -5406,7 +5893,7 @@ window.__ModuleLoader__.load({
       }
       cacheRef.current = null;
     }, [stopSources]);
-    return { playing, positionSec, error, play, pause, seek, setProject, applyMix };
+    return { playing, preparing, positionSec, error, play, pause, seek, setProject, applyMix };
   }
 
   // src/client/clipbay/exporter.js
@@ -5489,8 +5976,499 @@ window.__ModuleLoader__.load({
     return { job, error, start, cancel, running: job?.status === "running" };
   }
 
+  // src/client/clipbay/copy.js
+  function tr(zh, en) {
+    return language() === "en" ? en : zh;
+  }
+
+  // src/project/music-grid.js
+  function placedGrid(grid, item, speed = 1) {
+    if (!grid || !item || !(speed > 0)) return null;
+    const bpm = +(grid.bpm * speed).toFixed(6);
+    const raw = item.startSec + (grid.offsetSec - item.inSec) / speed;
+    const bar = timing(grid).bar / speed;
+    const offsetSec = +(raw < 0 ? raw + Math.ceil(-raw / bar - 1e-8) * bar : raw).toFixed(6);
+    const next = { ...grid, bpm, offsetSec: Math.max(0, offsetSec) };
+    return validGrid(next) ? next : null;
+  }
+  var METERS = ["2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "2/2"];
+  var DIVISIONS = ["bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8T", "1/16T"];
+  var DEFAULT_GRID = Object.freeze({
+    bpm: 120,
+    meter: "4/4",
+    offsetSec: 0,
+    display: "both",
+    division: "1/4",
+    snap: false
+  });
+  function validGrid(g) {
+    return g && typeof g === "object" && !Array.isArray(g) && Object.keys(g).every((k) => Object.hasOwn(DEFAULT_GRID, k)) && Number.isFinite(g.bpm) && g.bpm >= 20 && g.bpm <= 400 && METERS.includes(g.meter) && Number.isFinite(g.offsetSec) && g.offsetSec >= 0 && g.offsetSec <= 900 && ["time", "bars", "both"].includes(g.display) && DIVISIONS.includes(g.division) && typeof g.snap === "boolean";
+  }
+  function timing(g) {
+    const [count, unit] = g.meter.split("/").map(Number);
+    const quarter = 60 / g.bpm;
+    const beat = quarter * 4 / unit;
+    const bar = count * beat;
+    const step = g.division === "bar" ? bar : quarter * 4 / parseInt(g.division.slice(2), 10) * (g.division.endsWith("T") ? 2 / 3 : 1);
+    return { count, unit, beat, bar, step, compound: unit === 8 && count >= 6 && count % 3 === 0 };
+  }
+  function barPosition(g, seconds, fractional = false) {
+    const { bar, beat, count } = timing(g);
+    const index = Math.floor((seconds - g.offsetSec + 51e-8) / bar);
+    const local = seconds - g.offsetSec - index * bar;
+    if (fractional) {
+      const part = Math.max(0, local / beat);
+      return { bar: index + 1, beat: Math.abs(local - Math.round(part) * beat) <= 51e-8 ? 1 + Math.round(part) : +(1 + part).toFixed(8) };
+    }
+    return { bar: index + 1, beat: Math.min(count, 1 + Math.floor((local + 51e-8) / beat)) };
+  }
+  function snapTime(g, seconds) {
+    if (!g?.snap || seconds === 0) return seconds;
+    const { bar, step } = timing(g);
+    const start = g.offsetSec + Math.floor((seconds - g.offsetSec) / bar) * bar;
+    const a = start + Math.floor((seconds - start) / step) * step;
+    const b = Math.min(start + bar, a + step);
+    return +(seconds - a < b - seconds ? a : b).toFixed(6);
+  }
+  function gridMarks(g, from, to, scale) {
+    if (!g || g.display === "time" || !(scale > 0) || !Number.isFinite(from + to)) return [];
+    const { bar, beat, step, count } = timing(g);
+    const stride = Math.max(1, 2 ** Math.ceil(Math.log2(45 / (scale * bar))));
+    const startIndex = Math.floor((from - g.offsetSec) / bar);
+    const marks = [];
+    const put = (sec, kind, label = "") => {
+      if (sec >= from - 1e-7 && sec <= to + 1e-7) marks.push({ sec, kind, label });
+    };
+    const skip = bar * scale < 7 ? stride : 1;
+    for (let i = Math.floor(startIndex / skip) * skip; i <= (to - g.offsetSec) / bar + 1e-7; i += skip) {
+      const at = g.offsetSec + i * bar;
+      put(at, "bar", i % stride === 0 ? String(i + 1) : "");
+      if (beat * scale >= 7) {
+        for (let j = 1; j < count; j++)
+          put(at + j * beat, "beat", beat * scale >= 55 ? i + 1 + "." + (j + 1) : "");
+      }
+      if (step * scale >= 7 && step < bar) {
+        for (let j = 1; j * step < bar - 1e-7; j++) {
+          const ratio = j * step / beat;
+          if (Math.abs(ratio - Math.round(ratio)) > 1e-6) put(at + j * step, "sub");
+        }
+      }
+    }
+    return marks.sort((a, b) => a.sec - b.sec);
+  }
+
+  // src/client/clipbay/metronome.js
+  function startClicks(ctx, { base, at, end }, grid, volume) {
+    const { beat, count, compound } = timing(grid);
+    const live = /* @__PURE__ */ new Set();
+    let next = Math.ceil((base - grid.offsetSec) / beat - 1e-7);
+    function fill() {
+      const now = ctx.currentTime;
+      const current2 = base + now - at;
+      next = Math.max(next, Math.ceil((current2 - 0.035 - grid.offsetSec) / beat));
+      while (true) {
+        const time = grid.offsetSec + beat * next;
+        if (time >= end - 1e-7 || time > current2 + 0.13) break;
+        const n = (next % count + count) % count;
+        next++;
+        const when = Math.max(now, at + time - base);
+        const sub = compound && n % 3 === 0;
+        const tone = ctx.createOscillator();
+        const amp = ctx.createGain();
+        tone.frequency.value = n === 0 ? 1550 : sub ? 1130 : 820;
+        amp.gain.setValueAtTime(0, when);
+        amp.gain.linearRampToValueAtTime(volume * (n === 0 ? 0.32 : sub ? 0.23 : 0.15), when + 2e-3);
+        amp.gain.exponentialRampToValueAtTime(1e-4, when + 0.038);
+        tone.connect(amp);
+        amp.connect(ctx.destination);
+        tone.onended = () => {
+          tone.disconnect();
+          amp.disconnect();
+          live.delete(tone);
+        };
+        live.add(tone);
+        tone.start(when);
+        tone.stop(when + 0.04);
+      }
+    }
+    fill();
+    const timer = setInterval(fill, 35);
+    return () => {
+      clearInterval(timer);
+      for (const tone of live) {
+        tone.disconnect();
+        tone.stop();
+      }
+      live.clear();
+    };
+  }
+  function clickMonitor() {
+    let clock2, stop, settings;
+    const refresh = () => {
+      stop?.();
+      stop = null;
+      if (clock2 && settings?.grid && settings.enabled && settings.volume > 0)
+        stop = startClicks(clock2.ctx, clock2, settings.grid, settings.volume);
+    };
+    return {
+      configure(grid, enabled, volume) {
+        if (settings?.enabled === enabled && settings?.volume === volume && settings?.grid?.bpm === grid?.bpm && settings?.grid?.meter === grid?.meter && settings?.grid?.offsetSec === grid?.offsetSec) return;
+        settings = { grid, enabled, volume };
+        refresh();
+      },
+      start(ctx, base, at, end) {
+        clock2 = { ctx, base, at, end };
+        refresh();
+      },
+      stop() {
+        clock2 = null;
+        refresh();
+      }
+    };
+  }
+
+  // src/client/clipbay/grid-audition.js
+  function GridAudition({ root, project, choice, grid, volume, position }) {
+    const [clicks] = (0, import_react2.useState)(clickMonitor);
+    const player = usePlayback(root, project.id, clicks);
+    const { item, track } = choice;
+    const start = item.startSec;
+    const end = start + item.outSec - item.inSec;
+    const [from, setFrom] = (0, import_react2.useState)(position >= start && position < end - 0.2 ? position : start);
+    (0, import_react2.useEffect)(() => clicks.configure(grid, true, volume), [grid, volume, clicks]);
+    const toggle = () => {
+      if (player.playing) return player.pause();
+      player.setProject({ ...project, musicGrid: grid, tracks: [
+        { ...track, muted: false, solo: false, items: [{ ...item, muted: false }] }
+      ] });
+      void player.play(from);
+    };
+    const now = player.playing ? player.positionSec : from;
+    const pos = barPosition(grid, now);
+    return h(
+      "div",
+      { style: { display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap" } },
+      h(
+        "button",
+        { type: "button", onClick: toggle, "data-grid-listen": true, style: S.btn(player.playing ? "primary" : "normal") },
+        player.playing ? tr("停止试听", "Stop preview") : tr("▶ 试听片段和节拍", "▶ Preview clip + clicks")
+      ),
+      h("input", {
+        type: "range",
+        min: start,
+        max: Math.max(start, end - 0.05),
+        step: 0.01,
+        value: now,
+        "aria-label": tr("试听位置", "Preview position"),
+        style: { flex: 1, minWidth: 75 },
+        onChange: (e) => {
+          const next = Number(e.target.value);
+          setFrom(next);
+          if (player.playing) player.seek(next);
+        }
+      }),
+      h(
+        "span",
+        { style: { fontSize: 12, fontVariantNumeric: "tabular-nums", minWidth: 92 } },
+        now.toFixed(1) + "s · " + pos.bar + "." + pos.beat
+      ),
+      player.error && h("span", { role: "alert" }, tr("片段试听失败，请检查素材。", "Could not preview this clip. Check its audio."))
+    );
+  }
+
+  // src/client/clipbay/grid-controls.js
+  function useMonitorSettings() {
+    const [monitor, setMonitor] = (0, import_react2.useState)({ enabled: false, volume: 0.55 });
+    return { monitor, setMonitor };
+  }
+  function GridControls({ grid, onChange, position, settings, root, project, materials, selectedId, pause }) {
+    const { monitor, setMonitor } = settings;
+    const dialog = (0, import_react2.useRef)(null);
+    const [draft, setDraft] = (0, import_react2.useState)(DEFAULT_GRID);
+    const [notice, setNotice] = (0, import_react2.useState)("");
+    const [shown, setShown] = (0, import_react2.useState)(false);
+    const [picked, setPicked] = (0, import_react2.useState)("");
+    const [busy, setBusy] = (0, import_react2.useState)("");
+    const [failed, setFailed] = (0, import_react2.useState)(false);
+    const request2 = (0, import_react2.useRef)(0);
+    const choices = (shown ? project?.tracks ?? [] : []).flatMap((track) => (track.items ?? []).map((item) => {
+      const mat = materials?.find((m) => m.id === item.material);
+      return {
+        track,
+        item,
+        hasScore: mat?.source?.tool === "anyaudio_music" && !!mat.source.snapshot,
+        name: track.name + " · " + (item.label || mat?.source?.label || item.material) + " · " + item.startSec.toFixed(2) + "s"
+      };
+    }));
+    const choice = choices.find((c) => c.item.id === picked) ?? choices.find((c) => c.hasScore) ?? choices.find((c) => c.track.category === "music") ?? choices[0];
+    const originalVolume = (0, import_react2.useRef)(0);
+    const candidate = { ...draft, bpm: Number(draft.bpm), offsetSec: draft.offsetSec === "" ? NaN : Number(draft.offsetSec) };
+    const valid = validGrid(candidate) && !busy && !failed;
+    const pos = grid && barPosition(grid, position);
+    const manual = () => {
+      request2.current++;
+      setBusy("");
+      setFailed(false);
+      setNotice(tr("手动设置 · 根据歌曲填写速度和拍号，试听后再应用。", "Manual · Enter the song tempo and meter, then preview."));
+    };
+    const edit = (key, value) => {
+      if (["bpm", "meter", "offsetSec"].includes(key)) manual();
+      setDraft((prev) => ({ ...prev, [key]: value }));
+    };
+    const open = () => {
+      pause?.();
+      setPicked(selectedId || "");
+      setFailed(false);
+      setBusy("");
+      setNotice("");
+      originalVolume.current = monitor.volume;
+      setShown(true);
+      setDraft(grid ?? DEFAULT_GRID);
+      dialog.current.showModal();
+    };
+    const close = () => {
+      request2.current++;
+      setShown(false);
+      dialog.current.close();
+    };
+    const cancel = () => {
+      setMonitor({ ...monitor, volume: originalVolume.current });
+      close();
+    };
+    const button = (label, action, active, props = {}) => h("button", {
+      type: "button",
+      onClick: action,
+      style: { ...S.btn(active ? "primary" : "normal"), whiteSpace: "nowrap", padding: "3px 7px" },
+      ...props
+    }, label);
+    const control = (key, label, options, props = {}) => h("label", {
+      style: { display: "grid", gap: 5, fontSize: 12, minWidth: 0 }
+    }, label, h(options ? "select" : "input", {
+      "data-grid-field": key,
+      value: draft[key],
+      style: { ...S.input, background: "Canvas", color: "CanvasText", height: 32 },
+      onChange: (e) => edit(key, e.target.value),
+      ...props
+    }, options?.map(([value, title]) => h("option", { key: value, value }, title))));
+    const loadGrid = async (source) => {
+      const id = ++request2.current;
+      setBusy(source);
+      setNotice("");
+      setFailed(false);
+      try {
+        const read = (source2) => api(
+          "/clipbay/grid?root=" + encodeURIComponent(root) + "&project=" + encodeURIComponent(project.id),
+          { method: "POST", body: { source: source2, materialId: choice.item.material } }
+        );
+        const [result, reference] = await Promise.all([
+          read(source),
+          source === "audio" && choice.hasScore ? read("score").catch(() => null) : null
+        ]);
+        if (id !== request2.current) return;
+        const { item } = choice;
+        const next = validGrid(result.grid) && placedGrid(result.grid, item, chainPitch(item.fx).factor);
+        if (!next) {
+          const reasons = {
+            noScore: tr("没有可读取的原始乐谱。可改用音频分析。", "No original score. Try audio analysis."),
+            irregular: tr("乐谱中没有足够稳定的节奏。请手动设置或分析音频。", "No regular pulse in the score. Try manual or audio."),
+            disabled: tr("耳朵已关闭，可在设置的工具开关中开启。", "Enable Ears in the tool settings."),
+            noModel: tr("无法分析节拍。请检查 AnyAudio 设置中「耳朵」的节拍模型。", "Check the beat model in AnyAudio → Ears settings."),
+            noBeats: tr("未找到稳定的速度、拍号或完整小节。请换一段伴奏或手动设置。", "No usable beat grid. Try an accompaniment or set it manually.")
+          };
+          throw new Error(result.reason || "outOfRange", { cause: reasons[result.reason] });
+        }
+        const { bpm, meter, offsetSec } = next;
+        setDraft((prev) => ({ ...prev, bpm, meter, offsetSec }));
+        const label = result.source === "score" ? tr("乐谱记录", "From score") : result.source === "estimate" ? tr("乐谱推算", "Estimated from notes") : result.reused ? tr("已有音频分析", "Saved analysis") : tr("音频分析", "Audio analysis");
+        const hint = result.source === "score" ? tr("已按片段位置换算。", "Aligned to the clip.") : result.uncertain ? tr("拍号或速度不确定，请核对第一拍。", "Uncertain tempo or meter. Check the downbeat.") : tr("仅为估计，请试听首尾确认。", "Estimate only. Check the beginning and end.");
+        const ref = validGrid(reference?.grid) && placedGrid(reference.grid, item, chainPitch(item.fx).factor);
+        const differs = ref && (Math.abs(ref.bpm - bpm) > 0.1 || ref.meter !== meter || Math.abs(ref.offsetSec - offsetSec) > 0.05);
+        const comparison = differs ? tr(
+          "与乐谱不一致。乐谱" + (reference.source === "score" ? "记录" : "推算") + "为 " + ref.bpm + " BPM · " + ref.meter + " · " + ref.offsetSec + " 秒。可点「从乐谱读取」对比试听。",
+          "Score differs (" + ref.bpm + " BPM · " + ref.meter + " · " + ref.offsetSec + "s). Choose Read score to compare."
+        ) : "";
+        setNotice(label + " · " + bpm + " BPM · " + meter + " · " + offsetSec + "s　" + (comparison || hint));
+      } catch (error) {
+        if (id !== request2.current) return;
+        setFailed(true);
+        setNotice((typeof error.cause === "string" ? error.cause : tr("未能取得节拍，请检查素材或手动设置。", "Could not get the grid. Check the clip or set it manually.")) + tr(" 当前参数未更新。", " Values unchanged."));
+      } finally {
+        if (id === request2.current) setBusy("");
+      }
+    };
+    const gridName = tr("节拍网格", "Beat grid");
+    const clickName = tr("节拍器", "Metronome");
+    const row = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" };
+    return h(
+      "div",
+      { style: { ...row, gap: 4 }, "data-music-tools": true },
+      button(
+        grid ? grid.bpm + " · " + grid.meter : gridName,
+        open,
+        false,
+        { "aria-label": gridName, title: gridName + tr(" · 点击设置速度、拍号和小节起点", " · Set tempo, meter and bar origin"), "data-grid-open": true }
+      ),
+      grid && grid.display !== "time" && h("span", {
+        style: { fontSize: 12, fontVariantNumeric: "tabular-nums", minWidth: 34, textAlign: "center", color: C.accent },
+        title: tr("小节 · 拍", "Bar · Beat"),
+        "data-bar-clock": true
+      }, pos.bar + "." + pos.beat),
+      grid && button(
+        (grid.snap ? "✓ " : "") + tr("吸附", "Snap"),
+        () => onChange({ ...grid, snap: !grid.snap }),
+        grid.snap,
+        { "aria-pressed": grid.snap, "data-grid-snap": true, title: grid.division }
+      ),
+      grid && button(
+        clickName,
+        () => setMonitor({ ...monitor, enabled: !monitor.enabled }),
+        monitor.enabled,
+        { "aria-pressed": monitor.enabled, "data-metronome": true, title: tr("仅试听，音量在节拍网格中设置", "Monitor only. Adjust volume in Beat grid.") }
+      ),
+      h("dialog", {
+        ref: dialog,
+        "data-grid-dialog": true,
+        "aria-label": gridName,
+        onCancel: cancel,
+        style: {
+          border: "1px solid " + C.border,
+          borderRadius: 14,
+          boxShadow: "0 16px 64px #0005",
+          padding: 20,
+          width: "min(506px, 85vw)",
+          maxHeight: "84vh",
+          overflowY: "auto",
+          background: "Canvas",
+          color: "CanvasText",
+          colorScheme: "light dark"
+        },
+        onKeyDown: (e) => e.stopPropagation(),
+        onClick: (e) => e.stopPropagation()
+      }, shown && h(
+        "form",
+        {
+          style: { display: "grid", gap: 11, fontSize: 13 },
+          onSubmit: (e) => {
+            e.preventDefault();
+            if (valid) {
+              onChange(candidate);
+              close();
+            }
+          }
+        },
+        h(
+          "div",
+          { style: { ...row, justifyContent: "space-between" } },
+          h("strong", { style: { fontSize: 16 } }, gridName),
+          h("span", { style: { fontSize: 12, opacity: 0.75 } }, valid ? timing(candidate).bar.toFixed(3) + tr(" 秒 / 小节", " s / bar") : "—")
+        ),
+        choice && h(
+          "div",
+          { style: { display: "grid", gap: 8, padding: 11, background: "color-mix(in srgb, currentColor 5%, transparent)", borderRadius: 9 } },
+          h(
+            "label",
+            { style: { ...row, flexWrap: "nowrap" } },
+            tr("参考片段", "Clip"),
+            h(Select, {
+              "data-grid-clip": true,
+              value: choice.item.id,
+              options: choices.map((c) => ({ value: c.item.id, label: c.name })),
+              style: { minWidth: 0, flex: 1, height: 30, color: "CanvasText", background: "Canvas" },
+              onChange: (value) => {
+                request2.current++;
+                setPicked(value);
+                setBusy("");
+                setFailed(true);
+                setNotice(tr("已切换片段。请重新读取、分析或选择手动设置。", "Clip changed. Read, analyse or choose manual."));
+              }
+            })
+          ),
+          h(
+            "div",
+            { style: row },
+            choice.hasScore && button(
+              tr("从乐谱读取", "Read score"),
+              () => loadGrid("score"),
+              true,
+              { disabled: !!busy, "data-grid-score": true }
+            ),
+            button(
+              tr("分析当前音频", "Analyse audio"),
+              () => loadGrid("audio"),
+              !choice.hasScore,
+              { disabled: !!busy, "data-grid-analyse": true }
+            ),
+            button(tr("手动设置", "Manual"), manual, false, { "data-grid-manual": true })
+          ),
+          h(
+            "div",
+            { role: failed ? "alert" : "status", style: { fontSize: 12, lineHeight: 1.55, color: failed ? "light-dark(#a12114,#ffad97)" : "inherit" } },
+            busy ? busy === "score" ? tr("正在读取乐谱…", "Reading score…") : tr("正在查找已有结果或分析节拍…", "Checking saved results or analysing beats…") : notice || (choice.hasScore ? tr("推荐先从乐谱读取。未记录速度时，会根据音符推算。", "Start with the score. Missing tempo is estimated from note timing.") : tr("优先选节奏清晰的伴奏。分析会复用已有结果，也可直接填写。", "Choose a rhythmic backing track. Reuses matching analysis. You can also enter values."))
+          )
+        ),
+        !grid && !notice && !busy && h("small", null, tr("120 BPM 和 4/4 是默认值，尚未分析。", "120 BPM and 4/4 are defaults, not measured.")),
+        h(
+          "div",
+          { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } },
+          control("bpm", tr("速度 · 每分钟四分音符数 (BPM)", "Tempo · quarter BPM"), null, { type: "number", min: 20, max: 400, step: "any", required: true }),
+          control("meter", tr("拍号", "Meter"), METERS.map((m) => [m, m])),
+          control("display", tr("标尺", "Ruler"), [["time", tr("时间", "Time")], ["bars", tr("小节", "Bars")], ["both", tr("时间 + 小节", "Time + bars")]]),
+          control("division", tr("网格精度", "Grid division"), DIVISIONS.map((d) => [d, d === "bar" ? tr("整小节", "Bar") : d.replace("T", tr(" 三连音", " triplet"))])),
+          control("offsetSec", tr("第一小节起点（秒）", "Bar 1 start (s)"), null, { type: "number", min: 0, max: 900, step: "any", required: true }),
+          h("div", { style: { alignSelf: "end" } }, button(tr("取播放头位置", "Use playhead"), () => edit("offsetSec", +position.toFixed(6))))
+        ),
+        h(
+          "div",
+          { style: { fontSize: 12, opacity: 0.8 } },
+          tr("拍号决定每小节有几拍。把起点对准第一个完整小节的强拍，前奏可留在它之前。", "Meter groups beats. Set bar 1 on the first full downbeat, after any pickup.")
+        ),
+        h(
+          "div",
+          { style: row },
+          h("label", null, h("input", { type: "checkbox", checked: draft.snap, onChange: (e) => edit("snap", e.target.checked) }), tr("吸附到网格", "Snap to grid")),
+          h("small", null, tr("按网格精度对齐拖动和裁剪", "Align moves and trims to the selected division"))
+        ),
+        !validGrid(candidate) && h("div", { role: "alert" }, tr("速度应为 20–400 BPM，起点为 0–900 秒。", "Use 20–400 BPM and a start of 0–900 seconds.")),
+        choice && valid && h(GridAudition, { key: choice.item.id, root, project, choice, grid: candidate, volume: monitor.volume, position }),
+        h(
+          "label",
+          { style: row },
+          tr("节拍器音量", "Click volume"),
+          h("input", {
+            type: "range",
+            min: 0,
+            max: 100,
+            value: Math.round(monitor.volume * 100),
+            style: { flex: 1, accentColor: C.accent },
+            onChange: (e) => setMonitor({ ...monitor, volume: Number(e.target.value) / 100 })
+          }),
+          Math.round(monitor.volume * 100) + "%"
+        ),
+        h(
+          "div",
+          { style: { fontSize: 12, opacity: 0.84, lineHeight: 1.55 } },
+          tr("越听越偏，调速度。始终差一点，调起点。强拍不对，检查拍号和起点。", "Drifting? Adjust tempo. Constant gap? Adjust bar 1. Wrong accents? Check meter and bar 1."),
+          h("br"),
+          tr("只调整网格，不移动或变速。节拍声不会导出。", "Grid changes never move or stretch clips. Clicks are not exported.")
+        ),
+        h(
+          "div",
+          { style: { ...row, justifyContent: "end" } },
+          grid && button(tr("移除网格", "Remove grid"), () => {
+            onChange(null);
+            setMonitor({ ...monitor, enabled: false });
+            close();
+          }, false, { style: { ...S.btn(), marginRight: "auto" } }),
+          button(tr("取消", "Cancel"), cancel),
+          h("button", { type: "submit", disabled: !valid, style: S.btn("primary", !valid) }, tr("应用", "Apply"))
+        )
+      ))
+    );
+  }
+
   // src/client/clipbay/timeline.js
   var import_react8 = __require("react");
+  var import_react9 = __require("react");
 
   // src/client/clipbay/waveform.js
   function columnsFor(peaks, fromBucket, toBucket, columns) {
@@ -5628,6 +6606,67 @@ window.__ModuleLoader__.load({
   function tidy(value) {
     return Number(Number(value).toFixed(6));
   }
+  function envValueAt(points, timeSec) {
+    if (!Array.isArray(points) || points.length === 0) return 0;
+    const t2 = Number(timeSec);
+    if (!Number.isFinite(t2)) return 0;
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (t2 <= first.timeSec) return Number(first.value);
+    if (t2 >= last.timeSec) return Number(last.value);
+    let low = 0;
+    let high = points.length - 1;
+    while (high - low > 1) {
+      const mid = low + high >> 1;
+      if (points[mid].timeSec <= t2) low = mid;
+      else high = mid;
+    }
+    const a = points[low];
+    const b = points[high];
+    const span = b.timeSec - a.timeSec;
+    if (!(span > 0)) return Number(a.value);
+    return Number(a.value) + (Number(b.value) - Number(a.value)) * ((t2 - a.timeSec) / span);
+  }
+  function sliceEnvPoints(points, startOffsetSec, lengthSec) {
+    if (!Array.isArray(points) || points.length === 0) return [];
+    const length = Number(lengthSec);
+    if (!Number.isFinite(length) || length <= 0) return [];
+    const start = Number(startOffsetSec) || 0;
+    const end = start + length;
+    const raw = [{ t: 0, v: envValueAt(points, start) }];
+    for (const point of points) {
+      const time = Number(point?.timeSec);
+      if (!Number.isFinite(time) || time <= start || time >= end) continue;
+      raw.push({ t: time - start, v: Number(point.value) });
+    }
+    raw.push({ t: length, v: envValueAt(points, end) });
+    const out = [];
+    for (const entry of raw) {
+      const timeSec = Math.min(length, Math.max(0, tidy(entry.t)));
+      if (out.length > 0 && timeSec <= out[out.length - 1].timeSec) continue;
+      out.push({ timeSec, value: entry.v });
+    }
+    if (out.every((point) => point.value === 0)) return [];
+    while (out.length > 1 && out[1].value === out[0].value) out.shift();
+    while (out.length > 1 && out[out.length - 2].value === out[out.length - 1].value) out.pop();
+    return out;
+  }
+  function sliceEnvObject(envelopes, startOffsetSec, lengthSec) {
+    if (!envelopes || typeof envelopes !== "object") return void 0;
+    const next = {};
+    for (const kind of ["gainDb", "pan"]) {
+      const sliced = sliceEnvPoints(envelopes[kind], startOffsetSec, lengthSec);
+      if (sliced.length > 0) next[kind] = sliced;
+    }
+    return Object.keys(next).length > 0 ? next : void 0;
+  }
+  function rebaseItemEnvelopes(item, oldInSec, oldOutSec, sourceEnvelopes = item.envelopes) {
+    const startOffset = item.inSec - oldInSec;
+    const length = item.outSec - item.inSec;
+    const next = sliceEnvObject(sourceEnvelopes, startOffset, length);
+    if (next) item.envelopes = next;
+    else delete item.envelopes;
+  }
   function moveClip(project, { trackId, itemId, startSec }) {
     const next = clone(project);
     const track = findTrack(next, trackId);
@@ -5641,6 +6680,8 @@ window.__ModuleLoader__.load({
     const next = clone(project);
     const track = findTrack(next, trackId);
     const item = findItem(track, itemId);
+    const oldInSec = item.inSec;
+    const oldOutSec = item.outSec;
     const delta = Number(deltaSec) || 0;
     if (delta === 0) return { project: next, note: "" };
     if (edge === "start") {
@@ -5658,6 +6699,7 @@ window.__ModuleLoader__.load({
     } else {
       throw new EditError(`unknown trim edge: ${edge}`);
     }
+    rebaseItemEnvelopes(item, oldInSec, oldOutSec);
     return { project: next, note: t("裁剪片段「{0}」", item.label || item.id) };
   }
   function splitClip(project, { trackId, itemId, atSec, newItemId = newId("itm") }) {
@@ -5678,8 +6720,12 @@ window.__ModuleLoader__.load({
       inSec: tidy(item.inSec + offset),
       fadeInSec: 0
     };
+    const oldInSec = item.inSec;
+    const oldOutSec = item.outSec;
     item.outSec = tidy(item.inSec + offset);
     item.fadeOutSec = 0;
+    rebaseItemEnvelopes(item, oldInSec, oldOutSec, item.envelopes);
+    rebaseItemEnvelopes(rightHalf, oldInSec, oldOutSec, rightHalf.envelopes);
     track.items.push(rightHalf);
     return { project: next, note: t("在 {0}s 分割片段「{1}」", at.toFixed(2), item.label || item.id) };
   }
@@ -5719,6 +6765,44 @@ window.__ModuleLoader__.load({
     if (tidy(value) === tidy(item.pan)) return { project: next, note: "" };
     item.pan = tidy(value);
     return { project: next, note: t("调整片段「{0}」声像 {1}", item.label || item.id, item.pan) };
+  }
+  function setClipEnvelope(project, { trackId, itemId, kind, points }) {
+    if (kind !== "gainDb" && kind !== "pan") throw new EditError(`unknown envelope kind: ${kind}`);
+    const next = clone(project);
+    const track = findTrack(next, trackId);
+    const item = findItem(track, itemId);
+    const length = itemLength(item);
+    const merged = {};
+    for (const key of ["gainDb", "pan"]) {
+      const existing = item.envelopes?.[key];
+      if (Array.isArray(existing) && existing.length > 0) merged[key] = existing.map((p) => ({ timeSec: p.timeSec, value: p.value }));
+    }
+    if (points !== void 0 && points !== null) {
+      if (!Array.isArray(points)) throw new EditError("envelope points must be an array, null or omitted");
+      const [min, max] = kind === "gainDb" ? [-60, 24] : [-2, 2];
+      let prevTime = -1;
+      for (const point of points) {
+        if (!point || typeof point !== "object") throw new EditError("each envelope point needs timeSec and value");
+        const timeSec = Number(point.timeSec);
+        const value = Number(point.value);
+        if (!Number.isFinite(timeSec) || timeSec < 0 || timeSec > length + 1e-6) {
+          throw new EditError(`envelope timeSec must be between 0 and ${length}s`);
+        }
+        if (!Number.isFinite(value) || value < min || value > max) {
+          throw new EditError(`${kind} envelope value must stay between ${min} and ${max}`);
+        }
+        if (!(timeSec > prevTime)) throw new EditError("envelope timeSec must be strictly increasing");
+        prevTime = timeSec;
+      }
+      if (points.length > 0) merged[kind] = points.map((p) => ({ timeSec: p.timeSec, value: p.value }));
+      else delete merged[kind];
+    } else {
+      delete merged[kind];
+    }
+    if (Object.keys(merged).length > 0) item.envelopes = merged;
+    else delete item.envelopes;
+    const label = kind === "gainDb" ? t("增益") : t("声像");
+    return { project: next, note: item.envelopes?.[kind] ? t("设置片段「{0}」{1}包络", item.label || item.id, label) : t("清除片段「{0}」{1}包络", item.label || item.id, label) };
   }
   function setClipFades(project, { trackId, itemId, fadeInSec, fadeOutSec }) {
     const next = clone(project);
@@ -5894,11 +6978,6 @@ window.__ModuleLoader__.load({
     return styles;
   }
 
-  // src/client/clipbay/copy.js
-  function tr(zh, en) {
-    return language() === "en" ? en : zh;
-  }
-
   // src/client/clipbay/roll-hook.js
   var current = null;
   var listeners = /* @__PURE__ */ new Set();
@@ -5942,14 +7021,17 @@ window.__ModuleLoader__.load({
   // src/client/clipbay/timeline.js
   var TRACK_HEIGHT = 52;
   var TRACK_HEIGHT_COMPACT = 40;
+  function wholeRows(height, rowHeight) {
+    return Math.floor(height / rowHeight);
+  }
   var HEAD_WIDTH = 148;
   var HEAD_MIN = 120;
   var HEAD_MAX = 340;
   var RULER_HEIGHT = 22;
   var EDGE_GRAB = 6;
   function usePianoRoll() {
-    const [roll, setRoll] = (0, import_react8.useState)(() => currentPianoRoll());
-    (0, import_react8.useEffect)(() => subscribePianoRoll(() => setRoll(currentPianoRoll())), []);
+    const [roll, setRoll] = (0, import_react9.useState)(() => currentPianoRoll());
+    (0, import_react9.useEffect)(() => subscribePianoRoll(() => setRoll(currentPianoRoll())), []);
     return roll;
   }
   function rulerStep(scale) {
@@ -5973,8 +7055,8 @@ window.__ModuleLoader__.load({
     return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
   }
   function ClipCanvas({ peaks, inSec, outSec, width, height, color }) {
-    const ref = (0, import_react8.useRef)(null);
-    (0, import_react8.useEffect)(() => {
+    const ref = (0, import_react9.useRef)(null);
+    (0, import_react9.useEffect)(() => {
       const canvas = ref.current;
       if (!canvas) return;
       const ratio = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
@@ -5990,32 +7072,86 @@ window.__ModuleLoader__.load({
       style: { position: "absolute", left: 0, top: 0, width, height, display: "block" }
     });
   }
-  function Ruler({ scale, durationSec, onSeek }) {
+  function Ruler({ scale, durationSec, onSeek, beats, display, height }) {
     const step = rulerStep(scale);
     const marks = [];
-    for (let at = 0; at <= durationSec; at += step) {
+    if (display !== "bars") for (let at = 0; at <= durationSec; at += step) {
       const x = at * scale;
       marks.push(h("div", {
         key: at,
-        style: { position: "absolute", left: x, top: 0, width: 1, height: RULER_HEIGHT, background: C.border }
+        style: { position: "absolute", left: x, top: height - RULER_HEIGHT, width: 1, height: RULER_HEIGHT, background: C.border }
       }, h("span", {
         style: { position: "absolute", left: 4, top: 2, fontSize: 10, color: C.muted, whiteSpace: "nowrap" }
       }, rulerLabel(at, step))));
     }
+    for (const { kind, sec, label } of beats) {
+      marks.push(h("div", {
+        key: "b" + sec,
+        "data-grid-mark": kind,
+        style: {
+          position: "absolute",
+          left: sec * scale,
+          top: 0,
+          height: display === "both" ? 17 : height,
+          borderLeft: "1px solid " + (kind === "bar" ? C.accent : C.border),
+          pointerEvents: "none"
+        }
+      }, label && h("span", { style: {
+        marginLeft: 4,
+        color: kind === "bar" ? C.accent : C.muted,
+        fontSize: 11,
+        fontWeight: kind === "bar" ? 650 : 400
+      } }, label)));
+    }
     return h("div", {
-      style: { position: "relative", height: RULER_HEIGHT, overflow: "hidden", borderBottom: `1px solid ${C.border}`, cursor: "pointer" },
+      style: { position: "relative", height, overflow: "hidden", borderBottom: `1px solid ${C.border}`, cursor: "pointer" },
       onClick: (event) => {
         const box = event.currentTarget.getBoundingClientRect();
         onSeek((event.clientX - box.left) / scale);
       }
     }, marks);
   }
-  function Clip({ item, track, peaks, scale, height, color, selected, preview, audible = true, onPointerDown, onSelect, onOpen }) {
+  function MiniEnvelopeOverlay({ item, width, height }) {
+    const channels = [
+      { key: "gainDb", points: item.envelopes?.gainDb, min: -60, max: 24, stroke: "#6ea8ff" },
+      { key: "pan", points: item.envelopes?.pan, min: -2, max: 2, stroke: "#f0a44c" }
+    ].filter((entry) => Array.isArray(entry.points) && entry.points.length > 0);
+    if (!channels.length) return null;
+    const length = Math.max(1e-3, lengthOf(item));
+    return h("svg", {
+      "data-clip-envelope-curves": item.id,
+      width,
+      height,
+      style: { position: "absolute", left: 0, top: 0, width, height, pointerEvents: "none", zIndex: 1 }
+    }, channels.map((channel) => {
+      const points = channel.points.map((point) => ({
+        time: Math.max(0, Math.min(length, Number(point.timeSec) || 0)),
+        value: Math.max(channel.min, Math.min(channel.max, Number(point.value) || 0))
+      })).sort((a, b) => a.time - b.time);
+      const x = (time) => time / length * width;
+      const y = (value) => 3 + (1 - (value - channel.min) / (channel.max - channel.min)) * (height - 6);
+      const poly = [...points];
+      return [
+        h("polyline", {
+          key: channel.key,
+          fill: "none",
+          stroke: channel.stroke,
+          strokeWidth: 1.5,
+          strokeOpacity: 0.92,
+          points: poly.map((point) => `${x(point.time).toFixed(2)},${y(point.value).toFixed(2)}`).join(" ")
+        })
+      ];
+    }));
+  }
+  function lengthOf(item) {
+    return itemLengthSec(item);
+  }
+  function Clip({ item, track, peaks, scale, height, color, selected, preview, audible = true, onPointerDown, onSelect, onOpen, onOpenEnvelope }) {
     const lengthSec = itemLengthSec(item);
     const dragging = preview && preview.itemId === item.id && preview.trackId === track.id;
     const offset = dragging ? preview.deltaSec * scale : 0;
-    const width = Math.max(2, lengthSec * scale);
-    const left = item.startSec * scale + offset;
+    const width = Math.max(2, lengthSec * scale + (preview?.edge === "end" ? offset : preview?.edge === "start" ? -offset : 0));
+    const left = item.startSec * scale + (preview?.edge === "end" ? 0 : offset);
     const fadeIn = Math.min(width / 2, (Number(item.fadeInSec) || 0) * scale);
     const fadeOut = Math.min(width / 2, (Number(item.fadeOutSec) || 0) * scale);
     const dimmed = track.muted || item.muted || !audible;
@@ -6061,7 +7197,7 @@ window.__ModuleLoader__.load({
           top: 1,
           fontSize: 10,
           color: "inherit",
-          maxWidth: Math.max(0, width - 12),
+          maxWidth: Math.max(0, width - 48),
           overflow: "hidden",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
@@ -6069,6 +7205,7 @@ window.__ModuleLoader__.load({
           pointerEvents: "none"
         }
       }, item.label || item.id),
+      h(MiniEnvelopeOverlay, { item, width, height: height - 4 }),
       h("div", {
         "data-edge": "start",
         style: { position: "absolute", left: 0, top: 0, width: EDGE_GRAB, height: "100%", cursor: "ew-resize" }
@@ -6076,13 +7213,38 @@ window.__ModuleLoader__.load({
       h("div", {
         "data-edge": "end",
         style: { position: "absolute", right: 0, top: 0, width: EDGE_GRAB, height: "100%", cursor: "ew-resize" }
-      })
+      }),
+      onOpenEnvelope ? h("button", {
+        type: "button",
+        "data-envelope-entry": item.id,
+        title: tr("打开片段音量 / 声像包络曲线", "Open clip volume / pan envelopes"),
+        "aria-label": `${tr("包络", "Envelopes")}: ${item.label || item.id}`,
+        onPointerDown: (event) => event.stopPropagation(),
+        onClick: (event) => {
+          event.stopPropagation();
+          onOpenEnvelope(track.id, item.id);
+        },
+        style: {
+          position: "absolute",
+          right: 8,
+          top: 2,
+          zIndex: 3,
+          padding: width >= 96 ? "1px 5px" : "1px 4px",
+          fontSize: 9,
+          lineHeight: 1.4,
+          border: "1px solid rgba(110,168,255,0.7)",
+          borderRadius: 4,
+          background: "rgba(22,28,40,0.82)",
+          color: "#cfe2ff",
+          cursor: "pointer"
+        }
+      }, width >= 96 ? tr("∿ 包络", "∿ Curve") : "∿") : null
     );
   }
   function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenScore }) {
-    const [name2, setName] = (0, import_react8.useState)(track.name);
-    const [editing, setEditing] = (0, import_react8.useState)(false);
-    (0, import_react8.useEffect)(() => {
+    const [name2, setName] = (0, import_react9.useState)(track.name);
+    const [editing, setEditing] = (0, import_react9.useState)(false);
+    (0, import_react9.useEffect)(() => {
       setName(track.name);
     }, [track.name]);
     const commitName = () => {
@@ -6237,7 +7399,7 @@ window.__ModuleLoader__.load({
       )
     );
   }
-  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, range, onRangeStart }) {
+  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, onOpenEnvelope, range, onRangeStart }) {
     const height = rowHeight;
     const band = range && range.trackId === track.id && range.toSec > range.fromSec;
     return h(
@@ -6268,6 +7430,7 @@ window.__ModuleLoader__.load({
           preview: drag.preview,
           onSelect: () => onClipSelect(track.id, item.id),
           onOpen: () => onClipOpen?.(track.id, item.id),
+          onOpenEnvelope,
           onPointerDown: (event) => onClipPointerDown(event, track, item)
         })),
         // The range the person dragged: drawn behind nothing, on top of the clips,
@@ -6288,9 +7451,9 @@ window.__ModuleLoader__.load({
       )
     );
   }
-  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
-    const [activeTrackId, setActiveTrackId] = (0, import_react8.useState)(project.tracks[0]?.id ?? null);
-    const [headWidth, setHeadWidth] = (0, import_react8.useState)(HEAD_WIDTH);
+  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenEnvelope, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
+    const [activeTrackId, setActiveTrackId] = (0, import_react9.useState)(project.tracks[0]?.id ?? null);
+    const [headWidth, setHeadWidth] = (0, import_react9.useState)(HEAD_WIDTH);
     const peaksById = usePeaks(root, projectId, materials);
     const levelByMaterial = new Map(
       (materials ?? []).map((material) => [material.id, typeof material.rmsDb === "number" ? material.rmsDb : null])
@@ -6308,36 +7471,45 @@ window.__ModuleLoader__.load({
       return loudest;
     };
     const duration = Math.max(contentEndSec(project), 1);
-    const seekTo = (0, import_react8.useCallback)((seconds) => {
-      transport?.seek?.(Math.max(0, Math.min(duration, seconds)));
-    }, [transport, duration]);
+    const grid = project.musicGrid;
+    const rulerHeight = grid?.display === "both" ? 40 : RULER_HEIGHT;
+    const [viewport, setViewport] = (0, import_react9.useState)({ x: 0, width: 1600 });
+    const beats = (0, import_react8.useMemo)(() => gridMarks(
+      grid,
+      Math.max(0, (viewport.x - 80) / scale),
+      Math.min(duration, (viewport.x + viewport.width + 80) / scale),
+      scale
+    ), [grid, viewport, duration, scale]);
+    const seekTo = (0, import_react9.useCallback)((seconds) => {
+      transport?.seek?.(Math.max(0, Math.min(duration, snapTime(grid, seconds))));
+    }, [grid, transport, duration]);
     const positionSec = transport?.positionSec ?? 0;
     const surface = useSurface();
-    const dragRef = (0, import_react8.useRef)(null);
-    const rangeRef = (0, import_react8.useRef)(null);
-    const [rangeDrag, setRangeDrag] = (0, import_react8.useState)(false);
-    const headDragRef = (0, import_react8.useRef)(null);
-    const [headDragging, setHeadDragging] = (0, import_react8.useState)(false);
+    const dragRef = (0, import_react9.useRef)(null);
+    const rangeRef = (0, import_react9.useRef)(null);
+    const [rangeDrag, setRangeDrag] = (0, import_react9.useState)(false);
+    const headDragRef = (0, import_react9.useRef)(null);
+    const [headDragging, setHeadDragging] = (0, import_react9.useState)(false);
     const anySolo = project.tracks.some((track) => track.solo === true);
     const audibleByTrack = new Map(project.tracks.map((track) => [
       track.id,
       !(track.muted === true || anySolo && track.solo !== true)
     ]));
-    const startRange = (0, import_react8.useCallback)((event, track) => {
+    const startRange = (0, import_react9.useCallback)((event, track) => {
       const box = event.target?.closest?.("[data-track-body]")?.getBoundingClientRect() ?? event.currentTarget?.getBoundingClientRect?.();
       if (!box) return;
-      const at = Math.max(0, Math.min(duration, (event.clientX - box.left) / scale));
+      const at = Math.max(0, Math.min(duration, snapTime(grid, (event.clientX - box.left) / scale)));
       rangeRef.current = { trackId: track.id, anchorSec: at, pointerId: event.pointerId, startX: event.clientX };
       setRangeDrag(true);
       onRange?.({ trackId: track.id, fromSec: at, toSec: at });
-    }, [duration, scale, onRange]);
-    const startHeadDrag = (0, import_react8.useCallback)((event) => {
+    }, [grid, duration, scale, onRange]);
+    const startHeadDrag = (0, import_react9.useCallback)((event) => {
       event.preventDefault();
       event.stopPropagation();
       headDragRef.current = { startX: event.clientX, startWidth: headWidth };
       setHeadDragging(true);
     }, [headWidth]);
-    (0, import_react8.useEffect)(() => {
+    (0, import_react9.useEffect)(() => {
       if (!headDragging) return void 0;
       const move = (event) => {
         const head = headDragRef.current;
@@ -6358,7 +7530,7 @@ window.__ModuleLoader__.load({
         window.removeEventListener("pointercancel", finish);
       };
     }, [headDragging]);
-    (0, import_react8.useEffect)(() => {
+    (0, import_react9.useEffect)(() => {
       if (!rangeDrag) return void 0;
       const move = (event) => {
         const current2 = rangeRef.current;
@@ -6366,7 +7538,7 @@ window.__ModuleLoader__.load({
         const target = event.target;
         const box = target?.closest?.("[data-track-body]")?.getBoundingClientRect();
         if (!box) return;
-        const at = Math.max(0, Math.min(duration, (event.clientX - box.left) / scale));
+        const at = Math.max(0, Math.min(duration, snapTime(grid, (event.clientX - box.left) / scale)));
         onRange?.({
           trackId: current2.trackId,
           fromSec: Math.min(current2.anchorSec, at),
@@ -6393,11 +7565,11 @@ window.__ModuleLoader__.load({
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
       };
-    }, [rangeDrag, scale, duration, onRange, range, onClearSelection, seekTo]);
-    const onCommit = (0, import_react8.useCallback)((deltaSec, payload) => {
+    }, [grid, rangeDrag, scale, duration, onRange, range, onClearSelection, seekTo]);
+    const onCommit = (0, import_react9.useCallback)((deltaSec, payload) => {
       onEdit?.({ kind: payload.kind, deltaSec, trackId: payload.trackId, itemId: payload.itemId, edge: payload.edge });
     }, [onEdit]);
-    const startDrag = (0, import_react8.useCallback)((event, track, item) => {
+    const startDrag = (0, import_react9.useCallback)((event, track, item) => {
       event.preventDefault();
       event.stopPropagation();
       if (event.shiftKey || event.altKey) {
@@ -6409,17 +7581,19 @@ window.__ModuleLoader__.load({
       dragRef.current = {
         startX: event.clientX,
         pointerId: event.pointerId,
+        origin: edge === "end" ? item.startSec + itemLengthSec(item) : item.startSec,
         payload: { kind: edge ? "trim" : "move", trackId: track.id, itemId: item.id, edge }
       };
       setDrag({ kind: edge ? "trim" : "move", trackId: track.id, itemId: item.id, edge, deltaSec: 0 });
     }, [onSelect, startRange]);
-    const [drag, setDrag] = (0, import_react8.useState)(null);
-    (0, import_react8.useEffect)(() => {
+    const [drag, setDrag] = (0, import_react9.useState)(null);
+    (0, import_react9.useEffect)(() => {
       if (!drag) return void 0;
       const move = (event) => {
         const current2 = dragRef.current;
         if (!current2 || current2.pointerId !== event.pointerId) return;
-        const deltaSec = (event.clientX - current2.startX) / scale;
+        const raw = (event.clientX - current2.startX) / scale;
+        const deltaSec = grid?.snap && raw !== 0 ? Math.max(0, snapTime(grid, current2.origin + raw)) - current2.origin : raw;
         current2.deltaSec = deltaSec;
         current2.moved = current2.moved || Math.abs(event.clientX - current2.startX) > 2;
         setDrag({ ...current2.payload, deltaSec });
@@ -6441,8 +7615,8 @@ window.__ModuleLoader__.load({
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
       };
-    }, [drag, scale, onCommit]);
-    (0, import_react8.useEffect)(() => {
+    }, [grid, drag, scale, onCommit]);
+    (0, import_react9.useEffect)(() => {
       if (keyboardSuspended) return;
       const onKey = (event) => {
         const tag = event.target?.tagName;
@@ -6472,7 +7646,7 @@ window.__ModuleLoader__.load({
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
     }, [selection, onEdit, onUndo, onRedo, onClearSelection, keyboardSuspended]);
-    (0, import_react8.useEffect)(() => {
+    (0, import_react9.useEffect)(() => {
       if (keyboardSuspended) return;
       const onKey = (event) => {
         const target = event.target;
@@ -6488,24 +7662,26 @@ window.__ModuleLoader__.load({
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
     }, [transport, keyboardSuspended]);
-    const dragPreview = drag ? { trackId: drag.trackId, itemId: drag.itemId, deltaSec: drag.deltaSec } : null;
+    const dragPreview = drag ? { edge: drag.edge, trackId: drag.trackId, itemId: drag.itemId, deltaSec: drag.deltaSec } : null;
     const playheadX = positionSec * scale;
-    const [viewportHeight, setViewportHeight] = (0, import_react8.useState)(0);
-    const blankDownRef = (0, import_react8.useRef)(null);
-    const blankHeight = Math.max(0, viewportHeight - RULER_HEIGHT - project.tracks.length * rowHeight);
-    const scrollerRef = (0, import_react8.useRef)(null);
-    const [visibleRows, setVisibleRows] = (0, import_react8.useState)(0);
-    (0, import_react8.useEffect)(() => {
+    const [trackAreaHeight, setTrackAreaHeight] = (0, import_react9.useState)(0);
+    const blankDownRef = (0, import_react9.useRef)(null);
+    const blankHeight = Math.max(0, trackAreaHeight - project.tracks.length * (rowHeight + 1));
+    const scrollerRef = (0, import_react9.useRef)(null);
+    const [visibleRows, setVisibleRows] = (0, import_react9.useState)(0);
+    (0, import_react9.useEffect)(() => {
       const node = scrollerRef.current;
       if (node) node.scrollLeft = 0;
     }, [fitToken]);
-    (0, import_react8.useEffect)(() => {
+    (0, import_react9.useEffect)(() => {
       const node = scrollerRef.current;
       if (!node) return void 0;
       const read = () => {
-        const height = node.clientHeight - RULER_HEIGHT;
-        setVisibleRows(Math.max(0, Math.floor(height / rowHeight)));
-        setViewportHeight(node.clientHeight);
+        const ruler = node.firstElementChild?.firstElementChild;
+        const height = Math.max(0, node.clientHeight - (ruler?.offsetHeight ?? rulerHeight));
+        setVisibleRows(wholeRows(height, rowHeight + 1));
+        setTrackAreaHeight(height);
+        setViewport({ x: node.scrollLeft, width: node.clientWidth });
         onVisibleSpan?.(Math.max(0, node.clientWidth - headWidth) / scale);
       };
       read();
@@ -6513,8 +7689,8 @@ window.__ModuleLoader__.load({
       const observer = new ResizeObserver(read);
       observer.observe(node);
       return () => observer.disconnect();
-    }, [rowHeight, headWidth, scale, onVisibleSpan]);
-    (0, import_react8.useEffect)(() => {
+    }, [rulerHeight, rowHeight, headWidth, scale, onVisibleSpan]);
+    (0, import_react9.useEffect)(() => {
       const node = scrollerRef.current;
       if (!node) return void 0;
       const onWheel = (event) => {
@@ -6544,6 +7720,7 @@ window.__ModuleLoader__.load({
         "div",
         {
           ref: scrollerRef,
+          onScroll: (e) => setViewport({ x: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth }),
           // The only scrolling area in the panel: the transport row above and the
           // ruler inside stay put, so the person never loses the time reference
           // while scrolling a tall project.
@@ -6592,7 +7769,7 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { style: { flex: 1, position: "relative" } },
-              h(Ruler, { scale, durationSec: duration, onSeek: seekTo })
+              h(Ruler, { scale, durationSec: duration, onSeek: seekTo, display: grid?.display, beats, height: rulerHeight })
             )
           ),
           project.tracks.length === 0 ? h("p", { style: { ...S.desc, padding: "16px 12px" } }, t("这个工程还没有轨道。")) : project.tracks.map((track) => h(TrackRow, {
@@ -6632,6 +7809,7 @@ window.__ModuleLoader__.load({
             onClipPointerDown: startDrag,
             onClipSelect: (trackId, itemId) => onSelect?.(trackId, itemId),
             onClipOpen,
+            onOpenEnvelope,
             range,
             surface,
             onRangeStart: startRange
@@ -6655,6 +7833,17 @@ window.__ModuleLoader__.load({
               onClearSelection?.();
             }
           }) : null,
+          beats.map(({ sec, kind }) => h("div", { key: sec, "data-grid-line": kind, style: {
+            position: "absolute",
+            pointerEvents: "none",
+            top: rulerHeight,
+            bottom: 0,
+            left: headWidth + sec * scale,
+            width: 1,
+            zIndex: 1,
+            background: kind === "bar" ? C.accent : "currentColor",
+            opacity: kind === "bar" ? 0.55 : kind === "beat" ? 0.18 : 0.085
+          } })),
           h("div", {
             style: {
               position: "absolute",
@@ -6682,7 +7871,7 @@ window.__ModuleLoader__.load({
   }
 
   // src/client/clipbay/material-bin.js
-  var import_react9 = __require("react");
+  var import_react10 = __require("react");
   var cell = { padding: "2px 6px", fontSize: 11 };
   var tinyBtn = { padding: "1px 6px", fontSize: 10 };
   function mediaUrl(root, projectId, materialId) {
@@ -6704,13 +7893,13 @@ window.__ModuleLoader__.load({
     return { count, label };
   }
   function MaterialBin({ root, projectId, materials, project, onDeleted, docked = false, onClose }) {
-    const [openState, setOpen] = (0, import_react9.useState)(false);
+    const [openState, setOpen] = (0, import_react10.useState)(false);
     const open = docked || openState;
-    const [playing, setPlaying] = (0, import_react9.useState)(null);
-    const [error, setError] = (0, import_react9.useState)("");
-    const [busy, setBusy] = (0, import_react9.useState)(null);
-    const audioRef = (0, import_react9.useRef)(null);
-    (0, import_react9.useEffect)(() => () => {
+    const [playing, setPlaying] = (0, import_react10.useState)(null);
+    const [error, setError] = (0, import_react10.useState)("");
+    const [busy, setBusy] = (0, import_react10.useState)(null);
+    const audioRef = (0, import_react10.useRef)(null);
+    (0, import_react10.useEffect)(() => () => {
       audioRef.current?.pause?.();
       audioRef.current = null;
     }, []);
@@ -6891,40 +8080,127 @@ window.__ModuleLoader__.load({
   }
 
   // src/client/clipbay/preview.js
-  var import_react10 = __require("react");
+  var import_react11 = __require("react");
   var DRIFT_LIMIT_SEC = 0.2;
   function previewUrl(root, projectId) {
     return `${API}/clipbay/video?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}`;
   }
   function Preview({ root, projectId, project, transport }) {
-    const videoRef = (0, import_react10.useRef)(null);
-    const [videoError, setVideoError] = (0, import_react10.useState)("");
-    const [seekError, setSeekError] = (0, import_react10.useState)("");
-    const failedSeeks = (0, import_react10.useRef)(0);
+    const videoRef = (0, import_react11.useRef)(null);
+    const [videoError, setVideoError] = (0, import_react11.useState)("");
+    const [seekError, setSeekError] = (0, import_react11.useState)("");
+    const failedSeeks = (0, import_react11.useRef)(0);
     const hasVideo = Boolean(project?.video?.path);
     const positionSec = transport?.positionSec ?? 0;
-    const playing = Boolean(transport?.playing);
-    const seekTo = (0, import_react10.useCallback)((node, target) => {
+    const playing = Boolean(transport?.playing && !transport.preparing);
+    const latestRef = (0, import_react11.useRef)({ positionSec, playing });
+    latestRef.current = { positionSec, playing };
+    const pendingSeekRef = (0, import_react11.useRef)(null);
+    const lastSeekRef = (0, import_react11.useRef)({ target: -1, at: 0 });
+    const url = previewUrl(root, projectId);
+    const [source, setSource] = (0, import_react11.useState)(null);
+    const src = typeof document === "undefined" ? url : source?.url === url ? source.src : null;
+    (0, import_react11.useEffect)(() => {
+      if (!hasVideo || typeof document === "undefined") return;
+      const abort = new AbortController();
+      const limit = 96 * 1024 * 1024;
+      let local;
+      async function load() {
+        try {
+          const response = await fetch(url, { signal: abort.signal });
+          if (!response.ok || Number(response.headers.get("content-length")) > limit || !response.body) {
+            await response.body?.cancel();
+            throw new Error("Use native media streaming");
+          }
+          const reader = response.body.getReader();
+          const chunks = [];
+          let bytes2 = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes2 += value.byteLength;
+            if (bytes2 > limit) {
+              await reader.cancel();
+              throw new Error("Use native media streaming");
+            }
+            chunks.push(value);
+          }
+          if (abort.signal.aborted) return;
+          local = URL.createObjectURL(new Blob(chunks, { type: response.headers.get("content-type") || "video/mp4" }));
+          setSource({ url, src: local });
+        } catch {
+          if (!abort.signal.aborted) setSource({ url, src: url });
+        }
+      }
+      load();
+      return () => {
+        abort.abort();
+        if (local) URL.revokeObjectURL(local);
+        setSource(null);
+      };
+    }, [url, hasVideo]);
+    const clampTarget = (node, seconds) => {
+      const value = Math.max(0, Number(seconds) || 0);
+      const duration = Number(node.duration);
+      return Number.isFinite(duration) && duration > 0.1 ? Math.min(value, duration - 0.05) : value;
+    };
+    const seekTo = (0, import_react11.useCallback)((node, target) => {
+      if (node.readyState < 1) {
+        pendingSeekRef.current = target;
+        return false;
+      }
+      const next = clampTarget(node, target);
       try {
-        node.currentTime = target;
+        node.currentTime = next;
+        lastSeekRef.current = { target: next, at: performance.now() };
+        pendingSeekRef.current = null;
         failedSeeks.current = 0;
         setSeekError("");
+        return true;
       } catch {
+        pendingSeekRef.current = next;
         failedSeeks.current += 1;
         if (failedSeeks.current >= 3) setSeekError("画面读得比声音慢，播放时可能停住；导出完整成片后播放即可。");
+        return false;
       }
     }, []);
-    (0, import_react10.useEffect)(() => {
+    const settleSeek = (0, import_react11.useCallback)(() => {
+      const node = videoRef.current;
+      if (!node || node.readyState < 1) return;
+      const { positionSec: nowPos, playing: nowPlaying } = latestRef.current;
+      const target = clampTarget(node, pendingSeekRef.current ?? nowPos);
+      if (pendingSeekRef.current !== null || !nowPlaying && Math.abs(node.currentTime - target) > 0.03) {
+        seekTo(node, target);
+      }
+    }, [seekTo]);
+    (0, import_react11.useEffect)(() => {
+      failedSeeks.current = 0;
+      pendingSeekRef.current = null;
+      lastSeekRef.current = { target: -1, at: 0 };
+      setSeekError("");
+      setVideoError("");
+    }, [src]);
+    (0, import_react11.useEffect)(() => {
       const node = videoRef.current;
       if (!node || !hasVideo) return;
-      const target = Math.max(0, positionSec);
-      if (!playing) {
-        if (Math.abs(node.currentTime - target) > 0.03) seekTo(node, target);
+      const target = clampTarget(node, positionSec);
+      if (node.readyState < 1) {
+        pendingSeekRef.current = target;
         return;
       }
+      if (!playing) {
+        if (Math.abs(node.currentTime - target) > 0.03 || pendingSeekRef.current !== null) seekTo(node, target);
+        return;
+      }
+      const settling = performance.now() - lastSeekRef.current.settledAt < 450;
+      if (node.seeking || settling) {
+        const last = lastSeekRef.current;
+        const elapsed = (performance.now() - last.at) / 1e3;
+        if (Math.abs(last.target - target) < DRIFT_LIMIT_SEC || Math.abs(last.target + elapsed - target) < DRIFT_LIMIT_SEC) return;
+      }
       if (Math.abs(node.currentTime - target) > DRIFT_LIMIT_SEC) seekTo(node, target);
-    }, [positionSec, playing, hasVideo, seekTo]);
-    (0, import_react10.useEffect)(() => {
+    }, [positionSec, playing, hasVideo, seekTo, src]);
+    (0, import_react11.useEffect)(() => {
       const node = videoRef.current;
       if (!node || !hasVideo) return;
       if (playing) {
@@ -6934,7 +8210,7 @@ window.__ModuleLoader__.load({
       } else if (typeof node.pause === "function") {
         node.pause();
       }
-    }, [playing, hasVideo]);
+    }, [playing, hasVideo, src]);
     return h(
       "div",
       {
@@ -6956,14 +8232,30 @@ window.__ModuleLoader__.load({
           minHeight: 0
         }
       },
-      hasVideo ? h("video", {
+      hasVideo ? !src ? null : h("video", {
+        key: src,
         ref: videoRef,
-        src: previewUrl(root, projectId),
+        src,
         style: { width: "100%", height: "100%", objectFit: "contain", background: "#000" },
         muted: true,
         playsInline: true,
         preload: "auto",
-        onError: () => setVideoError(t("读不出这个工程的视频，时间轴还能用。"))
+        onLoadedMetadata: settleSeek,
+        onLoadedData: settleSeek,
+        onCanPlay: settleSeek,
+        onSeeked: () => {
+          const node = videoRef.current;
+          if (!node || node.seeking) return;
+          if (latestRef.current.playing) {
+            lastSeekRef.current.settledAt = performance.now();
+            return;
+          }
+          if (Math.abs(node.currentTime - clampTarget(node, latestRef.current.positionSec)) > 0.05) settleSeek();
+        },
+        onError: () => {
+          if (src !== url) setSource({ url, src: url });
+          else setVideoError(t("读不出这个工程的视频，时间轴还能用。"));
+        }
       }) : h(
         "div",
         { style: { color: C.muted, fontSize: 12, textAlign: "center", padding: 16 } },
@@ -7417,7 +8709,7 @@ window.__ModuleLoader__.load({
       control
     );
   }
-  function ClipProperties({ selection, track, item, material, tracks, onEdit, onClear }) {
+  function ClipProperties({ selection, track, item, material, tracks, onEdit, onClear, onOpenEnvelope }) {
     if (!selection || !item) {
       return h(
         "div",
@@ -7426,6 +8718,8 @@ window.__ModuleLoader__.load({
       );
     }
     const length = itemLength(item);
+    const gainPointCount = Array.isArray(item.envelopes?.gainDb) ? item.envelopes.gainDb.length : 0;
+    const panPointCount = Array.isArray(item.envelopes?.pan) ? item.envelopes.pan.length : 0;
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } },
@@ -7476,6 +8770,51 @@ window.__ModuleLoader__.load({
           onChange: (value) => onEdit({ kind: "fades", fadeOutSec: Number(value) || 0 })
         }))
       ),
+      onOpenEnvelope ? h(
+        "div",
+        {
+          "data-envelope-property-entry": item.id,
+          style: {
+            border: `1px solid ${C.accent}`,
+            borderRadius: 6,
+            padding: "5px 6px",
+            background: C.softer,
+            display: "flex",
+            flexDirection: "column",
+            gap: 4
+          }
+        },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11 } },
+          h("span", { style: { fontWeight: 600, flex: 1 } }, tr("音量 / 声像包络", "Volume / pan envelopes")),
+          h(
+            "span",
+            { style: { fontSize: 10, color: C.muted } },
+            `${tr("音量", "Vol")} ${gainPointCount} · ${tr("声像", "Pan")} ${panPointCount}`
+          )
+        ),
+        h(
+          "div",
+          { style: { display: "flex", gap: 4 } },
+          h(Btn, {
+            kind: "primary",
+            onClick: () => onOpenEnvelope(track?.id, item.id, "gainDb"),
+            title: tr("打开波形包络曲线编辑器，调整音量或声像随时间的变化", "Open waveform envelope editor for volume and pan over time"),
+            style: { ...smallBtn, flex: 1 }
+          }, tr("∿ 编辑包络曲线", "∿ Edit envelopes")),
+          h(Btn, {
+            onClick: () => onOpenEnvelope(track?.id, item.id, "pan"),
+            title: tr("直接编辑声像包络", "Edit pan envelope directly"),
+            style: smallBtn
+          }, tr("声像", "Pan"))
+        ),
+        h(
+          "div",
+          { style: { fontSize: 10, color: C.muted, lineHeight: 1.35 } },
+          tr("让音量或左右声像随时间平滑变化，边听边调", "Shape volume or stereo position over time while listening")
+        )
+      ) : null,
       h(
         "div",
         { style: { display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" } },
@@ -7506,6 +8845,1068 @@ window.__ModuleLoader__.load({
           tracks,
           onChange: (chain) => onEdit({ kind: "fx", chain })
         })
+      )
+    );
+  }
+
+  // src/client/clipbay/envelope-editor.js
+  var import_react12 = __require("react");
+
+  // src/client/clipbay/envelope-model.js
+  var ENVELOPE_KINDS = ["gainDb", "pan"];
+  var ENVELOPE_LIMITS = Object.freeze({ gainDb: [-60, 24], pan: [-2, 2] });
+  var MIN_POINT_GAP_SEC = 1e-3;
+  var EPS = 1e-6;
+  function tidy2(value) {
+    return Number(Number(value).toFixed(6));
+  }
+  function clampEnvelopeValue(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+  function limitsFor(kind) {
+    return ENVELOPE_LIMITS[kind] ?? ENVELOPE_LIMITS.gainDb;
+  }
+  function envelopeLength(item) {
+    return Math.max(0, Number(item?.outSec) - Number(item?.inSec));
+  }
+  function readEnvelope(item, kind, duration = envelopeLength(item)) {
+    const raw = item?.envelopes?.[kind];
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const [min, max] = limitsFor(kind);
+    const sorted = raw.filter((point) => point && Number.isFinite(Number(point.timeSec)) && Number.isFinite(Number(point.value))).map((point) => ({
+      timeSec: tidy2(clampEnvelopeValue(Number(point.timeSec), 0, duration)),
+      value: tidy2(clampEnvelopeValue(Number(point.value), min, max))
+    })).sort((a, b) => a.timeSec - b.timeSec);
+    const out = [];
+    for (const point of sorted) {
+      if (out.length && point.timeSec - out[out.length - 1].timeSec < EPS) continue;
+      out.push(point);
+    }
+    return out;
+  }
+  function readEnvelopes(item) {
+    const out = {};
+    for (const kind of ENVELOPE_KINDS) {
+      const points = readEnvelope(item, kind);
+      if (points.length) out[kind] = points;
+    }
+    return out;
+  }
+  function samePoints(a, b) {
+    if (a.length !== b.length) return false;
+    return a.every((point, index) => point.timeSec === b[index].timeSec && point.value === b[index].value);
+  }
+  function errorText(code, kind, duration) {
+    const [min, max] = limitsFor(kind);
+    const unit = kind === "gainDb" ? "dB" : "";
+    switch (code) {
+      case "duplicate-time":
+        return { zh: "这个时间已经有控制点了，请换一个时间", en: "A point already exists at this time" };
+      case "time-order":
+        return { zh: `时间必须在 0–${duration} 秒内，且严格位于相邻控制点之间`, en: `Time must be between 0 and ${duration}s, strictly between neighbouring points` };
+      case "time-range":
+        return { zh: `时间必须在 0 到 ${duration} 秒之间`, en: `Time must be between 0 and ${duration}s` };
+      case "value-range":
+        return { zh: `数值必须在 ${min} 到 ${max} ${unit}之间`, en: `Value must be between ${min} and ${max}${unit ? " " + unit : ""}` };
+      case "kind-mismatch":
+        return { zh: "剪贴板里是另一种包络，请切到对应曲线再粘贴", en: "Clipboard holds the other envelope type; switch to that curve first" };
+      default:
+        return { zh: "请输入有效的数字", en: "Enter valid numbers" };
+    }
+  }
+  function failure(code, kind, duration) {
+    return { ok: false, code, error: errorText(code, kind, duration) };
+  }
+  function insertPoint(points, { timeSec, value }, duration, kind) {
+    const time = Number(timeSec);
+    const val = Number(value);
+    const [min, max] = limitsFor(kind);
+    if (!Number.isFinite(time) || time < -EPS || time > duration + EPS) return failure("time-range", kind, duration);
+    if (!Number.isFinite(val) || val < min || val > max) return failure("value-range", kind, duration);
+    const at = tidy2(clampEnvelopeValue(time, 0, duration));
+    if (points.some((point) => Math.abs(point.timeSec - at) < EPS)) return failure("duplicate-time", kind, duration);
+    const next = [...points.map((point) => ({ ...point })), { timeSec: at, value: tidy2(val) }].sort((a, b) => a.timeSec - b.timeSec);
+    return { ok: true, points: next, index: next.findIndex((point) => point.timeSec === at) };
+  }
+  function updatePoint(points, index, patch, duration, kind) {
+    if (!points[index]) return failure("invalid", kind, duration);
+    const [min, max] = limitsFor(kind);
+    let nextTime = points[index].timeSec;
+    let nextValue = points[index].value;
+    if (patch.timeSec !== void 0) {
+      const time = Number(patch.timeSec);
+      if (!Number.isFinite(time) || time < -EPS || time > duration + EPS) return failure("time-range", kind, duration);
+      nextTime = tidy2(clampEnvelopeValue(time, 0, duration));
+      const prev = points[index - 1];
+      const next = points[index + 1];
+      if (prev && nextTime <= prev.timeSec + EPS || next && nextTime >= next.timeSec - EPS) {
+        return failure("time-order", kind, duration);
+      }
+    }
+    if (patch.value !== void 0) {
+      const value = Number(patch.value);
+      if (!Number.isFinite(value) || value < min || value > max) return failure("value-range", kind, duration);
+      nextValue = tidy2(value);
+    }
+    const nextPoints = points.map((point, at) => at === index ? { timeSec: nextTime, value: nextValue } : { ...point });
+    return { ok: true, points: nextPoints, index };
+  }
+  function translatePoints(points, selectedIndices, deltaTime, deltaValue, duration, kind, options = {}) {
+    const selected = [...new Set(selectedIndices)].filter((index) => index >= 0 && index < points.length).sort((a, b) => a - b);
+    if (!selected.length) return { points: points.map((point) => ({ ...point })), deltaTime: 0, deltaValue: 0, selected };
+    const chosen = new Set(selected);
+    const [minValue, maxValue] = limitsFor(kind);
+    const anchor = options.anchorIndex !== void 0 && chosen.has(options.anchorIndex) ? options.anchorIndex : selected[0];
+    let dt = Number(deltaTime) || 0;
+    if (typeof options.snapAnchorTime === "function") {
+      dt = options.snapAnchorTime(points[anchor].timeSec + dt) - points[anchor].timeSec;
+    }
+    let minDt = -Infinity;
+    let maxDt = Infinity;
+    for (const index of selected) {
+      let lower = 0;
+      for (let j = index - 1; j >= 0; j--) {
+        if (!chosen.has(j)) {
+          lower = points[j].timeSec + MIN_POINT_GAP_SEC;
+          break;
+        }
+      }
+      let upper = duration;
+      for (let j = index + 1; j < points.length; j++) {
+        if (!chosen.has(j)) {
+          upper = points[j].timeSec - MIN_POINT_GAP_SEC;
+          break;
+        }
+      }
+      minDt = Math.max(minDt, lower - points[index].timeSec);
+      maxDt = Math.min(maxDt, upper - points[index].timeSec);
+    }
+    dt = clampEnvelopeValue(dt, minDt, maxDt);
+    let minDv = -Infinity;
+    let maxDv = Infinity;
+    for (const index of selected) {
+      minDv = Math.max(minDv, minValue - points[index].value);
+      maxDv = Math.min(maxDv, maxValue - points[index].value);
+    }
+    const dv = clampEnvelopeValue(Number(deltaValue) || 0, minDv, maxDv);
+    const next = points.map((point, index) => chosen.has(index) ? { timeSec: tidy2(point.timeSec + dt), value: tidy2(point.value + dv) } : { ...point });
+    return { points: next, deltaTime: dt, deltaValue: dv, selected };
+  }
+  function deletePoints(points, indices) {
+    const remove = new Set(indices);
+    return points.filter((_, index) => !remove.has(index)).map((point) => ({ ...point }));
+  }
+  function copyPoints(kind, points, indices = []) {
+    const chosen = indices.length ? points.filter((_, index) => indices.includes(index)) : points;
+    if (!chosen.length) return null;
+    const origin = chosen[0].timeSec;
+    return {
+      kind,
+      originTimeSec: origin,
+      points: chosen.map((point) => ({ timeSec: tidy2(point.timeSec - origin), value: point.value })),
+      fullPoints: points.map((point) => ({ ...point }))
+    };
+  }
+  function pastePoints(existing, clipboard, { mode = "insert", atTimeSec = 0 } = {}, duration, kind) {
+    if (!clipboard || clipboard.kind !== kind || !clipboard.points?.length) {
+      return failure("kind-mismatch", kind, duration);
+    }
+    if (mode === "replace") {
+      const [min, max] = limitsFor(kind);
+      const sorted = clipboard.fullPoints.map((point) => ({ timeSec: tidy2(clampEnvelopeValue(point.timeSec, 0, duration)), value: tidy2(clampEnvelopeValue(point.value, min, max)) })).sort((a, b) => a.timeSec - b.timeSec);
+      const next = [];
+      for (const point of sorted) {
+        if (next.length && point.timeSec - next[next.length - 1].timeSec < EPS) continue;
+        next.push(point);
+      }
+      return { ok: true, points: next, indices: next.map((_, index) => index) };
+    }
+    const anchor = Number(atTimeSec);
+    const start = Number.isFinite(anchor) ? anchor : 0;
+    const merged = existing.map((point) => ({ ...point }));
+    const touched = /* @__PURE__ */ new Set();
+    for (const point of clipboard.points) {
+      const time = tidy2(start + point.timeSec);
+      if (time < -EPS || time > duration + EPS) continue;
+      const at = Math.max(0, Math.min(duration, time));
+      const found = merged.findIndex((entry) => Math.abs(entry.timeSec - at) < EPS);
+      if (found >= 0) {
+        merged[found] = { timeSec: at, value: tidy2(point.value) };
+        touched.add(at);
+      } else {
+        merged.push({ timeSec: at, value: tidy2(point.value) });
+        touched.add(at);
+      }
+    }
+    merged.sort((a, b) => a.timeSec - b.timeSec);
+    const indices = merged.map((point, index) => touched.has(point.timeSec) ? index : -1).filter((index) => index >= 0);
+    return { ok: true, points: merged, indices };
+  }
+  function buildEnvelopes(currentEnvelopes, kind, points) {
+    const next = {};
+    const gain = kind === "gainDb" ? points : currentEnvelopes?.gainDb;
+    const pan = kind === "pan" ? points : currentEnvelopes?.pan;
+    if (Array.isArray(gain) && gain.length) next.gainDb = gain.map((point) => ({ timeSec: point.timeSec, value: point.value }));
+    if (Array.isArray(pan) && pan.length) next.pan = pan.map((point) => ({ timeSec: point.timeSec, value: point.value }));
+    return next;
+  }
+  function envelopesEqual(a, b) {
+    return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  }
+  function applyEnvelopeEdit(project, { trackId, itemId, envelopes }) {
+    const next = structuredClone(project);
+    const track = (next.tracks ?? []).find((entry) => entry.id === trackId);
+    const item = track?.items?.find((entry) => entry.id === itemId);
+    if (!item) return { project: next, changed: false, item: null };
+    const normalized = {};
+    for (const kind of ENVELOPE_KINDS) {
+      const clean = readEnvelope({ envelopes: { [kind]: envelopes?.[kind] } }, kind, envelopeLength(item));
+      if (clean.length) normalized[kind] = clean;
+    }
+    const current2 = readEnvelopes(item);
+    const changed = !envelopesEqual(current2, normalized);
+    if (changed) {
+      if (Object.keys(normalized).length) item.envelopes = normalized;
+      else delete item.envelopes;
+    }
+    return { project: next, changed, item };
+  }
+
+  // src/client/clipbay/envelope-editor.js
+  var HEIGHT = 264;
+  var PAD = Object.freeze({ left: 46, right: 16, top: 30, bottom: 26 });
+  var COLOR_GAIN = "#4f7cff";
+  var COLOR_PAN = "#e0922f";
+  function EBtn({ children, kind = "normal", disabled = false, style, ...rest }) {
+    return h("button", {
+      type: "button",
+      disabled,
+      style: { ...S.btn(kind, disabled), ...style },
+      ...rest
+    }, children);
+  }
+  function divisionLabel(division) {
+    if (division === "bar") return tr("小节", "Bar");
+    return division.endsWith("T") ? `${division} ${tr("连音", "tuplet")}` : `${division} ${tr("网格", "grid")}`;
+  }
+  function fmt(value, digits = 3) {
+    return Number(Number(value).toFixed(digits)).toString();
+  }
+  function DraftNumber({ value, onCommit, step = "0.01", title, style, dataAttrs = {} }) {
+    const [text, setText] = (0, import_react12.useState)(() => String(value ?? 0));
+    const ref = (0, import_react12.useRef)(null);
+    (0, import_react12.useEffect)(() => {
+      setText(String(value ?? 0));
+    }, [value]);
+    const commit = (0, import_react12.useCallback)(() => {
+      const trimmed = text.trim();
+      if (trimmed === "" || !Number.isFinite(Number(trimmed))) return;
+      const next = Number(trimmed);
+      if (Math.abs(next - Number(value)) > 1e-9) onCommit(next);
+    }, [text, value, onCommit]);
+    return h("input", {
+      ref,
+      type: "number",
+      step,
+      value: text,
+      title,
+      onChange: (event) => setText(event.target.value),
+      onBlur: commit,
+      onClick: (event) => event.stopPropagation(),
+      onPointerDown: (event) => event.stopPropagation(),
+      onDoubleClick: (event) => event.stopPropagation(),
+      onKeyDown: (event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          commit();
+          ref.current?.blur();
+        }
+        if (event.key === "Escape") {
+          setText(String(value ?? 0));
+          ref.current?.blur();
+        }
+      },
+      style: { ...S.input, padding: "2px 5px", fontSize: 11, height: 24, ...style },
+      ...dataAttrs
+    });
+  }
+  function WaveformBackdrop({ peaks, inSec, outSec, width, height, plotW, plotH }) {
+    const ref = (0, import_react12.useRef)(null);
+    (0, import_react12.useEffect)(() => {
+      const canvas = ref.current;
+      if (!canvas || !(width > 0)) return;
+      const ratio = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+      canvas.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = Math.max(1, Math.round(height * ratio));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+      ctx.translate(PAD.left, PAD.top);
+      drawClipWaveform(ctx, { peaks, inSec, outSec, width: plotW, height: plotH, color: "rgba(128,160,220,0.34)" });
+      ctx.restore();
+    }, [peaks, inSec, outSec, width, height, plotW, plotH]);
+    return h("canvas", { ref, style: { position: "absolute", left: 0, top: 0, width, height, pointerEvents: "none" } });
+  }
+  function localPoint(svg, clientX, clientY, viewWidth) {
+    const rect = svg.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? viewWidth / rect.width : 1;
+    return { x: (clientX - rect.left) * scaleX, y: clientY - rect.top };
+  }
+  function EnvelopeEditor({
+    root,
+    projectId,
+    project,
+    track,
+    item,
+    material,
+    transport,
+    activeKind = "gainDb",
+    onKindChange,
+    onApply,
+    onPreview,
+    onClose,
+    onUndo,
+    onRedo,
+    canUndo: canUndo2 = false,
+    canRedo: canRedo2 = false,
+    clipboard,
+    onClipboardChange
+  }) {
+    const kind = ENVELOPE_KINDS.includes(activeKind) ? activeKind : "gainDb";
+    const [minVal, maxVal] = limitsFor(kind);
+    const rawLength = envelopeLength(item);
+    const duration = Math.max(1e-3, rawLength);
+    const unit = kind === "gainDb" ? "dB" : "";
+    const color = kind === "gainDb" ? COLOR_GAIN : COLOR_PAN;
+    const surface = useSurface();
+    const basePoints = (0, import_react12.useMemo)(() => readEnvelope(item, kind, rawLength), [item, kind, rawLength]);
+    const [selected, setSelected] = (0, import_react12.useState)([]);
+    const [localPoints, setLocalPoints] = (0, import_react12.useState)(null);
+    const [marquee, setMarquee] = (0, import_react12.useState)(null);
+    const [dragActive, setDragActive] = (0, import_react12.useState)(false);
+    const [error, setError] = (0, import_react12.useState)(null);
+    const [notice, setNotice] = (0, import_react12.useState)("");
+    const [helpOpen, setHelpOpen] = (0, import_react12.useState)(false);
+    const [loop, setLoop] = (0, import_react12.useState)(false);
+    const [snapEnabled, setSnapEnabled] = (0, import_react12.useState)(() => project?.musicGrid?.snap ?? false);
+    const [division, setDivision] = (0, import_react12.useState)(() => project?.musicGrid?.division || "1/4");
+    const [pasteMode, setPasteMode] = (0, import_react12.useState)("insert");
+    const [showOther, setShowOther] = (0, import_react12.useState)(false);
+    const [addTimeText, setAddTimeText] = (0, import_react12.useState)("0");
+    const [addValueText, setAddValueText] = (0, import_react12.useState)("0");
+    const [shiftTimeText, setShiftTimeText] = (0, import_react12.useState)("0");
+    const [shiftValueText, setShiftValueText] = (0, import_react12.useState)("0");
+    const [boxWidth, setBoxWidth] = (0, import_react12.useState)(860);
+    const wrapRef = (0, import_react12.useRef)(null);
+    const svgRef = (0, import_react12.useRef)(null);
+    const gestureRef = (0, import_react12.useRef)(null);
+    const loopGuardRef = (0, import_react12.useRef)(0);
+    const shiftClickRef = (0, import_react12.useRef)(false);
+    const materialList = (0, import_react12.useMemo)(() => material ? [material] : [], [material]);
+    const peaksMap = usePeaks(root, projectId, materialList);
+    const peaks = peaksMap.get(item.material);
+    (0, import_react12.useEffect)(() => {
+      setSelected([]);
+      setLocalPoints(null);
+      setError(null);
+      setNotice("");
+      setMarquee(null);
+    }, [item.id, kind]);
+    (0, import_react12.useEffect)(() => {
+      if (!gestureRef.current) setLocalPoints(null);
+    }, [item]);
+    (0, import_react12.useEffect)(() => {
+      setSelected((previous) => {
+        const valid = previous.filter((index) => index < basePoints.length);
+        return valid.length === previous.length ? previous : valid;
+      });
+    }, [basePoints]);
+    (0, import_react12.useEffect)(() => {
+      const node = wrapRef.current;
+      if (!node) return void 0;
+      const read = () => setBoxWidth(Math.max(280, node.clientWidth || 860));
+      read();
+      if (typeof ResizeObserver !== "function") return void 0;
+      const observer = new ResizeObserver(read);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+    const gridBase = project?.musicGrid || { ...DEFAULT_GRID, snap: false };
+    const gridWithDivision = (0, import_react12.useMemo)(() => ({ ...gridBase, division, snap: true }), [project?.musicGrid, division]);
+    const stepSec = (0, import_react12.useMemo)(() => timing(gridWithDivision).step, [gridWithDivision]);
+    const snapLocalTime = (0, import_react12.useCallback)((localTime) => {
+      const absolute = (Number(item.startSec) || 0) + localTime;
+      const snapped = snapTime(gridWithDivision, absolute);
+      return clampEnvelopeValue(tidy2(snapped - (Number(item.startSec) || 0)), 0, rawLength);
+    }, [gridWithDivision, item.startSec, rawLength]);
+    const points = localPoints ?? basePoints;
+    const plotW = Math.max(40, boxWidth - PAD.left - PAD.right);
+    const plotH = HEIGHT - PAD.top - PAD.bottom;
+    const xOf = (0, import_react12.useCallback)((timeSec) => PAD.left + clampEnvelopeValue(timeSec, 0, duration) / duration * plotW, [duration, plotW]);
+    const yOf = (0, import_react12.useCallback)((value) => PAD.top + (1 - (clampEnvelopeValue(value, minVal, maxVal) - minVal) / (maxVal - minVal)) * plotH, [minVal, maxVal, plotH]);
+    const timeAtX = (0, import_react12.useCallback)((x) => clampEnvelopeValue((x - PAD.left) / plotW * duration, 0, duration), [duration, plotW]);
+    const valueAtY = (0, import_react12.useCallback)((y) => {
+      const ratio = 1 - (clampEnvelopeValue(y, PAD.top, PAD.top + plotH) - PAD.top) / plotH;
+      return tidy2(minVal + ratio * (maxVal - minVal));
+    }, [minVal, maxVal, plotH]);
+    const currentEnvelopes = item.envelopes ?? {};
+    const otherKind = kind === "gainDb" ? "pan" : "gainDb";
+    const otherPoints = (0, import_react12.useMemo)(() => readEnvelope(item, otherKind, rawLength), [item, otherKind, rawLength]);
+    const commitPoints = (0, import_react12.useCallback)((nextPoints, nextSelection) => {
+      setError(null);
+      setNotice("");
+      if (nextSelection !== void 0) setSelected(nextSelection);
+      if (samePoints(nextPoints, basePoints)) {
+        setLocalPoints(null);
+        onPreview?.(null);
+        return;
+      }
+      setLocalPoints(nextPoints);
+      onApply?.(buildEnvelopes(currentEnvelopes, kind, nextPoints), kind);
+    }, [basePoints, currentEnvelopes, kind, onApply, onPreview]);
+    const reportFailure = (0, import_react12.useCallback)((result) => {
+      if (!result.ok) {
+        setNotice("");
+        setError(tr(result.error.zh, result.error.en));
+        return false;
+      }
+      return true;
+    }, []);
+    const addAt = (0, import_react12.useCallback)((timeSec, value) => {
+      const result = insertPoint(points, { timeSec, value }, rawLength, kind);
+      if (!reportFailure(result)) return;
+      commitPoints(result.points, [result.index]);
+      setAddTimeText(fmt(result.points[result.index].timeSec));
+      setAddValueText(fmt(result.points[result.index].value));
+    }, [commitPoints, kind, points, rawLength, reportFailure]);
+    const removeSelected = (0, import_react12.useCallback)((indices = selected) => {
+      if (!indices.length) return;
+      commitPoints(deletePoints(points, indices), []);
+    }, [commitPoints, points, selected]);
+    const localPlayhead = (Number(transport?.positionSec) || 0) - (Number(item.startSec) || 0);
+    const pasteAnchor = localPlayhead >= 0 && localPlayhead <= rawLength ? localPlayhead : 0;
+    const copySelection = (0, import_react12.useCallback)(() => {
+      const record = copyPoints(kind, points, selected);
+      if (!record) {
+        setNotice(tr("曲线为空，先加几个控制点再复制", "Curve is empty; add control points before copying"));
+        return;
+      }
+      onClipboardChange?.(record);
+      try {
+        void navigator.clipboard?.writeText(JSON.stringify({ type: "anyaudio-clip-envelope", ...record }));
+      } catch {
+      }
+      setError(null);
+      setNotice(tr(`已复制 ${record.points.length} 个控制点，可切到其他片段粘贴`, `Copied ${record.points.length} points; switch clips to paste`));
+    }, [kind, onClipboardChange, points, selected]);
+    const pasteClipboard = (0, import_react12.useCallback)((mode = pasteMode, atTimeSec = pasteAnchor) => {
+      const result = pastePoints(points, clipboard, { mode, atTimeSec }, rawLength, kind);
+      if (!reportFailure(result)) return;
+      commitPoints(result.points, result.indices);
+      setNotice(mode === "replace" ? tr("已用剪贴板曲线替换整条曲线", "Replaced the curve from the clipboard") : tr(`已在 ${fmt(atTimeSec)} 秒处粘贴（同时间点覆盖原值）`, `Pasted at ${fmt(atTimeSec)}s (matching times overwrite)`));
+    }, [clipboard, commitPoints, kind, pasteAnchor, pasteMode, points, rawLength, reportFailure]);
+    const nudgeSelected = (0, import_react12.useCallback)((dt, dv) => {
+      if (!selected.length) return;
+      const result = translatePoints(points, selected, dt, dv, rawLength, kind, { anchorIndex: selected[0] });
+      commitPoints(result.points, result.selected);
+    }, [commitPoints, kind, points, rawLength, selected]);
+    const togglePlay = (0, import_react12.useCallback)(() => {
+      if (transport?.playing) {
+        transport.pause?.();
+        return;
+      }
+      const position = Number(transport?.positionSec) || 0;
+      const inside = position >= item.startSec && position < item.startSec + rawLength;
+      void transport?.play?.(inside ? position : item.startSec, { wrap: false });
+    }, [item.startSec, rawLength, transport]);
+    const restartClip = (0, import_react12.useCallback)(() => {
+      if (transport?.playing) transport.seek?.(item.startSec);
+      else void transport?.play?.(item.startSec, { wrap: false });
+    }, [item.startSec, transport]);
+    (0, import_react12.useEffect)(() => {
+      if (!loop || !transport?.playing || rawLength <= 0.05) return;
+      const position = Number(transport?.positionSec) || 0;
+      if (position >= item.startSec + rawLength - 0.025 && Date.now() - loopGuardRef.current > 300) {
+        loopGuardRef.current = Date.now();
+        void transport.play?.(item.startSec, { wrap: false });
+      }
+    }, [loop, transport, transport?.positionSec, transport?.playing, item.startSec, rawLength]);
+    const latestRef = (0, import_react12.useRef)(null);
+    latestRef.current = { snapEnabled, snapLocalTime, onPreview, onApply, boxWidth };
+    (0, import_react12.useEffect)(() => {
+      if (!dragActive) return void 0;
+      const move = (event) => {
+        const gesture = gestureRef.current;
+        if (!gesture || event.pointerId !== gesture.pointerId || !svgRef.current) return;
+        const live = latestRef.current;
+        const pos = localPoint(svgRef.current, event.clientX, event.clientY, live.boxWidth);
+        if (gesture.type === "marquee") {
+          setMarquee({ x0: gesture.startX, y0: gesture.startY, x1: pos.x, y1: pos.y });
+          return;
+        }
+        const rawDt = (event.clientX - gesture.startClientX) / gesture.plotW * gesture.duration;
+        const valueStep = gesture.kind === "gainDb" ? 0.1 : 0.01;
+        const rawDv = -((event.clientY - gesture.startClientY) / gesture.plotH) * (gesture.maxVal - gesture.minVal);
+        const tidyDv = Math.round(rawDv / valueStep) * valueStep;
+        gesture.moved = gesture.moved || Math.hypot(event.clientX - gesture.startClientX, event.clientY - gesture.startClientY) > 2;
+        const useSnap = live.snapEnabled && !event.altKey;
+        const result = translatePoints(gesture.originPoints, gesture.selected, rawDt, tidyDv, gesture.duration, gesture.kind, {
+          anchorIndex: gesture.anchorIndex,
+          snapAnchorTime: useSnap ? live.snapLocalTime : null
+        });
+        gesture.lastPoints = result.points;
+        setLocalPoints(result.points);
+        live.onPreview?.(buildEnvelopes(gesture.baseEnvelopes, gesture.kind, result.points));
+      };
+      const finish = (event) => {
+        const gesture = gestureRef.current;
+        if (!gesture || event.pointerId !== void 0 && event.pointerId !== gesture.pointerId) return;
+        const live = latestRef.current;
+        gestureRef.current = null;
+        setDragActive(false);
+        setMarquee(null);
+        if (gesture.type === "marquee") {
+          if (event.type === "pointercancel") return;
+          const pos = svgRef.current ? localPoint(svgRef.current, event.clientX, event.clientY, live.boxWidth) : { x: gesture.startX, y: gesture.startY };
+          const left = Math.min(gesture.startX, pos.x);
+          const right = Math.max(gesture.startX, pos.x);
+          const top = Math.min(gesture.startY, pos.y);
+          const bottom = Math.max(gesture.startY, pos.y);
+          if (right - left < 4 && bottom - top < 4) {
+            if (!gesture.additive) setSelected([]);
+            return;
+          }
+          const xs = (time) => PAD.left + clampEnvelopeValue(time, 0, gesture.duration) / gesture.duration * gesture.plotW;
+          const ys = (value) => PAD.top + (1 - (clampEnvelopeValue(value, gesture.minVal, gesture.maxVal) - gesture.minVal) / (gesture.maxVal - gesture.minVal)) * gesture.plotH;
+          const inside = gesture.originPoints.map((point, index) => ({ index, x: xs(point.timeSec), y: ys(point.value) })).filter((entry) => entry.x >= left && entry.x <= right && entry.y >= top && entry.y <= bottom).map((entry) => entry.index);
+          setSelected(gesture.additive ? [.../* @__PURE__ */ new Set([...gesture.previousSelected, ...inside])].sort((a, b) => a - b) : inside);
+          return;
+        }
+        if (event.type === "pointercancel" || !gesture.moved || samePoints(gesture.lastPoints, gesture.originPoints)) {
+          setLocalPoints(null);
+          live.onPreview?.(null);
+          return;
+        }
+        live.onApply?.(buildEnvelopes(gesture.baseEnvelopes, gesture.kind, gesture.lastPoints), gesture.kind);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+      return () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+      };
+    }, [dragActive]);
+    const startPointDrag = (0, import_react12.useCallback)((event, index) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+      if (additive && selected.includes(index)) {
+        setSelected(selected.filter((entry) => entry !== index));
+        return;
+      }
+      const nextSelected = additive ? [...selected, index].sort((a, b) => a - b) : selected.includes(index) ? selected : [index];
+      setSelected(nextSelected);
+      setError(null);
+      setNotice("");
+      gestureRef.current = {
+        type: "points",
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        plotW,
+        plotH,
+        duration,
+        minVal,
+        maxVal,
+        kind,
+        anchorIndex: index,
+        selected: nextSelected,
+        originPoints: points.map((point) => ({ ...point })),
+        lastPoints: points.map((point) => ({ ...point })),
+        baseEnvelopes: currentEnvelopes,
+        moved: false
+      };
+      setLocalPoints(points);
+      setDragActive(true);
+    }, [currentEnvelopes, duration, kind, maxVal, minVal, plotH, plotW, points, selected]);
+    const startSurfacePointer = (0, import_react12.useCallback)((event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const svg = svgRef.current;
+      if (!svg) return;
+      const pos = localPoint(svg, event.clientX, event.clientY, boxWidth);
+      if (pos.y < PAD.top) {
+        const time = timeAtX(pos.x);
+        const target = snapEnabled && !event.altKey ? snapLocalTime(time) : time;
+        transport?.seek?.((Number(item.startSec) || 0) + target);
+        return;
+      }
+      if (pos.y > PAD.top + plotH) return;
+      gestureRef.current = {
+        type: "marquee",
+        pointerId: event.pointerId,
+        startX: pos.x,
+        startY: pos.y,
+        duration,
+        plotW,
+        plotH,
+        minVal,
+        maxVal,
+        originPoints: points.map((point) => ({ ...point })),
+        previousSelected: selected,
+        additive: event.shiftKey || event.ctrlKey || event.metaKey
+      };
+      setDragActive(true);
+    }, [boxWidth, duration, item.startSec, maxVal, minVal, plotH, plotW, points, selected, snapEnabled, snapLocalTime, timeAtX, transport]);
+    const onSurfaceDoubleClick = (0, import_react12.useCallback)((event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const svg = svgRef.current;
+      if (!svg) return;
+      const pos = localPoint(svg, event.clientX, event.clientY, boxWidth);
+      if (pos.y < PAD.top || pos.y > PAD.top + plotH) return;
+      const rawTime = timeAtX(pos.x);
+      const time = snapEnabled && !event.altKey ? snapLocalTime(rawTime) : tidy2(rawTime);
+      addAt(time, valueAtY(pos.y));
+    }, [addAt, boxWidth, plotH, snapEnabled, snapLocalTime, timeAtX, valueAtY]);
+    (0, import_react12.useEffect)(() => {
+      const onKey = (event) => {
+        if (event.defaultPrevented) return;
+        const tag = event.target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target?.isContentEditable) return;
+        const consume = () => {
+          event.preventDefault();
+          event.stopPropagation();
+        };
+        const mod = event.ctrlKey || event.metaKey;
+        if (event.key === "Escape") {
+          consume();
+          if (selected.length) setSelected([]);
+          else onClose?.();
+          return;
+        }
+        if (event.code === "Space") {
+          consume();
+          togglePlay();
+          return;
+        }
+        if (mod && (event.key === "z" || event.key === "Z")) {
+          consume();
+          if (event.shiftKey) onRedo?.();
+          else onUndo?.();
+          return;
+        }
+        if (mod && (event.key === "y" || event.key === "Y")) {
+          consume();
+          onRedo?.();
+          return;
+        }
+        if (mod && (event.key === "a" || event.key === "A")) {
+          consume();
+          setSelected(points.map((_, index) => index));
+          return;
+        }
+        if (mod && (event.key === "c" || event.key === "C")) {
+          consume();
+          copySelection();
+          return;
+        }
+        if (mod && (event.key === "v" || event.key === "V")) {
+          consume();
+          pasteClipboard();
+          return;
+        }
+        if (event.key === "Delete" || event.key === "Backspace") {
+          consume();
+          if (selected.length) removeSelected();
+          return;
+        }
+        if (event.key.startsWith("Arrow") && selected.length) {
+          consume();
+          const timeStep = snapEnabled ? stepSec : 0.05;
+          const valueStep = (kind === "gainDb" ? 0.5 : 0.05) * (event.shiftKey ? 4 : 1);
+          const dt = event.key === "ArrowLeft" ? -timeStep : event.key === "ArrowRight" ? timeStep : 0;
+          const dv = event.key === "ArrowDown" ? -valueStep : event.key === "ArrowUp" ? valueStep : 0;
+          nudgeSelected(dt, dv);
+        }
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }, [copySelection, nudgeSelected, onClose, onRedo, onUndo, pasteClipboard, points, removeSelected, selected, snapEnabled, stepSec, togglePlay, kind]);
+    const ticks = (0, import_react12.useMemo)(() => kind === "gainDb" ? [-60, -30, 0, 24] : [-2, -1, 0, 1, 2], [kind]);
+    const gridLines = (0, import_react12.useMemo)(() => {
+      const { bar, step } = timing(gridWithDivision);
+      const offset = gridWithDivision.offsetSec || 0;
+      const start = Number(item.startSec) || 0;
+      const fromIndex = Math.floor((start - offset) / step) - 1;
+      const toIndex = Math.ceil((start + rawLength - offset) / step) + 1;
+      const stride = Math.max(1, Math.ceil(Math.max(1, toIndex - fromIndex + 1) / 160));
+      const lines = [];
+      for (let index = fromIndex; index <= toIndex; index += stride) {
+        const absolute = offset + index * step;
+        const local = tidy2(absolute - start);
+        if (local < -1e-5 || local > rawLength + 1e-5) continue;
+        const barPos = (absolute - offset) / bar;
+        lines.push({ local: clampEnvelopeValue(local, 0, rawLength), bar: Math.abs(barPos - Math.round(barPos)) < 1e-5 });
+      }
+      return lines;
+    }, [gridWithDivision, item.startSec, rawLength]);
+    const rulerMarks = (0, import_react12.useMemo)(() => {
+      const marks = [];
+      const count = Math.max(2, Math.min(12, Math.floor(plotW / 95)));
+      for (let index = 0; index <= count; index++) {
+        const time = duration * index / count;
+        marks.push({ time: tidy2(time), x: xOf(time) });
+      }
+      return marks;
+    }, [duration, plotW, xOf]);
+    const singleIndex = selected.length === 1 ? selected[0] : -1;
+    const singlePoint = singleIndex >= 0 ? points[singleIndex] : null;
+    const selectedSet = new Set(selected);
+    const canPaste = Boolean(clipboard?.points?.length);
+    const pasteTypeMatch = clipboard?.kind === kind;
+    const tiny = { padding: "3px 7px", fontSize: 11, lineHeight: 1.4 };
+    const toolbarRow = { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" };
+    const renderRowInputs = () => points.map((point, index) => h(
+      "div",
+      {
+        key: index,
+        "data-envelope-row": index,
+        style: {
+          display: "grid",
+          gridTemplateColumns: "22px 1fr 1fr 24px",
+          gap: 4,
+          alignItems: "center",
+          padding: "2px 3px",
+          borderRadius: 4,
+          background: selectedSet.has(index) ? C.soft : "transparent"
+        }
+      },
+      h("input", {
+        type: "checkbox",
+        checked: selectedSet.has(index),
+        "aria-label": tr(`选择控制点 ${index + 1}`, `Select point ${index + 1}`),
+        onPointerDown: (event) => {
+          shiftClickRef.current = event.shiftKey;
+        },
+        onChange: () => {
+          if (shiftClickRef.current && selected.length) {
+            const last = selected[selected.length - 1];
+            const [a, b] = [Math.min(last, index), Math.max(last, index)];
+            setSelected(Array.from({ length: b - a + 1 }, (_, k) => a + k));
+          } else {
+            setSelected((previous) => previous.includes(index) ? previous.filter((entry) => entry !== index) : [...previous, index].sort((a, b) => a - b));
+          }
+          shiftClickRef.current = false;
+        },
+        style: { margin: 0, cursor: "pointer" }
+      }),
+      h(DraftNumber, {
+        value: point.timeSec,
+        step: "0.001",
+        title: tr("片段时间（秒）", "Clip-local time (s)"),
+        dataAttrs: { "data-row-time": index },
+        onCommit: (timeSec) => {
+          const result = updatePoint(points, index, { timeSec }, rawLength, kind);
+          if (reportFailure(result)) commitPoints(result.points, [index]);
+        }
+      }),
+      h(DraftNumber, {
+        value: point.value,
+        step: kind === "gainDb" ? "0.1" : "0.05",
+        title: `${tr("相对偏移", "Relative value")} (${minVal}..${maxVal}${unit ? " " + unit : ""})`,
+        dataAttrs: { "data-row-value": index },
+        onCommit: (value) => {
+          const result = updatePoint(points, index, { value }, rawLength, kind);
+          if (reportFailure(result)) commitPoints(result.points, [index]);
+        }
+      }),
+      h(EBtn, {
+        onClick: () => commitPoints(deletePoints(points, [index]), selected.filter((entry) => entry !== index).map((entry) => entry > index ? entry - 1 : entry)),
+        title: tr("删除这个控制点", "Delete this point"),
+        style: { padding: "0 3px", fontSize: 11, height: 24 },
+        "data-row-delete": index
+      }, "✕")
+    ));
+    return h(
+      "section",
+      {
+        "data-envelope-editor": "open",
+        "data-kind": kind,
+        "data-clip-id": item.id,
+        "aria-label": tr("片段包络编辑器", "Clip envelope editor"),
+        style: {
+          position: "absolute",
+          left: 12,
+          right: 12,
+          bottom: 10,
+          zIndex: 48,
+          maxHeight: "88%",
+          display: "flex",
+          flexDirection: "column",
+          gap: 6,
+          background: surface,
+          border: `1px solid ${C.accent}`,
+          borderRadius: 10,
+          boxShadow: "0 14px 38px rgba(0,0,0,0.35)",
+          padding: "9px 12px",
+          boxSizing: "border-box"
+        },
+        onPointerDown: (event) => event.stopPropagation()
+      },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "0 0 auto" } },
+        h("strong", { style: { fontSize: 13 } }, tr("∿ 音量与声像包络", "∿ Volume & pan envelopes")),
+        h("span", { style: { ...S.desc, fontSize: 11, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: `${track?.name || track?.id} · ${item.label || item.id}` }, `${track?.name || ""} · ${item.label || item.id}`),
+        h(
+          "div",
+          { style: { display: "flex", gap: 4 }, role: "tablist" },
+          h(EBtn, { kind: kind === "gainDb" ? "primary" : void 0, onClick: () => onKindChange?.("gainDb"), style: tiny, "data-kind-tab": "gainDb", title: tr("音量偏移曲线（相对静态增益）", "Volume offset curve relative to static gain") }, tr("音量", "Volume"), ` (${readEnvelope(item, "gainDb", rawLength).length})`),
+          h(EBtn, { kind: kind === "pan" ? "primary" : void 0, onClick: () => onKindChange?.("pan"), style: tiny, "data-kind-tab": "pan", title: tr("声像偏移曲线（相对静态声像）", "Pan offset curve relative to static pan") }, tr("声像", "Pan"), ` (${readEnvelope(item, "pan", rawLength).length})`)
+        ),
+        h("span", { style: { flex: 1 } }),
+        h(EBtn, { kind: loop ? "primary" : void 0, onClick: () => setLoop(!loop), title: tr("循环播放这个片段便于边听边调", "Loop this clip while you tweak"), style: tiny, "data-env-loop": loop ? "on" : "off" }, loop ? tr("循环：开", "Loop: on") : tr("循环：关", "Loop: off")),
+        h(EBtn, { kind: transport?.playing ? "primary" : void 0, onClick: togglePlay, title: tr("播放 / 暂停（空格）", "Play / pause (Space)"), style: { ...tiny, minWidth: 76 }, "data-env-audition": true }, transport?.playing ? tr("❚❚ 暂停", "❚❚ Pause") : tr("▶ 试听", "▶ Audition")),
+        h(EBtn, { onClick: restartClip, title: tr("从这个片段开头重新试听", "Audition again from the clip start"), style: tiny, "data-env-restart": true }, tr("从头听", "From start")),
+        h(EBtn, { onClick: onClose, title: tr("关闭包络编辑器（Esc）", "Close envelope editor (Esc)"), style: tiny, "data-env-close": true }, "✕")
+      ),
+      h(
+        "div",
+        { style: toolbarRow },
+        h(EBtn, { onClick: () => setSnapEnabled(!snapEnabled), kind: snapEnabled ? "primary" : void 0, style: tiny, "data-envelope-snap": snapEnabled ? "on" : "off", title: tr("拖动和加点时吸附到工程节拍；按住 Alt 可临时不吸附", "Snap drags and new points to project beats; hold Alt to bypass") }, `${tr("节拍吸附", "Beat snap")}：${snapEnabled ? tr("开", "On") : tr("关", "Off")}`),
+        h(Select, {
+          value: division,
+          onChange: setDivision,
+          options: DIVISIONS.map((value) => ({ value, label: `${divisionLabel(value)} (${fmt(timing({ ...gridWithDivision, division: value }).step, 4)}s)` })),
+          title: tr("吸附网格密度，按工程 BPM、拍号和起点换算", "Snap grid density from project tempo, meter and offset"),
+          style: { width: 148, padding: "2px 5px", fontSize: 11, height: 25 },
+          "data-env-division": true
+        }),
+        h("span", { "data-env-grid-step": stepSec, style: { ...S.mono, fontSize: 10 } }, `${project?.musicGrid ? `${project.musicGrid.bpm} BPM · ` : "120 BPM · "}${fmt(stepSec, 4)}s`),
+        h("span", { style: { width: 1, height: 18, background: C.border } }),
+        h(EBtn, { onClick: () => setSelected(points.map((_, index) => index)), disabled: !points.length, style: tiny, "data-env-select-all": true }, tr("全选", "All")),
+        h(EBtn, { onClick: copySelection, disabled: !points.length, style: tiny, title: "Ctrl+C", "data-env-copy": true }, tr("复制", "Copy")),
+        h(Select, {
+          value: pasteMode,
+          onChange: setPasteMode,
+          options: [{ value: "insert", label: tr("粘贴到播放头", "Paste at playhead") }, { value: "replace", label: tr("替换整条曲线", "Replace whole curve") }],
+          style: { width: 122, padding: "2px 4px", fontSize: 11, height: 25 },
+          "data-env-paste-mode": true
+        }),
+        h(EBtn, { onClick: () => pasteClipboard(pasteMode), disabled: !canPaste || !pasteTypeMatch, style: tiny, title: !canPaste ? tr("先复制控制点或整条曲线再粘贴", "Copy points or a curve before pasting") : pasteTypeMatch ? "Ctrl+V" : tr("剪贴板是另一种曲线，请切换曲线或重新复制", "Copy matching curve type first"), "data-env-paste": true }, tr("粘贴", "Paste")),
+        h(EBtn, { onClick: () => removeSelected(), disabled: !selected.length, style: tiny, title: tr("删除选中控制点（Delete / 右键点）", "Delete selected points (Delete / right-click)"), "data-env-delete": true }, tr("删除选中", "Delete selected")),
+        h(EBtn, { onClick: () => {
+          commitPoints([], []);
+          setNotice(tr("已清空这条曲线（可撤销）", "Curve cleared (undoable)"));
+        }, disabled: !points.length, style: tiny, "data-env-clear": true }, tr("清空曲线", "Clear curve")),
+        h("span", { style: { width: 1, height: 18, background: C.border } }),
+        h(EBtn, { onClick: () => {
+          onPreview?.(null);
+          onUndo?.();
+        }, disabled: !canUndo2, style: tiny, title: "Ctrl+Z", "data-env-undo": true }, tr("撤销", "Undo")),
+        h(EBtn, { onClick: () => {
+          onPreview?.(null);
+          onRedo?.();
+        }, disabled: !canRedo2, style: tiny, title: "Ctrl+Shift+Z", "data-env-redo": true }, tr("重做", "Redo")),
+        h(
+          "label",
+          { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, cursor: "pointer" }, title: tr("浅色虚线对照显示另一条曲线", "Overlay the other curve as a faint dashed guide") },
+          h("input", { type: "checkbox", checked: showOther, onChange: (e) => setShowOther(e.target.checked), style: { margin: 0 } }),
+          tr("对照另一曲线", "Overlay other")
+        )
+      ),
+      h(
+        "div",
+        { style: { ...toolbarRow, fontSize: 11, color: C.muted } },
+        h("span", null, tr("精确加点", "Add at exact time")),
+        h("input", { type: "number", step: "0.01", value: addTimeText, onChange: (e) => setAddTimeText(e.target.value), onKeyDown: (e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") addAt(Number(addTimeText), Number(addValueText));
+        }, title: `${tr("片段时间 0..", "Clip-local time 0..")}${fmt(rawLength)}`, style: { ...S.input, width: 78, padding: "2px 5px", fontSize: 11, height: 24 }, "data-env-add-time": true }),
+        h("input", { type: "number", step: kind === "gainDb" ? "0.5" : "0.1", value: addValueText, onChange: (e) => setAddValueText(e.target.value), onKeyDown: (e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") addAt(Number(addTimeText), Number(addValueText));
+        }, title: `${minVal}..${maxVal} ${unit}`, style: { ...S.input, width: 72, padding: "2px 5px", fontSize: 11, height: 24 }, "data-env-add-value": true }),
+        h(EBtn, { onClick: () => addAt(Number(addTimeText), Number(addValueText)), style: tiny, title: tr("在指定时间和数值插入控制点", "Insert a control point at this exact time and value"), "data-env-add-btn": true }, tr("+ 加点", "+ Add")),
+        h(EBtn, {
+          onClick: () => {
+            const at = localPlayhead >= 0 && localPlayhead <= rawLength ? snapEnabled ? snapLocalTime(localPlayhead) : clampEnvelopeValue(localPlayhead, 0, rawLength) : 0;
+            addAt(at, envelopeAt(points, at));
+          },
+          disabled: !(localPlayhead >= 0 && localPlayhead <= rawLength),
+          style: tiny,
+          title: tr("在当前播放头位置加一个点（保持曲线此处原有数值）", "Insert a point at the playhead keeping current curve value"),
+          "data-env-add-playhead": true
+        }, tr("播放头加点", "Add at playhead")),
+        selected.length > 1 ? h(
+          "span",
+          { style: { display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 8 } },
+          h("span", null, tr(`已选 ${selected.length} 点整体偏移`, `${selected.length} selected shift`)),
+          h("input", { type: "number", step: "0.01", value: shiftTimeText, onChange: (e) => setShiftTimeText(e.target.value), onKeyDown: (e) => e.stopPropagation(), title: tr("时间偏移秒数", "Time shift seconds"), style: { ...S.input, width: 64, padding: "2px 4px", fontSize: 11, height: 24 }, "data-env-shift-time": true }),
+          h("input", { type: "number", step: "0.1", value: shiftValueText, onChange: (e) => setShiftValueText(e.target.value), onKeyDown: (e) => e.stopPropagation(), title: tr("数值偏移", "Value shift"), style: { ...S.input, width: 64, padding: "2px 4px", fontSize: 11, height: 24 }, "data-env-shift-value": true }),
+          h(EBtn, { onClick: () => nudgeSelected(Number(shiftTimeText) || 0, Number(shiftValueText) || 0), style: tiny, "data-env-apply-shift": true }, tr("应用", "Apply"))
+        ) : null
+      ),
+      error ? h("div", { "data-env-error": true, style: { ...S.notice("error"), padding: "4px 8px", fontSize: 11, flex: "0 0 auto" } }, error) : null,
+      notice && !error ? h("div", { "data-env-notice": true, style: { ...S.desc, fontSize: 11, flex: "0 0 auto" } }, notice) : null,
+      h(
+        "div",
+        { style: { display: "flex", gap: 10, flex: "1 1 auto", minHeight: 0, overflow: "auto" } },
+        h(
+          "div",
+          { style: { flex: "1 1 auto", minWidth: 320, display: "flex", flexDirection: "column", gap: 5 } },
+          h(
+            "div",
+            {
+              ref: wrapRef,
+              "data-envelope-canvas": true,
+              style: { position: "relative", width: "100%", height: HEIGHT, flex: "0 0 auto", border: `1px solid ${C.border}`, borderRadius: 7, background: C.softer, overflow: "hidden", userSelect: "none", touchAction: "none" }
+            },
+            h(WaveformBackdrop, { peaks, inSec: item.inSec, outSec: item.outSec, width: boxWidth, height: HEIGHT, plotW, plotH }),
+            h(
+              "svg",
+              {
+                ref: svgRef,
+                width: boxWidth,
+                height: HEIGHT,
+                viewBox: `0 0 ${boxWidth} ${HEIGHT}`,
+                style: { position: "absolute", inset: 0, display: "block", cursor: "crosshair" },
+                onPointerDown: startSurfacePointer,
+                onDoubleClick: onSurfaceDoubleClick
+              },
+              h("rect", { x: PAD.left, y: PAD.top, width: plotW, height: plotH, fill: "transparent", stroke: C.border, strokeWidth: 1 }),
+              h("line", { x1: PAD.left, x2: PAD.left + plotW, y1: yOf(0), y2: yOf(0), stroke: C.muted, strokeWidth: 1, opacity: 0.55 }),
+              gridLines.map((line, index) => h("line", { key: `g${index}`, "data-envelope-grid-time": line.local, x1: xOf(line.local), x2: xOf(line.local), y1: PAD.top, y2: PAD.top + plotH, stroke: line.bar ? C.accent : C.muted, "strokeOpacity": line.bar ? 0.3 : 0.13, "strokeWidth": 1 })),
+              ticks.map((tick) => h(
+                "g",
+                { key: `y${tick}` },
+                h("line", { x1: PAD.left - 4, x2: PAD.left + plotW, y1: yOf(tick), y2: yOf(tick), stroke: C.border, strokeDasharray: "3 4", opacity: 0.5 }),
+                h("text", { x: 4, y: yOf(tick) + 3, fontSize: 10, fill: C.muted }, `${tick}`)
+              )),
+              h("rect", { "data-envelope-ruler": true, x: PAD.left, y: 0, width: plotW, height: PAD.top - 2, fill: "transparent", style: { cursor: "pointer" } }),
+              rulerMarks.map((mark, index) => h(
+                "g",
+                { key: `r${index}`, pointerEvents: "none" },
+                h("line", { x1: mark.x, x2: mark.x, y1: PAD.top - 6, y2: PAD.top, stroke: C.muted }),
+                h("text", { x: mark.x + 2, y: 12, fontSize: 10, fill: C.muted }, `${fmt(mark.time, 1)}s`)
+              )),
+              showOther && otherPoints.length > 0 ? (() => {
+                const [otherMin, otherMax] = limitsFor(otherKind);
+                const otherY = (value) => PAD.top + (1 - (clampEnvelopeValue(value, otherMin, otherMax) - otherMin) / (otherMax - otherMin)) * plotH;
+                return h("polyline", { "data-envelope-other": otherKind, points: otherPoints.map((point) => `${xOf(point.timeSec)},${otherY(point.value)}`).join(" "), fill: "none", stroke: kind === "gainDb" ? COLOR_PAN : COLOR_GAIN, "strokeWidth": 1.5, "strokeDasharray": "4 4", opacity: 0.55 });
+              })() : null,
+              points.length === 0 ? h("line", { "data-envelope-flat": true, x1: PAD.left, x2: PAD.left + plotW, y1: yOf(0), y2: yOf(0), stroke: color, "strokeWidth": 1.6, "strokeDasharray": "5 4" }) : null,
+              points.length === 1 ? h("line", { "data-envelope-flat": true, x1: PAD.left, x2: PAD.left + plotW, y1: yOf(points[0].value), y2: yOf(points[0].value), stroke: color, "strokeWidth": 2 }) : null,
+              points.length >= 1 && points[0].timeSec > 0 ? h("line", { "data-envelope-hold": "start", x1: xOf(0), x2: xOf(points[0].timeSec), y1: yOf(points[0].value), y2: yOf(points[0].value), stroke: color, "strokeWidth": 1.6, "strokeDasharray": "4 3" }) : null,
+              points.length >= 1 && points[points.length - 1].timeSec < rawLength ? h("line", { "data-envelope-hold": "end", x1: xOf(points[points.length - 1].timeSec), x2: xOf(rawLength), y1: yOf(points[points.length - 1].value), y2: yOf(points[points.length - 1].value), stroke: color, "strokeWidth": 1.6, "strokeDasharray": "4 3" }) : null,
+              points.slice(0, -1).map((point, index) => h("line", {
+                key: `s${index}`,
+                "data-envelope-segment": index,
+                x1: xOf(point.timeSec),
+                y1: yOf(point.value),
+                x2: xOf(points[index + 1].timeSec),
+                y2: yOf(points[index + 1].value),
+                stroke: color,
+                "strokeWidth": 2.4,
+                "strokeLinecap": "round"
+              })),
+              points.map((point, index) => h("circle", {
+                key: `p${index}`,
+                "data-envelope-point": index,
+                "data-time": point.timeSec,
+                "data-value": point.value,
+                "data-selected": selectedSet.has(index) ? "true" : "false",
+                cx: xOf(point.timeSec),
+                cy: yOf(point.value),
+                r: selectedSet.has(index) ? 6.5 : 5.2,
+                fill: selectedSet.has(index) ? color : surface,
+                stroke: color,
+                "strokeWidth": 2.2,
+                style: { cursor: "grab" },
+                onPointerDown: (event) => startPointDrag(event, index),
+                onDoubleClick: (event) => {
+                  event.stopPropagation();
+                  setSelected([index]);
+                },
+                onContextMenu: (event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  removeSelected(selectedSet.has(index) ? selected : [index]);
+                }
+              }, h("title", null, `#${index + 1}  ${fmt(point.timeSec)}s / ${fmt(point.value)}${unit ? " " + unit : ""}${tr("（拖动移动，Shift/Ctrl 多选，右键删除）", " (drag, Shift/Ctrl multi-select, right-click delete)")}`))),
+              localPlayhead >= 0 && localPlayhead <= rawLength ? h(
+                "g",
+                { "data-envelope-playhead": true, pointerEvents: "none" },
+                h("line", { x1: xOf(localPlayhead), x2: xOf(localPlayhead), y1: 2, y2: PAD.top + plotH, stroke: "#e5534b", "strokeWidth": 1.4 }),
+                h("polygon", { points: `${xOf(localPlayhead) - 4},2 ${xOf(localPlayhead) + 4},2 ${xOf(localPlayhead)},8`, fill: "#e5534b" })
+              ) : null,
+              marquee ? h("rect", { "data-envelope-marquee": true, x: Math.min(marquee.x0, marquee.x1), y: Math.min(marquee.y0, marquee.y1), width: Math.abs(marquee.x1 - marquee.x0), height: Math.abs(marquee.y1 - marquee.y0), fill: "rgba(79,124,255,0.16)", stroke: C.accent, "strokeWidth": 1 }) : null
+            ),
+            points.length === 0 ? h("div", { "data-envelope-empty": true, style: { position: "absolute", top: "45%", left: 70, right: 20, textAlign: "center", pointerEvents: "none", color: C.muted, fontSize: 12 } }, tr("双击波形或点「+ 加点」创建曲线；空曲线不改变原声音", 'Double-click waveform or click "+ Add"; an empty curve leaves sound unchanged')) : null
+          ),
+          singlePoint ? h(
+            "div",
+            { style: { ...toolbarRow, fontSize: 11, color: C.muted } },
+            h("span", null, `${tr("选中点", "Point")} #${singleIndex + 1}`),
+            h("span", null, tr("时间(秒)", "Time(s)")),
+            h(DraftNumber, { value: singlePoint.timeSec, step: "0.001", style: { width: 92 }, title: `0..${fmt(rawLength)}`, dataAttrs: { "data-env-selected-time": true }, onCommit: (timeSec) => {
+              const result = updatePoint(points, singleIndex, { timeSec }, rawLength, kind);
+              if (reportFailure(result)) commitPoints(result.points, [singleIndex]);
+            } }),
+            h("span", null, `${tr("数值", "Value")}${unit ? "(" + unit + ")" : ""}`),
+            h(DraftNumber, { value: singlePoint.value, step: kind === "gainDb" ? "0.1" : "0.05", style: { width: 80 }, title: `${minVal}..${maxVal}`, dataAttrs: { "data-env-selected-value": true }, onCommit: (value) => {
+              const result = updatePoint(points, singleIndex, { value }, rawLength, kind);
+              if (reportFailure(result)) commitPoints(result.points, [singleIndex]);
+            } }),
+            h("span", { style: { fontSize: 10 } }, `${minVal}..${maxVal}${unit ? " " + unit : ""}`)
+          ) : h(
+            "div",
+            { style: { ...S.desc, fontSize: 10 } },
+            `${tr("数值含义", "Offset meaning")}：${kind === "gainDb" ? tr("音量包络加在片段静态增益上", "Volume envelope adds to static clip gain") : tr("声像偏移加在静态声像上，最终声像夹在 -1..1", "Pan offset adds to static pan; final pan clamps to -1..1")}`
+          )
+        ),
+        h(
+          "div",
+          { style: { flex: "0 0 242px", width: 242, display: "flex", flexDirection: "column", gap: 4, minHeight: 0, maxHeight: HEIGHT + 28 } },
+          h("div", { style: { display: "grid", gridTemplateColumns: "22px 1fr 1fr 24px", gap: 4, fontSize: 10, color: C.muted, padding: "0 3px" } }, h("span", null, "✓"), h("span", null, tr("时间(s)", "Time(s)")), h("span", null, `${tr("数值", "Value")}${unit ? "(" + unit + ")" : ""}`), h("span")),
+          h(
+            "div",
+            { "data-envelope-rows": true, style: { overflow: "auto", minHeight: 60, maxHeight: HEIGHT - 8, display: "flex", flexDirection: "column", gap: 2 } },
+            points.length ? renderRowInputs() : h("p", { style: { ...S.desc, fontSize: 11, padding: 4 } }, tr("还没有控制点", "No control points yet"))
+          )
+        )
+      ),
+      h(
+        "div",
+        { style: { borderTop: `1px solid ${C.border}`, paddingTop: 5, flex: "0 0 auto" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" } },
+          h(
+            "span",
+            { "data-envelope-hint": true, style: { fontSize: 11, color: C.muted, lineHeight: 1.45 } },
+            tr(
+              "双击加点 · 拖动调时间/数值 · Shift/Ctrl 或空白拖框多选后整组移动 · 右键或 Delete 删除 · 虚线两端表示首尾保持；点「保存」写入工程",
+              "Double-click to add · Drag for time/value · Shift/Ctrl or marquee to multi-select & group-move · Right-click or Delete removes · Dashed ends hold values; click Save to store"
+            )
+          ),
+          h(EBtn, { onClick: () => setHelpOpen(!helpOpen), style: { padding: "1px 6px", fontSize: 10 }, "data-env-help-toggle": true }, helpOpen ? tr("收起说明", "Hide guide") : tr("完整说明", "Full guide"))
+        ),
+        helpOpen ? h(
+          "div",
+          { "data-envelope-help": true, style: { marginTop: 5, fontSize: 11, lineHeight: 1.6, background: C.softer, borderRadius: 6, padding: "6px 9px" } },
+          h("p", { style: { margin: "0 0 4px" } }, tr("数据规则：时间从片段开头算（0 到片尾），控制点严格按时间递增。相邻点之间直线连接；第一个点之前保持第一个值，最后一个点之后保持最后一个值；空曲线不起作用。", "Rules: time is measured from clip start (0 to clip end) and strictly increasing. Segments are straight lines; values hold before the first and after the last point; an empty curve has no effect.")),
+          h("p", { style: { margin: "0 0 4px" } }, tr("数值含义：音量是加在静态增益上的 -60 到 +24 dB 偏移；声像是 -2 到 +2 的相对偏移，和静态声像相加后最终夹在 -1（全左）到 +1（全右）。", "Values: volume is -60..+24 dB offset added to static gain; pan is -2..+2 offset added to static pan with final pan clamped to -1 (hard left) .. +1 (hard right).")),
+          h("p", { style: { margin: "0 0 4px" } }, tr("多选与精确修改：Shift/Ctrl 点击控制点、勾选右侧方框或拖空白框选。单选后可直接改时间和数值（Enter 或移开焦点生效）；多选时输入整体偏移量。方向键微调选中点（左右走网格步长）。", "Multi-select & precision: Shift/Ctrl-click points, tick row boxes, or drag a marquee on empty space. One selected point gets exact time/value fields (Enter or blur applies); multiple points accept group shift. Arrow keys nudge selection.")),
+          h("p", { style: { margin: "0" } }, tr("复制粘贴与试听：复制可选中点或整条曲线；「粘贴到播放头」平移后插入（同时间覆盖），也可「替换整条曲线」，还能切到别的片段粘贴。播放中拖动会实时试听；所有修改进工程撤销（Ctrl+Z / Ctrl+Shift+Z）与自动草稿。", "Copy/paste & audition: copy selected points or the whole curve; paste shifted at playhead (overwriting matching times) or replace the whole curve, even on another clip. Dragging during playback is heard live; changes join the usual project undo history and automatic draft, with Ctrl+Z to step back and Ctrl+Shift+Z to step forward."))
+        ) : null
       )
     );
   }
@@ -7691,6 +10092,96 @@ ${text}`;
     };
   }
 
+  // src/client/clipbay/composer-collapse.js
+  var COMPOSER_COLLAPSED_ATTR = "data-composer-collapsed";
+  function canCollapseComposer({ doc, variant } = {}) {
+    if (variant && variant !== "main") return false;
+    const target = doc ?? (typeof document !== "undefined" ? document : null);
+    if (!target?.querySelector) return false;
+    const seat = target.querySelector("[data-composer-seat]");
+    if (!seat) return false;
+    const content = seat.closest?.("[data-conversation-content]") ?? null;
+    if (content && content.getAttribute("data-conversation-variant") === "embedded") return false;
+    return true;
+  }
+  function composerFillBounds({ doc, scroller } = {}) {
+    const target = doc ?? (typeof document !== "undefined" ? document : null);
+    const seat = target?.querySelector?.("[data-composer-seat]");
+    if (!seat) return null;
+    const content = scroller ?? seat.closest?.("[data-conversation-content]") ?? seat.parentElement;
+    const box = content?.getBoundingClientRect?.() ?? seat.getBoundingClientRect();
+    if (!(box.width > 0) || !(box.height > 0)) return null;
+    const header = content?.querySelector?.("[data-conversation-header]");
+    const headerBottom = header?.getBoundingClientRect?.().bottom;
+    const top = Number.isFinite(headerBottom) && headerBottom > box.top && headerBottom < box.bottom ? Math.round(headerBottom) : Math.round(box.top);
+    return {
+      left: Math.round(box.left),
+      top,
+      width: Math.round(box.width),
+      height: Math.max(0, Math.round(box.bottom) - top)
+    };
+  }
+  function collapsedRootStyle(base, bounds, collapsed) {
+    if (!collapsed || !bounds) return base;
+    return {
+      ...base,
+      position: "fixed",
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+      zIndex: 12,
+      margin: 0,
+      paddingBottom: 0,
+      background: "var(--dsw-alias-bg-base, var(--dsw-specific-input-major, #15181e))",
+      overflow: "hidden"
+    };
+  }
+  function useComposerCollapse(enabled, { doc } = {}) {
+    const supported = enabled !== false && canCollapseComposer({ doc });
+    const [collapsed, setCollapsed] = (0, import_react2.useState)(false);
+    const [bounds, setBounds] = (0, import_react2.useState)(null);
+    const active = supported && collapsed;
+    (0, import_react2.useEffect)(() => {
+      if (!active) return void 0;
+      const target = doc ?? document;
+      const update = () => {
+        const next = composerFillBounds({ doc: target });
+        if (!next) {
+          setCollapsed(false);
+          setBounds(null);
+          return;
+        }
+        setBounds((prev) => prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height ? prev : next);
+      };
+      update();
+      const seat = target.querySelector("[data-composer-seat]");
+      const content = seat?.closest?.("[data-conversation-content]") ?? null;
+      const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+      observer?.observe(seat);
+      if (content) observer?.observe(content);
+      window.addEventListener("resize", update);
+      window.addEventListener("scroll", update, true);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", update);
+        window.removeEventListener("scroll", update, true);
+      };
+    }, [active, doc]);
+    return { supported, collapsed: active, setCollapsed, bounds: active ? bounds : null };
+  }
+  function ComposerCollapseButton({ collapsed, onToggle, supported = true }) {
+    if (!supported || typeof onToggle !== "function") return null;
+    return h("button", {
+      type: "button",
+      onClick: onToggle,
+      "data-any-audio-composer-toggle": collapsed ? "expand" : "collapse",
+      "aria-pressed": collapsed ? "true" : "false",
+      title: collapsed ? tr("展开输入框，恢复底部输入区", "Expand the chat box at the bottom") : tr("收起输入框，占满会话区", "Collapse the chat box to fill the session area"),
+      style: { ...S.btn(), padding: "4px 8px", whiteSpace: "nowrap", flex: "0 0 auto" }
+    }, collapsed ? tr("展开输入框", "Expand input box") : tr("收起输入框", "Collapse input box"));
+  }
+
   // src/client/clipbay/roll/material-edit.js
   function setClipMaterial(project, { trackId, itemId, materialId, label }) {
     if (!materialId || typeof materialId !== "string") throw new Error("缺少新素材标识");
@@ -7796,7 +10287,7 @@ ${text}`;
   var MAX_LYRIC_LENGTH = 64;
   var DEFAULT_NOTE_SEC = 0.5;
   var NOTE_ID = /^n[1-9][0-9]*$/;
-  var EPS = 1e-6;
+  var EPS2 = 1e-6;
   function fail(message) {
     throw new Error(message);
   }
@@ -7818,7 +10309,7 @@ ${text}`;
   function assertNote(note, label = "音符") {
     if (!note || typeof note !== "object") fail(`${label}无效`);
     if (!isFiniteNumber(note.start) || note.start < 0) fail(`${label}的起始无效`);
-    if (!isFiniteNumber(note.dur) || note.dur < MIN_NOTE_SEC - EPS) fail(`${label}不能短于 ${MIN_NOTE_SEC} 秒`);
+    if (!isFiniteNumber(note.dur) || note.dur < MIN_NOTE_SEC - EPS2) fail(`${label}不能短于 ${MIN_NOTE_SEC} 秒`);
     if (!Number.isInteger(note.midi) || note.midi < 0 || note.midi > 127) fail(`${label}的音高无效`);
     if (typeof note.lyric !== "string") fail(`${label}的歌词无效`);
     if (note.lyric.length > MAX_LYRIC_LENGTH) fail(`${label}的歌词超过 ${MAX_LYRIC_LENGTH} 个字符`);
@@ -7892,8 +10383,8 @@ ${text}`;
     let prev = null;
     let next = null;
     for (const note of others) {
-      if (endOf(note) <= startSec + EPS) prev = note;
-      else if (note.start >= startSec - EPS) {
+      if (endOf(note) <= startSec + EPS2) prev = note;
+      else if (note.start >= startSec - EPS2) {
         next = note;
         break;
       } else return null;
@@ -7926,11 +10417,11 @@ ${text}`;
     const { prev, next } = neighbours(editor, id);
     const low = prev ? endOf(prev) : 0;
     const high = next ? next.start : editor.durationSec;
-    if (high - low < note.dur - EPS) return editor;
+    if (high - low < note.dur - EPS2) return editor;
     const wanted = isFiniteNumber(start) ? start : note.start;
     const startSec = clamp2(wanted, low, Math.max(low, high - note.dur));
     const nextMidi = isFiniteNumber(midi) ? clamp2(Math.round(midi), 0, 127) : note.midi;
-    if (Math.abs(startSec - note.start) <= EPS && nextMidi === note.midi) return editor;
+    if (Math.abs(startSec - note.start) <= EPS2 && nextMidi === note.midi) return editor;
     return {
       ...editor,
       notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, start: round6(startSec), midi: nextMidi } : entry))
@@ -7950,13 +10441,13 @@ ${text}`;
     for (const note of moving) {
       for (const other of editor.notes) {
         if (wanted.has(other.id)) continue;
-        if (endOf(note) <= other.start + EPS) maxDx = Math.min(maxDx, Math.max(0, other.start - endOf(note)));
-        else if (note.start >= endOf(other) - EPS) minDx = Math.max(minDx, Math.min(0, endOf(other) - note.start));
+        if (endOf(note) <= other.start + EPS2) maxDx = Math.min(maxDx, Math.max(0, other.start - endOf(note)));
+        else if (note.start >= endOf(other) - EPS2) minDx = Math.max(minDx, Math.min(0, endOf(other) - note.start));
       }
     }
     const dx = clamp2(round6(deltaSec), minDx, maxDx);
     const semis = clamp2(Math.round(deltaMidi), -low, 127 - high);
-    if (Math.abs(dx) <= EPS && semis === 0) return editor;
+    if (Math.abs(dx) <= EPS2 && semis === 0) return editor;
     return {
       ...editor,
       notes: sortNotes(editor.notes.map((entry) => wanted.has(entry.id) ? { ...entry, start: round6(entry.start + dx), midi: entry.midi + semis } : entry))
@@ -7977,7 +10468,7 @@ ${text}`;
       const high2 = endOf(note) - MIN_NOTE_SEC;
       const start = clamp2(toSec, low2, Math.max(low2, high2));
       const dur2 = endOf(note) - start;
-      if (Math.abs(start - note.start) <= EPS) return editor;
+      if (Math.abs(start - note.start) <= EPS2) return editor;
       return {
         ...editor,
         notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, start: round6(start), dur: round6(dur2) } : entry))
@@ -7987,7 +10478,7 @@ ${text}`;
     const high = next ? next.start : editor.durationSec;
     const end = clamp2(toSec, low, Math.max(low, high));
     const dur = end - note.start;
-    if (Math.abs(dur - note.dur) <= EPS) return editor;
+    if (Math.abs(dur - note.dur) <= EPS2) return editor;
     return {
       ...editor,
       notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, dur: round6(dur) } : entry))
@@ -8019,7 +10510,7 @@ ${text}`;
     if (!note) fail(`找不到音符「${id}」`);
     if (!isFiniteNumber(time)) fail("拆分需要位置");
     const end = endOf(note);
-    if (time - note.start < MIN_NOTE_SEC - EPS || end - time < MIN_NOTE_SEC - EPS) {
+    if (time - note.start < MIN_NOTE_SEC - EPS2 || end - time < MIN_NOTE_SEC - EPS2) {
       fail(`拆分位置两侧都要至少保留 ${MIN_NOTE_SEC} 秒`);
     }
     const left = { ...note, dur: round6(time - note.start) };
@@ -8053,7 +10544,7 @@ ${text}`;
     const { next } = neighbours(editor, id);
     const end = next ? next.start : Math.min(editor.durationSec, endOf(note) + 0.5);
     const dur = Math.max(MIN_NOTE_SEC, end - note.start);
-    if (Math.abs(dur - note.dur) <= EPS) return editor;
+    if (Math.abs(dur - note.dur) <= EPS2) return editor;
     return {
       ...editor,
       notes: sortNotes(editor.notes.map((entry) => entry.id === id ? { ...entry, dur: round6(dur) } : entry))
@@ -8061,7 +10552,7 @@ ${text}`;
   }
   function sameNotes(a, b) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((note, index) => note.id === b[index].id && Math.abs(note.start - b[index].start) <= EPS && Math.abs(note.dur - b[index].dur) <= EPS && note.midi === b[index].midi && note.lyric === b[index].lyric);
+    return a.every((note, index) => note.id === b[index].id && Math.abs(note.start - b[index].start) <= EPS2 && Math.abs(note.dur - b[index].dur) <= EPS2 && note.midi === b[index].midi && note.lyric === b[index].lyric);
   }
   function isDirty(editor) {
     return !sameNotes(editor.notes, editor.baseNotes);
@@ -8078,8 +10569,8 @@ ${text}`;
         continue;
       }
       const fields = [];
-      if (Math.abs(before.start - note.start) > EPS) fields.push("start");
-      if (Math.abs(before.dur - note.dur) > EPS) fields.push("dur");
+      if (Math.abs(before.start - note.start) > EPS2) fields.push("start");
+      if (Math.abs(before.dur - note.dur) > EPS2) fields.push("dur");
       if (before.midi !== note.midi) fields.push("midi");
       if (before.lyric !== note.lyric) fields.push("lyric");
       if (fields.length) changed.push({ note, before, fields });
@@ -8157,7 +10648,7 @@ ${text}`;
     const phrases = [];
     let current2 = null;
     for (const note of sortNotes(editor.notes)) {
-      if (current2 && note.start <= current2.end + gapSec + EPS) {
+      if (current2 && note.start <= current2.end + gapSec + EPS2) {
         current2.end = Math.max(current2.end, endOf(note));
         continue;
       }
@@ -8521,7 +11012,7 @@ ${text}`;
       ctx.fill();
     }
   }
-  function drawRoll(ctx, { layout, editor, selection, selectionIds, marquee, hover, playheadSec, loop, colors = DARK, gridStepSec = 1, window: clipWindow2, phrases = [] }) {
+  function drawRoll(ctx, { layout, editor, selection, selectionIds, marquee, hover, playheadSec, loop, colors = DARK, beats = [], display, origin = 0, gridStepSec = 1, window: clipWindow2, phrases = [] }) {
     const selectedIds = selectionIds instanceof Set ? selectionIds : selection ? /* @__PURE__ */ new Set([selection]) : /* @__PURE__ */ new Set();
     const c = colors;
     const view = viewOf(layout);
@@ -8546,16 +11037,25 @@ ${text}`;
     for (let index = 0; index < phrases.length - 1; index++) {
       shadeRange(ctx, layout, c, phrases[index].end, phrases[index + 1].start, c.rest);
     }
-    const step = Math.max(0.1, Number(gridStepSec) || 1);
-    for (let sec = firstTick(view.from, step); sec <= view.to + 1e-6; sec += step) {
-      const x = layout.xOf(sec);
-      const beats = sec / (step * 5);
-      const beam = Math.abs(beats - Math.round(beats)) < 1e-6;
-      ctx.strokeStyle = beam ? c.majorLine : c.gridLine;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, layout.height);
-      ctx.stroke();
+    if (display === "bars" || display === "both") {
+      for (const mark of beats) {
+        const x = Math.round(layout.xOf(mark.sec));
+        ctx.fillStyle = mark.kind === "bar" ? c.rulerText : mark.kind === "beat" ? c.majorLine : c.gridLine;
+        ctx.fillRect(x, 0, 1, layout.height);
+      }
+    } else {
+      const step = Math.max(0.1, Number(gridStepSec) || 1);
+      const shift = display ? origin : 0;
+      for (let sec = firstTick(view.from + shift, step) - shift; sec <= view.to + 1e-6; sec += step) {
+        const x = layout.xOf(sec);
+        const beats2 = (sec + shift) / (step * 5);
+        const beam = Math.abs(beats2 - Math.round(beats2)) < 1e-6;
+        ctx.strokeStyle = beam ? c.majorLine : c.gridLine;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, layout.height);
+        ctx.stroke();
+      }
     }
     if (loop) {
       shadeRange(ctx, layout, c, loop.from, loop.to, c.loop);
@@ -8607,7 +11107,7 @@ ${text}`;
     }
     drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead);
   }
-  function drawRuler(ctx, { layout, colors = DARK, gridStepSec = 1, loop, playheadSec }) {
+  function drawRuler(ctx, { layout, colors = DARK, beats = [], display, origin = 0, gridStepSec = 1, loop, playheadSec }) {
     const c = colors;
     const view = viewOf(layout);
     ctx.clearRect(0, 0, layout.width, layout.height);
@@ -8629,16 +11129,30 @@ ${text}`;
     ctx.fillStyle = c.rulerText;
     ctx.font = '10px "Segoe UI","Microsoft YaHei",sans-serif';
     ctx.textBaseline = "middle";
-    for (let sec = firstTick(view.from, step); sec <= view.to + 1e-6; sec += step) {
-      const x = layout.xOf(sec);
-      ctx.strokeStyle = c.majorLine;
-      ctx.beginPath();
-      ctx.moveTo(x, layout.height - 5);
-      ctx.lineTo(x, layout.height);
-      ctx.stroke();
-      if (layout.width - x > 30) ctx.fillText(formatSeconds(sec), x + 4, layout.height / 2 - 1);
+    for (const mark of beats) {
+      const x = Math.round(layout.xOf(mark.sec));
+      ctx.fillStyle = mark.kind === "bar" ? c.rulerText : c.majorLine;
+      ctx.fillRect(x, 0, 1, display === "both" ? 16 : layout.height);
+      ctx.fillStyle = mark.kind === "bar" ? c.playhead : c.rulerText;
+      if (mark.label) ctx.fillText(mark.label, x + 4, display === "both" ? 9 : layout.height / 2);
+    }
+    ctx.fillStyle = c.rulerText;
+    const shift = display ? origin : 0;
+    if (display !== "bars") {
+      for (let sec = firstTick(view.from + shift, step) - shift; sec <= view.to + 1e-6; sec += step) {
+        const x = layout.xOf(sec);
+        ctx.strokeStyle = c.majorLine;
+        ctx.beginPath();
+        ctx.moveTo(x, layout.height - 5);
+        ctx.lineTo(x, layout.height);
+        ctx.stroke();
+        if (layout.width - x > 30) ctx.fillText(projectTimeLabel(sec + shift), x + 4, display === "both" ? 27 : layout.height / 2 - 1);
+      }
     }
     drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead, { withHandle: true });
+  }
+  function projectTimeLabel(seconds) {
+    return seconds < -1e-6 ? "−" + formatSeconds(-seconds) : formatSeconds(seconds);
   }
   function drawWaveform(ctx, { layout, peaks, colors = DARK, window: clipWindow2, loop, playheadSec }) {
     const c = colors;
@@ -8772,7 +11286,7 @@ ${text}`;
   }
 
   // src/client/clipbay/roll/roll.js
-  var RULER_HEIGHT2 = 24;
+  var TIME_HEIGHT = 24;
   var WAVE_HEIGHT = 56;
   var SCROLLBAR_HEIGHT = 12;
   var measuredScrollbarWidth = null;
@@ -8975,7 +11489,11 @@ ${text}`;
     applyMaterial,
     onMentionPayload,
     refreshMaterials,
+    grid,
+    setGrid,
+    musicSettings,
     onClose,
+    composerCollapse = null,
     embedded = false,
     // 测试或独立页面可以直接注入初始谱，省掉一次请求。
     initialScore = null
@@ -9053,6 +11571,16 @@ ${text}`;
     const draftLoadedRef = (0, import_react2.useRef)(false);
     const sourceKeyRef = (0, import_react2.useRef)("");
     const playback = usePlayback(root, projectId);
+    const ownSettings = useMonitorSettings();
+    const settings = musicSettings ?? ownSettings;
+    const [localGrid, setLocalGrid] = (0, import_react2.useState)(project?.musicGrid);
+    const musicGrid = setGrid ? grid : localGrid;
+    const RULER_HEIGHT2 = musicGrid?.display === "both" ? 38 : TIME_HEIGHT;
+    const [clicks] = (0, import_react2.useState)(clickMonitor);
+    const { enabled, volume } = settings.monitor;
+    (0, import_react2.useEffect)(() => clicks.configure(musicGrid, enabled, volume), [musicGrid, enabled, volume, clicks]);
+    const ownComposerCollapse = useComposerCollapse(composerCollapse ? false : true);
+    const composer = composerCollapse ?? ownComposerCollapse;
     const scoreDuration = editor && Number(editor.durationSec) || Number(info?.durationSec) || 1;
     const showNotice = (0, import_react2.useCallback)((text) => {
       setNotice(text);
@@ -9315,8 +11843,10 @@ ${text}`;
       return Math.max(end, clipEnd, 0.1);
     }, [project, editor]);
     const clipStartProject = (0, import_react2.useMemo)(() => editor ? scoreToProject(editor, 0) : 0, [editor]);
+    const snapScore = (0, import_react2.useCallback)((sec) => musicGrid?.snap ? Math.max(0, Math.min(scoreDuration, snapTime(musicGrid, clipStartProject + sec) - clipStartProject)) : sec, [musicGrid, clipStartProject, scoreDuration]);
     const clipEndProject = (0, import_react2.useMemo)(() => editor ? scoreToProject(editor, editor.durationSec) : 0, [editor]);
     const stopOwnAudio = (0, import_react2.useCallback)(() => {
+      clicks.stop();
       pianoRef.current?.stopAll();
       if (previewNodeRef.current) {
         try {
@@ -9381,17 +11911,19 @@ ${text}`;
       setPositionSec(from);
       playingRef.current = true;
       setPlaying(true);
-      const target = desiredProject(current2);
+      const target = { ...desiredProject(current2), musicGrid };
+      let lead;
       try {
         playback.setProject(target);
-        if ((target.tracks ?? []).length > 0) await playback.play(from, { wrap: false });
+        if ((target.tracks ?? []).length > 0) lead = await playback.play(from, { wrap: false });
         else playback.pause();
       } catch {
       }
       if (token !== playTokenRef.current) return;
-      const at = context.currentTime + 0.03;
+      const at = context.currentTime + (lead ?? 0.03);
       anchorRef.current = { base: from, at };
       scheduleOwn(current2, from, at);
+      clicks.start(context, from, at, Math.min(loopRef.current?.to ?? maxProjectSec, maxProjectSec));
       cancelAnimationFrame(rafRef.current);
       const tick = () => {
         if (!playingRef.current) return;
@@ -9435,7 +11967,7 @@ ${text}`;
         rafRef.current = requestAnimationFrame(tick);
       };
       rafRef.current = requestAnimationFrame(tick);
-    }, [ensureContext, maxProjectSec, playback, desiredProject, scheduleOwn, stopOwnAudio]);
+    }, [musicGrid, ensureContext, maxProjectSec, playback, desiredProject, scheduleOwn, stopOwnAudio]);
     const stopPlaying = (0, import_react2.useCallback)(() => {
       cancelPendingPlay();
       const at = currentPosition();
@@ -9589,8 +12121,14 @@ ${text}`;
       high: pitch.high,
       keyWidth: 0,
       view
-    }), [gridWidth, scoreDuration, pitch.low, pitch.high, view]);
+    }), [RULER_HEIGHT2, gridWidth, scoreDuration, pitch.low, pitch.high, view]);
     const step = (0, import_react2.useMemo)(() => gridStep(view.spanSec, gridWidth, 0), [view.spanSec, gridWidth]);
+    const beats = (0, import_react2.useMemo)(() => gridMarks(
+      musicGrid,
+      clipStartProject + view.fromSec,
+      clipStartProject + view.fromSec + view.spanSec,
+      layout.pxPerSec
+    ).map((m) => ({ ...m, sec: m.sec - clipStartProject })), [musicGrid, clipStartProject, view, layout]);
     layoutRef.current = layout;
     const thumb = viewThumb(view, scoreDuration);
     const playheadScore = editor ? projectToScore(editor, positionSec) : 0;
@@ -9692,13 +12230,16 @@ ${text}`;
         marquee,
         hover,
         colors,
+        origin: clipStartProject,
         gridStepSec: step,
+        beats,
+        display: musicGrid?.display,
         playheadSec: playheadScore,
         loop: loopScore,
         window: windowScore,
         phrases
       });
-    }, [layout, editor, selectedIds, marquee, hover, colors, step, playheadScore, loopScore, windowScore, phrases]);
+    }, [beats, musicGrid, clipStartProject, layout, editor, selectedIds, marquee, hover, colors, step, playheadScore, loopScore, windowScore, phrases]);
     (0, import_react2.useEffect)(() => {
       const painted = prepareCanvas(waveCanvasRef.current, waveLayout.width, waveLayout.height);
       if (!painted) return;
@@ -9714,8 +12255,8 @@ ${text}`;
     (0, import_react2.useEffect)(() => {
       const painted = prepareCanvas(rulerCanvasRef.current, rulerLayout.width, rulerLayout.height);
       if (!painted) return;
-      drawRuler(painted.context, { layout: rulerLayout, colors, gridStepSec: step, loop: loopScore, playheadSec: playheadScore });
-    }, [rulerLayout, colors, step, loopScore, playheadScore]);
+      drawRuler(painted.context, { beats, display: musicGrid?.display, origin: clipStartProject, layout: rulerLayout, colors, gridStepSec: step, loop: loopScore, playheadSec: playheadScore });
+    }, [beats, musicGrid, clipStartProject, rulerLayout, colors, step, loopScore, playheadScore]);
     (0, import_react2.useEffect)(() => {
       if (!materialId || !root || !projectId) return void 0;
       let cancelled = false;
@@ -9810,7 +12351,7 @@ ${text}`;
       if (drag.group) {
         drag.moved = true;
         const next = moveNotes(drag.base, drag.ids, {
-          deltaSec: dx / layout.pxPerSec,
+          deltaSec: Math.abs(dx) < 1 ? 0 : snapScore(drag.note.start + dx / layout.pxPerSec) - drag.note.start,
           deltaMidi: -Math.round(dy / layout.rowHeight)
         });
         const anchor = noteById(next, drag.id);
@@ -9826,9 +12367,10 @@ ${text}`;
       }
       if (drag.edge === "start" || drag.edge === "end") {
         const target = drag.edge === "start" ? drag.note.start + dx / layout.pxPerSec : drag.note.start + drag.note.dur + dx / layout.pxPerSec;
-        setEditor(resizeNote(drag.base, drag.id, { edge: drag.edge, toSec: target }));
+        setEditor(resizeNote(drag.base, drag.id, { edge: drag.edge, toSec: snapScore(target) }));
       } else {
         const moved = dragDeltaToNote(layout, drag.note, { dxPx: dx, dyPx: dy });
+        moved.start = Math.abs(dx) < 1 ? drag.note.start : snapScore(moved.start);
         const next = moveNote(drag.base, drag.id, moved);
         const note = noteById(next, drag.id);
         if (modeRef.current === 1 && note && note.midi !== drag.lastMidi) {
@@ -9840,7 +12382,7 @@ ${text}`;
         }
         setEditor(next);
       }
-    }, [editor, layout, gridPoint, setEditor, ensureContext, selectIds]);
+    }, [snapScore, editor, layout, gridPoint, setEditor, ensureContext, selectIds]);
     const endDrag = (0, import_react2.useCallback)((collapseGroup = false) => {
       const drag = dragRef.current;
       dragRef.current = null;
@@ -9870,8 +12412,8 @@ ${text}`;
       }
       selectIds([]);
       const current2 = editorRef.current;
-      if (current2) seek(scoreToProject(current2, marqueeDrag.sec));
-    }, [endDrag, selectIds, seek]);
+      if (current2) seek(scoreToProject(current2, snapScore(marqueeDrag.sec)));
+    }, [snapScore, endDrag, selectIds, seek]);
     const cancelGridPointer = (0, import_react2.useCallback)(() => {
       const marqueeDrag = marqueeDragRef.current;
       if (marqueeDrag) {
@@ -9893,12 +12435,13 @@ ${text}`;
         return;
       }
       const current2 = editorRef.current;
-      if (current2) seek(scoreToProject(current2, hit.sec));
+      const start = snapScore(hit.sec);
+      if (current2) seek(scoreToProject(current2, start));
       const beforeIds = new Set(editor.notes.map((note) => note.id));
       const next = commit((current3) => addNote(current3, {
-        start: hit.sec,
+        start,
         midi: hit.midi,
-        dur: Math.min(0.5, Math.max(MIN_NOTE_SEC, current3.durationSec - hit.sec)),
+        dur: Math.min(0.5, Math.max(MIN_NOTE_SEC, current3.durationSec - start)),
         lyric: tr("啦", "la")
       }));
       if (next && next !== editor) {
@@ -9906,7 +12449,7 @@ ${text}`;
         selectIds(created ? [created.id] : []);
         setLyricNonce((value) => value + 1);
       }
-    }, [editor, layout, gridPoint, commit, seek, selectIds]);
+    }, [snapScore, editor, layout, gridPoint, commit, seek, selectIds]);
     const wavePoint = (0, import_react2.useCallback)((event) => {
       const rect = waveCanvasRef.current.getBoundingClientRect();
       return event.clientX - rect.left;
@@ -9921,8 +12464,8 @@ ${text}`;
       if (!drag) return;
       const current2 = editorRef.current;
       if (!current2) return;
-      seek(scoreToProject(current2, waveLayout.secOf(wavePoint(event))));
-    }, [waveLayout, wavePoint, seek]);
+      seek(scoreToProject(current2, snapScore(waveLayout.secOf(wavePoint(event)))));
+    }, [snapScore, waveLayout, wavePoint, seek]);
     const onScrollPointerDown = (0, import_react2.useCallback)((event) => {
       const rect = event.currentTarget.getBoundingClientRect();
       const x = event.clientX - rect.left;
@@ -9950,9 +12493,9 @@ ${text}`;
     const onRulerPointerDown = (0, import_react2.useCallback)((event) => {
       const rect = rulerCanvasRef.current.getBoundingClientRect();
       const x = event.clientX - rect.left;
-      loopDragRef.current = { x, moved: false, from: rulerLayout.secOf(x) };
+      loopDragRef.current = { x, moved: false, from: snapScore(rulerLayout.secOf(x)) };
       event.currentTarget.setPointerCapture?.(event.pointerId);
-    }, [rulerLayout]);
+    }, [snapScore, rulerLayout]);
     const onRulerPointerMove = (0, import_react2.useCallback)((event) => {
       const drag = loopDragRef.current;
       if (!drag) return;
@@ -9960,13 +12503,13 @@ ${text}`;
       const x = event.clientX - rect.left;
       if (Math.abs(x - drag.x) > 3) drag.moved = true;
       if (!drag.moved) return;
-      const to = rulerLayout.secOf(x);
+      const to = snapScore(rulerLayout.secOf(x));
       const current2 = editorRef.current;
       if (!current2) return;
       const range = loopFromDrag(drag.from, to, current2.durationSec);
       if (!range) return;
       setLoop({ from: scoreToProject(current2, range.from), to: scoreToProject(current2, range.to) });
-    }, [rulerLayout]);
+    }, [snapScore, rulerLayout]);
     const onRulerPointerUp = (0, import_react2.useCallback)((event) => {
       const drag = loopDragRef.current;
       loopDragRef.current = null;
@@ -9975,9 +12518,9 @@ ${text}`;
       const x = event.clientX - rect.left;
       if (!drag.moved) {
         const current2 = editorRef.current;
-        if (current2) seek(scoreToProject(current2, rulerLayout.secOf(x)));
+        if (current2) seek(scoreToProject(current2, snapScore(rulerLayout.secOf(x))));
       }
-    }, [rulerLayout, seek]);
+    }, [snapScore, rulerLayout, seek]);
     const close = (0, import_react2.useCallback)(async () => {
       const current2 = editorRef.current;
       try {
@@ -10001,6 +12544,7 @@ ${text}`;
       const onKeyDown = (event) => {
         const target = event.target;
         const typing = target && (target.tagName === "INPUT" && !["checkbox", "radio", "button", "range"].includes(target.type) || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+        if (event.target?.closest?.("[data-grid-dialog]")) return;
         if (event.isComposing || event.keyCode === 229) return;
         if ((event.code === "Space" || event.key === " ") && !typing) {
           event.preventDefault();
@@ -10197,9 +12741,12 @@ ${text}`;
       ].join("");
     })();
     const editable = info?.editable === true;
-    const overlayStyle = {
+    const baseOverlayStyle = {
       position: embedded ? "absolute" : "fixed",
-      inset: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: embedded ? "var(--aa-composer-inset, 0px)" : 0,
       zIndex: 60,
       display: "flex",
       flexDirection: "column",
@@ -10211,6 +12758,7 @@ ${text}`;
       minWidth: 0,
       minHeight: 0
     };
+    const overlayStyle = !embedded && composer.collapsed ? { ...collapsedRootStyle(baseOverlayStyle, composer.bounds, true), zIndex: 61, background: baseOverlayStyle.background } : baseOverlayStyle;
     if (load.status === "error") {
       return h(
         "div",
@@ -10281,7 +12829,11 @@ ${text}`;
           onClick: applyChanges,
           disabled: !dirty || applyState.status === "applying" || (editor?.notes.length ?? 0) === 0,
           title: tr("生成新素材并只替换这个片段，原演唱保留", "Render a new take and replace only this clip; the original is kept")
-        }, applyState.status === "applying" ? tr("应用修改…", "Applying…") : tr("应用修改", "Apply changes")) : null
+        }, applyState.status === "applying" ? tr("应用修改…", "Applying…") : tr("应用修改", "Apply changes")) : null,
+        composer.supported ? h(ComposerCollapseButton, {
+          collapsed: composer.collapsed,
+          onToggle: () => composer.setCollapsed(!composer.collapsed)
+        }) : null
       ),
       // 试听与编辑工具
       h(
@@ -10302,6 +12854,7 @@ ${text}`;
           "data-roll-clock": true,
           style: { fontFamily: "Consolas, monospace", fontSize: 13, minWidth: 56, textAlign: "center" }
         }, clock(positionSec)),
+        h(GridControls, { grid: musicGrid, onChange: setGrid ?? setLocalGrid, position: positionSec, settings, root, project, materials, selectedId: item?.id, pause: stopPlaying }),
         pendingPlay ? h("span", {
           "data-roll-waiting": true,
           style: {
@@ -10358,7 +12911,7 @@ ${text}`;
             if (!current2) return;
             const beforeIds = new Set(current2.notes.map((note) => note.id));
             const next = commit((value) => addNote(value, {
-              start: projectToScore(value, positionRef.current),
+              start: snapScore(projectToScore(value, positionRef.current)),
               midi: selectedNote?.midi ?? 60,
               dur: 0.4,
               lyric: tr("啦", "la")
@@ -10376,7 +12929,7 @@ ${text}`;
           onClick: () => {
             const current2 = editorRef.current;
             if (!current2 || !selection) return;
-            commit((value) => splitNote(value, selection, projectToScore(value, positionSec)));
+            commit((value) => splitNote(value, selection, snapScore(projectToScore(value, positionSec))));
           },
           disabled: !selectedNote || selectedNote.dur < MIN_NOTE_SEC * 2
         }, tr("拆分", "Split")) : null,
@@ -10427,7 +12980,7 @@ ${text}`;
             h(
               "div",
               { style: { width: KEY_WIDTH, flex: "none", fontSize: 10, color: mutedText, display: "flex", alignItems: "center", justifyContent: "center", borderRight: `1px solid ${C.border}` } },
-              tr("秒", "s")
+              musicGrid?.display === "bars" ? tr("小节", "Bars") : musicGrid?.display === "both" ? tr("秒 / 小节", "s / Bars") : tr("秒", "s")
             ),
             h(
               "div",
@@ -11273,6 +13826,23 @@ ${text}`;
         return setClipMuted(project, { trackId, itemId, muted: request2.muted });
       case "fx":
         return setClipFx(project, { trackId, itemId, chain: request2.chain });
+      case "envelope": {
+        const wanted = request2.envelopes && typeof request2.envelopes === "object" ? request2.envelopes : {};
+        let next = project;
+        for (const channel of ["gainDb", "pan"]) {
+          const points = Array.isArray(wanted[channel]) && wanted[channel].length ? wanted[channel] : null;
+          next = setClipEnvelope(next, { trackId, itemId, kind: channel, points }).project;
+        }
+        const updated = next.tracks.find((entry) => entry.id === trackId)?.items.find((entry) => entry.id === itemId);
+        if (JSON.stringify(item.envelopes ?? null) === JSON.stringify(updated?.envelopes ?? null)) {
+          return { project: next, note: "" };
+        }
+        const label = item.label || item.id;
+        return {
+          project: next,
+          note: tr(`调整片段「${label}」包络曲线`, `Adjust envelope curves of "${label}"`)
+        };
+      }
       // 卷帘窗 applies an edited score by pointing the clip at the new material
       // (方案 §4: 「应用后只替换对应片段」). It is one clip's material and nothing
       // else, so it goes through the same history and the same autosave as every
@@ -11291,9 +13861,13 @@ ${text}`;
   function useNoInput() {
     return null;
   }
-  function useComposerInset(panel) {
+  function useComposerInset(panel, enabled = true) {
     const [inset, setInset] = (0, import_react2.useState)(0);
     (0, import_react2.useEffect)(() => {
+      if (!enabled) {
+        setInset(0);
+        return void 0;
+      }
       if (typeof document === "undefined") return void 0;
       const seat = document.querySelector("[data-composer-seat]");
       if (!seat || !panel) return void 0;
@@ -11316,12 +13890,23 @@ ${text}`;
         window.removeEventListener("scroll", read, true);
         if (settle !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(settle);
       };
-    }, [panel]);
+    }, [panel, enabled]);
     return inset;
   }
-  function ProjectShell({ root, projectId, onBack, inputActions, useInput, settingsEntry = "none" }) {
+  function ProjectShell({ root, projectId, onBack, inputActions, useInput, settingsEntry = "none", composerCollapse = null }) {
     const { status, error, project, materials, dirty, hasDraft, reload, refreshMaterials, update, undo: undo2, redo: redo2, save, discard, canUndo: canUndo2, canRedo: canRedo2 } = useProject(root, projectId);
-    const transport = usePlayback(root, projectId);
+    const musicSettings = useMonitorSettings();
+    const [clicks] = (0, import_react2.useState)(clickMonitor);
+    const transport = usePlayback(root, projectId, clicks);
+    const grid = project?.musicGrid;
+    const { enabled, volume } = musicSettings.monitor;
+    (0, import_react2.useEffect)(() => clicks.configure(grid, enabled, volume), [grid, enabled, volume, clicks]);
+    const setGrid = (0, import_react2.useCallback)((value) => {
+      update((draft2) => {
+        if (value) draft2.musicGrid = value;
+        else delete draft2.musicGrid;
+      }, tr("调整节拍网格", "Adjust beat grid"));
+    }, [update]);
     const setTransportProject = transport.setProject;
     const [selection, setSelection] = (0, import_react2.useState)(null);
     const [range, setRange] = (0, import_react2.useState)(null);
@@ -11335,6 +13920,8 @@ ${text}`;
     const [videoCollapsed, setVideoCollapsed] = (0, import_react2.useState)(false);
     const [previewBig, setPreviewBig] = (0, import_react2.useState)(false);
     const [rollState, setRollState] = (0, import_react2.useState)(null);
+    const [envelopeTarget, setEnvelopeTarget] = (0, import_react2.useState)(null);
+    const [envelopeClipboard, setEnvelopeClipboard] = (0, import_react2.useState)(null);
     const [rollMention, setRollMention] = (0, import_react2.useState)(null);
     const [exportOpen, setExportOpen] = (0, import_react2.useState)(false);
     const [rollDraftWarning, setRollDraftWarning] = (0, import_react2.useState)(0);
@@ -11343,7 +13930,9 @@ ${text}`;
     const [visibleSpan, setVisibleSpan] = (0, import_react2.useState)(0);
     const [density, setDensity] = (0, import_react2.useState)("standard");
     const [panelNode, setPanelNode] = (0, import_react2.useState)(null);
-    const composerInset = useComposerInset(panelNode);
+    const ownComposerCollapse = useComposerCollapse(composerCollapse ? false : true);
+    const composer = composerCollapse ?? ownComposerCollapse;
+    const composerInset = useComposerInset(panelNode, !composer.collapsed);
     const surface = useSurface();
     const [exportFormat, setExportFormat] = (0, import_react2.useState)("");
     const [exportNormalize, setExportNormalize] = (0, import_react2.useState)(false);
@@ -11533,6 +14122,45 @@ ${text}`
       update(() => result.project, result.note);
       if (request2.kind === "delete" || request2.kind === "track-delete") setSelection(null);
     }, [project, selection, transport.positionSec, update]);
+    (0, import_react2.useEffect)(() => {
+      if (!envelopeTarget || !project) return;
+      const track = project.tracks.find((entry) => entry.id === envelopeTarget.trackId);
+      if (!track?.items?.some((entry) => entry.id === envelopeTarget.itemId)) setEnvelopeTarget(null);
+    }, [project, envelopeTarget]);
+    const openEnvelopeEditor = (0, import_react2.useCallback)((trackId, itemId, kind = "gainDb") => {
+      if (!trackId || !itemId) return;
+      setSelection({ trackId, itemId });
+      setEnvelopeTarget({ trackId, itemId, kind: kind === "pan" ? "pan" : "gainDb" });
+    }, []);
+    const changeEnvelopeKind = (0, import_react2.useCallback)((kind) => {
+      setEnvelopeTarget((previous) => previous ? { ...previous, kind: kind === "pan" ? "pan" : "gainDb" } : previous);
+    }, []);
+    const closeEnvelopeEditor = (0, import_react2.useCallback)(() => {
+      if (project) setTransportProject(project);
+      setEnvelopeTarget(null);
+    }, [project, setTransportProject]);
+    const applyEnvelopeRequest = (0, import_react2.useCallback)((envelopes) => {
+      if (!envelopeTarget) return;
+      applyEdit({
+        kind: "envelope",
+        trackId: envelopeTarget.trackId,
+        itemId: envelopeTarget.itemId,
+        envelopes
+      });
+    }, [applyEdit, envelopeTarget]);
+    const previewEnvelopeRequest = (0, import_react2.useCallback)((envelopes) => {
+      if (!project || !envelopeTarget) return;
+      if (!envelopes) {
+        setTransportProject(project);
+        return;
+      }
+      const preview = applyEnvelopeEdit(project, {
+        trackId: envelopeTarget.trackId,
+        itemId: envelopeTarget.itemId,
+        envelopes
+      });
+      if (preview.changed) setTransportProject(preview.project);
+    }, [project, envelopeTarget, setTransportProject]);
     const openScore = (0, import_react2.useCallback)((context) => {
       const roll = currentPianoRoll();
       if (!roll) return;
@@ -11567,6 +14195,9 @@ ${text}`
     const selectedTrack = selection ? project.tracks.find((entry) => entry.id === selection.trackId) : null;
     const selectedItem = selectedTrack?.items.find((entry) => entry.id === selection.itemId) ?? null;
     const selectedMaterial = selectedItem ? materials.find((entry) => entry.id === selectedItem.material) ?? null : null;
+    const envelopeTrack = envelopeTarget ? project.tracks.find((entry) => entry.id === envelopeTarget.trackId) ?? null : null;
+    const envelopeItem = envelopeTrack ? envelopeTrack.items.find((entry) => entry.id === envelopeTarget.itemId) ?? null : null;
+    const envelopeMaterial = envelopeItem ? materials.find((entry) => entry.id === envelopeItem.material) ?? null : null;
     const formats = availableFormats(project);
     const chosenFormat = formats.includes(exportFormat) ? exportFormat : formats[0];
     const faderDb = Number(project.masterFaderDb) || 0;
@@ -11584,7 +14215,8 @@ ${text}`
       {
         ref: setPanelNode,
         "data-conversation-composer-overlay": "",
-        style: {
+        ...composer.collapsed ? { [COMPOSER_COLLAPSED_ATTR]: "true" } : {},
+        style: collapsedRootStyle({
           ...S.workbench,
           height: "100%",
           minHeight: 300,
@@ -11592,12 +14224,13 @@ ${text}`
           // Only the overlapping part of the composer: 0 when the host already ends
           // the view above it (measured 675px view → 9 rows, was 8).
           paddingBottom: composerInset,
+          "--aa-composer-inset": composer.collapsed ? "0px" : composerInset + "px",
           // The guide is a drawer over the clip bay, not over the whole window: it
           // explains the surface the person is looking at, so it must not cover the
           // session list or the right sidebar. `position: relative` is what gives it
           // this box to fill (2026-11-10).
           position: "relative"
-        }
+        }, composer.bounds, composer.collapsed)
       },
       // The title row, and only the title row: 返回 · 工程名 · 保存 · 撤销重做 ·
       // 添加到对话 · 导出 (方案 §3). Everything that used to share this row — the
@@ -11734,6 +14367,10 @@ ${text}`
             )
           ) : null
         ),
+        composer.supported ? h(ComposerCollapseButton, {
+          collapsed: composer.collapsed,
+          onToggle: () => composer.setCollapsed(!composer.collapsed)
+        }) : null,
         h(Btn, { onClick: () => setHelpOpen(true), title: tr("剪辑台使用说明", "Clip bay guide") }, t("帮助")),
         // 只有宿主声明了独立设置页才出现。开新标签页是必须的：设置页没有回剪辑台
         // 的入口，当前页跳过去就等于回不来了（2026-12-02）。
@@ -11813,6 +14450,14 @@ ${text}`
         ),
         h("span", { style: { width: 1, height: 18, background: C.border, margin: "0 2px" } }),
         h(ZoomControls, { setScale, fitAll }),
+        h(GridControls, { grid, onChange: setGrid, settings: musicSettings, root, project, materials, selectedId: selectedItem?.id, pause: transport.pause, position: transport.positionSec ?? 0 }),
+        selectedItem ? h("button", {
+          type: "button",
+          onClick: () => openEnvelopeEditor(selectedTrack?.id, selectedItem.id, envelopeTarget?.itemId === selectedItem.id ? envelopeTarget.kind : "gainDb"),
+          title: tr("打开所选片段的音量 / 声像包络曲线编辑器", "Open volume / pan envelopes for the selected clip"),
+          style: { ...S.btn(envelopeTarget?.itemId === selectedItem.id ? "primary" : "normal"), ...TOOL_BTN, padding: "4px 8px" },
+          "data-open-envelope-button": true
+        }, tr("∿ 包络", "∿ Envelopes")) : null,
         h("span", { style: { flex: 1 } }),
         h(Btn, {
           onClick: () => setDensity(density === "compact" ? "standard" : "compact"),
@@ -11873,7 +14518,7 @@ ${text}`
         { style: { display: "flex", gap: 8, flex: 1, minHeight: 0 } },
         h(
           "div",
-          { style: { flex: "1 1 0", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" } },
+          { style: { flex: "1 1 0", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" } },
           h(Timeline, {
             keyboardSuspended: !!rollState?.roll?.Render,
             root,
@@ -11888,6 +14533,7 @@ ${text}`
               setDockOpen(true);
               setDockView("clip");
             },
+            onOpenEnvelope: openEnvelopeEditor,
             onOpenScore: openScore,
             onMentionPayload: setRollMention,
             refreshMaterials,
@@ -11901,7 +14547,27 @@ ${text}`
             fitToken,
             onVisibleSpan: setVisibleSpan,
             rowHeight: density === "compact" ? TRACK_HEIGHT_COMPACT : TRACK_HEIGHT
-          })
+          }),
+          envelopeTarget && envelopeTrack && envelopeItem ? h(EnvelopeEditor, {
+            root,
+            projectId,
+            project,
+            track: envelopeTrack,
+            item: envelopeItem,
+            material: envelopeMaterial,
+            transport,
+            activeKind: envelopeTarget.kind,
+            onKindChange: changeEnvelopeKind,
+            onApply: applyEnvelopeRequest,
+            onPreview: previewEnvelopeRequest,
+            onClose: closeEnvelopeEditor,
+            onUndo: undo2,
+            onRedo: redo2,
+            canUndo: canUndo2,
+            canRedo: canRedo2,
+            clipboard: envelopeClipboard,
+            onClipboardChange: setEnvelopeClipboard
+          }) : null
         ),
         dockOpen ? h(
           "aside",
@@ -12009,6 +14675,7 @@ ${text}`
               // name the track whose level drives it.
               tracks: project.tracks,
               onClear: clearSelection,
+              onOpenEnvelope: openEnvelopeEditor,
               onEdit: (request2) => applyEdit({ ...request2, trackId: selection?.trackId, itemId: selection?.itemId })
             })
           )
@@ -12077,7 +14744,7 @@ ${text}`
       // covering the session list — 方案 §4's 「临时隐藏其他轨」 is the editor's job,
       // this is only the slot it draws into.
       rollState?.roll?.Render ? h(rollState.roll.Render, {
-        context: rollState.context,
+        context: { ...rollState.context, musicSettings, setGrid, grid, composerCollapse: composer },
         onClose: () => {
           setRollState(null);
           setRollMention(null);
@@ -12126,11 +14793,11 @@ ${text}`
   }
   function HelpDrawer({ open, onClose, surface }) {
     if (!open) return null;
-    const section = (title, children) => h(
+    const section = (title, ...children) => h(
       "section",
       { style: { marginBottom: 16 } },
       h("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 5 } }, title),
-      children
+      ...children
     );
     const p = (text) => h("p", { style: { margin: "0 0 5px", fontSize: 12, lineHeight: 1.6 } }, text);
     const item = (text) => h("li", { style: { fontSize: 12, lineHeight: 1.6 } }, text);
@@ -12179,6 +14846,17 @@ ${text}`
           )
         ),
         section(
+          tr("按小节编辑", "Edit by bar"),
+          p(tr(
+            "打开「节拍网格」，设置四分音符 BPM 和拍号。把播放头放在第一小节的强拍上，点「取播放头位置」。有弱起时，前一小节记作 0。",
+            "Open Beat grid and set quarter-note BPM and meter. Put the playhead on the first downbeat and choose Use playhead. A pickup is in bar 0."
+          )),
+          p(tr(
+            "小节和拍从 1 开始。打开吸附，片段和音符拖动时会对齐网格。改速度只移动网格，节拍器仅供试听。保存后，模型也能按小节定位。",
+            "Bars and beats start at 1. Snap aligns clips and notes as you drag. Tempo changes only move the grid. Clicks are for monitoring only. Save to let the agent use bar positions."
+          ))
+        ),
+        section(
           t("片段怎么调"),
           h(
             "ul",
@@ -12186,6 +14864,16 @@ ${text}`
             item(t("点一下选中，右侧改增益、声像、淡入淡出。")),
             item(t("拖动片段移动；拖左右边缘裁剪；在播放头处点「分割」。")),
             item(t("M 静音这条轨，S 独奏这条轨；轨道只是分组，没有音量。"))
+          )
+        ),
+        section(
+          tr("音量与声像包络", "Volume & pan envelopes"),
+          h(
+            "ul",
+            { style: { margin: 0, paddingLeft: 18 } },
+            item(tr("选中片段后点右侧「∿ 编辑包络曲线」，或直接点片段右上角「∿ 包络」。", 'Select a clip and click "∿ Edit envelopes" on the right, or "∿ Curve" on the clip.')),
+            item(tr("双击波形加点、拖动调时间或数值；Shift/Ctrl 或框选多点后可整组移动。", "Double-click waveform to add points, drag to adjust; Shift/Ctrl or marquee selects several to move together.")),
+            item(tr("支持精确时间/数值输入、按工程节拍吸附、跨片段复制粘贴、撤销重做；播放中修改能实时听到，保存复用上方「保存」。", "Exact time/value input, beat-grid snapping, cross-clip copy/paste and undo/redo are built in; edits are audible live and saved with Save."))
           )
         ),
         section(
@@ -12240,7 +14928,17 @@ ${text}`
       )
     );
   }
-  function ClipBayPanel({ useWorkspaces, sessionId, inputActions, useInput, locale }) {
+  function ClipBayPanel({ useWorkspaces, sessionId, inputActions, useInput, locale, standalone = false }) {
+    const composerCollapse = useComposerCollapse(!standalone);
+    (0, import_react2.useEffect)(() => {
+      if (!composerCollapse.collapsed) return void 0;
+      const closeOnTabSwitch = (event) => {
+        const tab = event.target?.closest?.('[role="tab"]');
+        if (tab && tab.getAttribute("aria-selected") !== "true") composerCollapse.setCollapsed(false);
+      };
+      document.addEventListener("click", closeOnTabSwitch, true);
+      return () => document.removeEventListener("click", closeOnTabSwitch, true);
+    }, [composerCollapse.collapsed, composerCollapse.setCollapsed]);
     const snapshot = useWorkspaces ? useWorkspaces((value) => value) : void 0;
     const workspace = workspaceForSession(snapshot?.items, sessionId);
     const [opened, setOpened] = (0, import_react2.useState)(null);
@@ -12345,9 +15043,13 @@ ${text}`
       return h(ProjectShell, {
         root: workspace.path,
         projectId: opened.id,
-        onBack: () => setOpened(null),
+        onBack: () => {
+          composerCollapse.setCollapsed(false);
+          setOpened(null);
+        },
         inputActions,
         useInput,
+        composerCollapse,
         // The host capability is read once, by the panel; the shell draws the
         // button that uses it. Passing it down keeps one fetch for both.
         settingsEntry
@@ -12401,6 +15103,9 @@ ${text}`
       root: context.root,
       projectId: context.projectId,
       project: context.project,
+      musicSettings: context.musicSettings,
+      grid: context.grid,
+      setGrid: context.setGrid,
       materials: context.materials ?? [],
       trackId,
       trackName: context.track.name,
@@ -12413,7 +15118,8 @@ ${text}`
       ),
       onMentionPayload: context.onMentionPayload,
       refreshMaterials: context.refreshMaterials,
-      onClose
+      onClose,
+      composerCollapse: context.composerCollapse ?? null
     };
   }
 

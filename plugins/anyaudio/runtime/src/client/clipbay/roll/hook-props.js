@@ -71,6 +71,7 @@ export function rollPropsFromOpen(context, { onClose } = {}) {
     root: context.root,
     projectId: context.projectId,
     project: context.project,
+    musicSettings: context.musicSettings, grid: context.grid, setGrid: context.setGrid,
     materials: context.materials ?? [],
     trackId,
     trackName: context.track.name,
@@ -84,6 +85,7 @@ export function rollPropsFromOpen(context, { onClose } = {}) {
     onMentionPayload: context.onMentionPayload,
     refreshMaterials: context.refreshMaterials,
     onClose,
+    composerCollapse: context.composerCollapse ?? null,
   }
 }
 
