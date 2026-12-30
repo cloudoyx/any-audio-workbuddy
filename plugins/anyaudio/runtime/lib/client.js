@@ -297,6 +297,171 @@ window.__ModuleLoader__.load({
 
   // src/client/i18n.js
   var EN = {
+    "升降调": "Transpose",
+    "半音。只改变所选演唱的音高，不改变伴奏。": "Semitones. Changes only the selected vocal, leaving the backing track untouched.",
+    "音色检索": "Voice retrieval",
+    "提高后更多参考声线素材，过强可能影响咬字。": "Higher values draw more from the voice samples and can blur articulation.",
+    "辅音保护": "Consonant protection",
+    "数值越低，越保留原唱的辅音和呼吸。": "Lower values retain more of the original consonants and breaths.",
+    "音量动态": "Dynamics",
+    "低值跟随原唱，高值保留换声后的强弱。": "Lower values follow the source. Higher values preserve the converted dynamics.",
+    "自动修音": "Pitch correction",
+    "零为关闭。提高后音高更靠近标准音，可能削弱滑音。": "Zero disables correction. Stronger correction can flatten slides.",
+    "片段已变化，请重新打开换声窗口": "Clip changed. Reopen the voice editor.",
+    "应用歌声转换": "Apply voice conversion",
+    "歌声转换": "Voice conversion",
+    "歌声转换 · ": "Voice conversion · ",
+    "撤销调整": "Undo edit",
+    "处理中…": "Processing…",
+    "应用到此片段": "Apply to clip",
+    "正在转换演唱 · 第 {0} / {1} 段": "Converting · Part {0} of {1}",
+    "请先到「设置 → 唱歌」安装歌声转换环境和声线。": "Install the conversion runtime and a voice in Settings → Singing.",
+    "原声线未安装，请改选其他声线或重新安装。已有转换仍可播放。": "Choose a replacement voice or reinstall the original. Existing audio can still play.",
+    "整份素材": "Entire recording",
+    "拖选波形或输入原素材时间（秒）": "Select on the waveform or enter source times in seconds",
+    "选区起点": "Selection start",
+    "选区终点": "Selection end",
+    "仅调整选区 · ": "Selection only · ",
+    " 秒": " s",
+    "原始人声": "Original vocal",
+    "本次试听": "Preview",
+    "已有转换": "Previous conversion",
+    "生成后显示转换波形": "Generate a preview to see its waveform",
+    "从头听": "Play from start",
+    "连听前后各 1 秒": "Include 1 s on each side",
+    "试听 ": "Preview ",
+    " 秒，调整范围不变": " s, edit range unchanged",
+    "正听原声 · 切换转换": "Original · Hear conversion",
+    "正听转换 · 切换原声": "Converted · Hear original",
+    "循环": "Loop",
+    "带伴奏": "Backing track",
+    "首次换声会先转换整份素材，选区使用单独设置。只有当前片段会被替换。": "First conversion processes the entire recording with separate settings for the selection. Only this clip is replaced.",
+    "选区设置 · 跨区域显示起点值，只改动指定项目": "Selection · Values at the start are shown. Only edited fields change.",
+    "整段设置 · 局部覆盖优先": "Entire recording · Local overrides take priority",
+    "目标声线": "Target voice",
+    "请选择可用声线": "Choose an installed voice",
+    "预选声线，可切换": "Suggested voice, change as needed",
+    "恢复跟随整段": "Use global settings",
+    "恢复推荐值并清除局部调整": "Restore defaults and clear local edits",
+    "跟随整段": "Use global",
+    "局部调整": "Local edits",
+    " 秒 · ": " s · ",
+    "自定义": "Custom",
+    "波形显示当前片段的素材范围。转换使用原始人声，试听不会修改工程。应用后可在剪辑台撤销，保存工程后生效。": "The waveform shows the source range of this clip. Preview uses the original vocal and leaves the project unchanged. You can undo after applying. Save to keep the change.",
+    "CC BY-NC 4.0，署名、非商业，说明改动。展示音频另计。": "CC BY-NC 4.0. Credit the author, indicate changes and use noncommercially. Demos have separate rights.",
+    "按作者声明使用，未授予统一开源或商用许可。搭配同项目 v1 索引。": "Follow the author’s terms. No blanket open-source or commercial license. Uses the v1 index.",
+    "欢迎使用": "Welcome",
+    "跳过引导": "Skip guide",
+    "已取消，已下载的文件会保留。": "Cancelled. Downloaded files are kept.",
+    "后台安装中，可直接进入下一步。": "Installing in the background. You can continue.",
+    "可以只装一种，也可以两种都装。不用等安装完成，随时可以点「下一步」。": "Choose either or both. You can continue without waiting for installation.",
+    "按词曲生成歌声，也能改词重唱。": "Sing a score and lyrics, or sing revised lyrics.",
+    "保留原来的唱法，换个音色。": "Keep the performance and change the voice.",
+    "任选一个来源下载绮萱，无需解压。到「设置 → AnyAudio → 唱歌」安装声库包。": "Download Qixuan from any mirror. Keep the archive intact and install it in Settings → AnyAudio → Singing.",
+    "请到「设置 → AnyAudio → 唱歌」检查默认声库和声码器。": "Check the default voicebank and vocoder in Settings → AnyAudio → Singing.",
+    "换声环境": "Conversion runtime",
+    "CPU 版": "CPU edition",
+    "NVIDIA 显卡版": "NVIDIA GPU edition",
+    "声线文件缺失，请到设置中移除旧记录再安装。": "Voice files are missing. Remove the old entry in settings before installing again.",
+    "搭配声线": "Voice",
+    "暂不安装声线": "No voice for now",
+    "预计下载约 1–5 GB，建议预留 20 GB。": "Download about 1–5 GB. Allow 20 GB of disk space.",
+    "安装声线": "Install voice",
+    "安装环境和声线": "Install runtime and voice",
+    "已有清唱可直接换声。只有完整歌曲时，下一步勾选「人声分离」。": "Isolated vocals are ready to convert. For a full song, choose Vocal separation next.",
+    "人声分离": "Vocal separation",
+    "从歌曲中提取人声和伴奏": "Isolate the voice and backing track",
+    "演唱识谱": "Score extraction",
+    "把演唱转成可编辑的乐谱": "Turn vocals into an editable score",
+    "提取中文歌词或对白": "Extract Chinese lyrics or speech",
+    "提取英文歌词或对白": "Extract English lyrics or speech",
+    "节拍分析": "Beat analysis",
+    "识别速度、拍号和小节": "Find tempo, meter and bars",
+    "请重启一次 DSH 再检查耳朵组件，无需重装。": "Restart DSH to check Ears components. No reinstall is needed.",
+    "已有清唱可以跳过。用完整歌曲换声，只需勾选「人声分离」。": "Skip if you have isolated vocals. For a full song, select only Vocal separation.",
+    "按需选择。翻唱时如果已有清唱，只换音色可以跳过。": "Choose what you need. Skip if you only want to change the voice of isolated vocals.",
+    "需修复": "Repair needed",
+    "基础环境已安装，无需重复下载。": "The base runtime is already installed.",
+    "任选一项会自动安装共用的耳朵基础环境。": "Any selection automatically includes the Ears base runtime.",
+    "让 Agent 帮你写歌、唱歌、编曲、配音、做剧、混音，最后在剪辑台上试听和微调。": "Ask the Agent to write, sing, arrange, narrate, produce audio dramas or mix. Listen and fine-tune in the clip bay.",
+    "插件支持两种音源：SF2 体积小、安装方便；VST3 音色真实、可调性好。": "SF2 is lightweight and easy to install. VST3 offers realistic sounds and more control.",
+    "如需安装更多音源，到「设置 → AnyAudio → 音源」里操作。": "Add more instruments in Settings → AnyAudio → Sound sources.",
+    "真实录音的音效库。基础包 BaseSFX 有 {0} 条：环境、门窗、脚步、碰撞、UI、转场。": "BaseSFX includes {0} recordings of ambience, doors and windows, footsteps, impacts, UI and transitions.",
+    "建议下载基础音效包，音效的真实感会明显提升。": "Download the starter pack for more realistic effects.",
+    "解压后在「设置 → AnyAudio → 音效」里把文件夹装进来即可。": "Unzip it, then install the folder in Settings → AnyAudio → Sound effects.",
+    "也可以直接对 Agent 说「帮我写一首歌」 或 「帮我给这段视频配音」。": "Try asking the Agent to write a song or narrate this video.",
+    "后台安装中：{0}。可在设置页查看进度。": "Installing in the background: {0}. See settings for progress.",
+    "{0}：{1}。请到设置页重试。": "{0}: {1}. Retry in settings.",
+    "查看全部": "Show all",
+    "导入音色文件，或扫描本机的虚拟乐器。": "Import a soundfont or scan this computer for virtual instruments.",
+    "VST3 运行环境": "VST3 runtime",
+    "依赖检查": "Check dependencies",
+    "更多设置": "More settings",
+    "安装包已备好": "Package ready",
+    "检测失败": "Check failed",
+    "已就绪": "Ready",
+    "待装声库": "Voicebank needed",
+    "缺少声码器": "Missing vocoder",
+    "待检查": "Check status",
+    "原创路线 · SVS": "Original · SVS",
+    "用歌词和旋律生成歌声，也能改词重唱。": "Sing lyrics to a melody or sing revised lyrics.",
+    "翻唱路线 · SVC": "Cover · SVC",
+    "保留原来的演唱和咬字，换个音色。": "Change the voice while keeping the original performance and diction.",
+    "可以让助手写词谱曲，也可以用「耳朵」从歌曲中提取旋律。": "Ask the assistant to write lyrics and music, or use Ears to extract the melody from a song.",
+    "已有清唱可直接换声。完整歌曲先用「耳朵」分离人声。": "Use isolated vocals directly. For a full song, separate the vocals with Ears first.",
+    "当前声库缺少声码器，无法直接覆盖安装。请检查声库目录或选择其他声库。": "The vocoder is missing. The existing bank cannot be overwritten. Check its folder or choose another bank.",
+    "宿主没有提供该声库的声码器状态。请重新加载宿主后检查，无需重复安装。": "The host did not report the vocoder status for this bank. Reload the host and check again. No reinstall is needed.",
+    "绮萱 · {0}": "Qixuan · {0}",
+    "同时准备声码器，安装期间可以关闭设置。": "Also prepares the vocoder. You can close settings during installation.",
+    "下载绮萱": "Download Qixuan",
+    "绮萱支持中英文。任选一个来源，下载后无需解压。": "Qixuan supports Chinese and English. Choose a mirror and keep the archive intact.",
+    "添加声库": "Add voicebank",
+    "先安装唱歌环境，再粘贴本地声库压缩包的完整路径。": "Install the singing runtime first, then paste the full path to a local voicebank archive.",
+    "默认声库": "Default voicebank",
+    "使用设备": "Device",
+    "环境管理": "Manage runtime",
+    "翻唱需要安装哪些功能？": "What do I need for a cover?",
+    "只换音色用 SVC。改词或改旋律用 SVS，缺少歌谱时可用「耳朵」分离人声、识谱和听写。重编伴奏再安装音源。": "Use SVC to change the voice. Use SVS to change lyrics or melody. Without a score, use Ears to isolate vocals and transcribe melody and lyrics. Add instruments to rearrange the backing track.",
+    "听写与性能": "Transcription and performance",
+    "中文使用 FunASR，英文使用 Whisper Medium。": "Chinese uses FunASR and English uses Whisper Medium.",
+    "音乐与输出": "Music and output",
+    "生成音乐时，助手未单独指定的选项会使用这里的默认值。": "These defaults apply when the assistant does not specify a value.",
+    "优先包中的音效会直接列给助手，其他音效仍可搜索。": "Priority packs are listed for the assistant. Other effects remain searchable.",
+    "安装自定义音效包": "Install a custom sound pack",
+    "粘贴解压后的 BaseSFX 文件夹路径，或添加自己的音效文件夹。": "Paste the extracted BaseSFX folder path or add your own folder of sound effects.",
+    "原始配置": "Raw configuration",
+    "文件缺失": "Missing files",
+    "待装声线": "Voice needed",
+    "重装 CPU 版": "Reinstall CPU edition",
+    "安装 CPU 版": "Install CPU edition",
+    "重装显卡版": "Reinstall GPU edition",
+    "安装显卡版": "Install GPU edition",
+    "卸载环境": "Uninstall runtime",
+    "卸载换声环境和安装包？保留已装声线及工程成品。": "Uninstall the conversion runtime and downloads? Installed voices and project audio will be kept.",
+    "预计下载 1–5 GB，建议预留 20 GB。无独立显卡可选 CPU 版。": "Download about 1–5 GB. Allow 20 GB of disk space. Choose CPU if you have no dedicated GPU.",
+    "原始来源": "Source",
+    "下载安装 · {0}": "Download and install · {0}",
+    "使用清甜原包": "Use the original Sweet archive",
+    "演唱版 v1 原始 zip 完整路径": "Full path to the original v1 singing ZIP",
+    "从本地安装": "Install from disk",
+    "准备中…": "Preparing…",
+    "安装换声环境": "Install voice conversion",
+    "我的声线": "My voices",
+    "含配套索引": "Includes index",
+    "无索引": "No index",
+    "文件缺失，请先移除记录再安装。": "Missing files. Remove this entry before installing again.",
+    "移除「{0}」的本地副本？外部原文件和已有成品不受影响。": "Remove the local copy of “{0}”? External originals and rendered audio will be kept.",
+    "在剪辑台的主唱轨道头点击「换声」即可试听。": "Click Convert in the lead vocal track header to preview.",
+    "添加推荐声线": "Add recommended voices",
+    "选择声线": "Choose a voice",
+    "导入自定义声线": "Import a custom voice",
+    "先安装换声环境。仅支持带音高的 RVC v2 成品，索引需与声线配套。": "Install the conversion runtime first. Use a finished RVC v2 model with pitch and a matching index.",
+    "显示名称": "Display name",
+    "模型 .pth 完整路径": "Full path to the .pth model",
+    "配套 .index 完整路径（可选）": "Full path to the matching .index (optional)",
+    "我确认模型与索引来源可信": "I trust the source of the model and index",
+    "导入副本": "Import a copy",
+    "换声设备": "Conversion device",
     "界面语言": "Language",
     "跟随系统": "Follow system",
     "中文": "中文",
@@ -760,6 +925,8 @@ window.__ModuleLoader__.load({
     "乒乓": "Ping-pong",
     "侧链来源": "Side-chain source",
     "选择轨道": "Choose a track",
+    "保持速度": "Keep tempo",
+    "只升降音高，速度和时长不变": "Shift pitch without changing tempo or duration",
     "保持音高": "Keep pitch",
     "打开：只改变长度，音高不变": "On: changes length only, pitch stays",
     "总线效果": "Bus effects",
@@ -1083,6 +1250,194 @@ window.__ModuleLoader__.load({
     return data;
   }
 
+  // src/client/svc-settings.js
+  function SvcSettings({ onStatus }) {
+    const [state, setState] = (0, import_react2.useState)(null);
+    const [job, setJob] = (0, import_react2.useState)(null);
+    const [error, setError] = (0, import_react2.useState)("");
+    const [zip, setZip] = (0, import_react2.useState)("");
+    const [custom, setCustom] = (0, import_react2.useState)({ name: "", file: "", index: "", trusted: false });
+    const [waiting, setWaiting] = (0, import_react2.useState)(false);
+    const busy = waiting || job?.status === "running";
+    const fail2 = (e) => setError(e.message);
+    const refresh = () => api("/svc/status").then(setState).catch(fail2);
+    (0, import_react2.useEffect)(() => {
+      void refresh();
+      api("/jobs/active?kind=svc-install").then((r) => {
+        if (r.job) setJob(r.job);
+      }).catch(fail2);
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      if (job?.status !== "running") return;
+      const timer = setTimeout(async () => {
+        try {
+          const { job: next } = await api("/jobs?id=" + encodeURIComponent(job.id));
+          setJob(next);
+          if (next.status !== "running") {
+            if (next.status === "error") setError(next.error || "操作失败，请重试");
+            await refresh();
+          }
+        } catch (e) {
+          setJob(null);
+          fail2(e);
+        }
+      }, 900);
+      return () => clearTimeout(timer);
+    }, [job]);
+    async function run(body) {
+      setWaiting(true);
+      setError("");
+      try {
+        setJob((await api("/svc/manage", { method: "POST", body })).job);
+      } catch (e) {
+        if (e.status === 409) {
+          const active = await api("/jobs/active?kind=svc-install").catch(() => null);
+          if (active?.job) {
+            setJob(active.job);
+            return;
+          }
+        }
+        fail2(e);
+      } finally {
+        setWaiting(false);
+      }
+    }
+    const button = (text, body, confirmText) => h(Btn, { disabled: busy, onClick: () => {
+      if (!confirmText || window.confirm(confirmText)) void run(body);
+    } }, text);
+    const field2 = (key, placeholder) => h(TextInput, { value: custom[key], placeholder, onChange: (value) => setCustom({ ...custom, [key]: value }) });
+    const installed = state?.installed;
+    const voices = state?.voices ?? [];
+    const label = busy ? t("安装中") : !state ? error ? t("检测失败") : t("正在检测…") : !installed ? t("未安装") : voices.some((v) => v.available) ? t("已就绪") : voices.length ? t("文件缺失") : t("待装声线");
+    (0, import_react2.useEffect)(() => {
+      onStatus(label);
+    }, [label, onStatus]);
+    const versions = h(
+      "div",
+      { style: S.row },
+      button(installed ? t("重装 CPU 版") : t("安装 CPU 版"), { action: "install", accelerator: "cpu" }),
+      button(installed ? t("重装显卡版") : t("安装显卡版"), { action: "install", accelerator: "cuda" }),
+      installed && button(t("卸载环境"), { action: "uninstall" }, t("卸载换声环境和安装包？保留已装声线及工程成品。"))
+    );
+    const sizeHint = h("p", { style: S.desc }, t("预计下载 1–5 GB，建议预留 20 GB。无独立显卡可选 CPU 版。"));
+    const recommended = (state?.recommended ?? []).map((v) => {
+      const local = voices.find((x) => x.id === v.model);
+      return h(
+        "div",
+        { key: v.id, style: S.item },
+        h(
+          "div",
+          { style: S.row },
+          h("strong", { style: { flex: "1 1 120px" } }, v.name),
+          h("a", { href: v.url, target: "_blank", rel: "noreferrer", style: { color: C.accent } }, t("原始来源")),
+          local ? h(
+            "span",
+            { style: { ...S.chip, color: local.available ? C.good : C.warn } },
+            local.available ? t("已安装") : t("文件缺失")
+          ) : button(t("下载安装 · {0}", v.size), { action: "voice", voice: v.id })
+        ),
+        h("small", { style: S.desc }, v.description),
+        v.id === "sweet" && !local && h(
+          "details",
+          null,
+          h("summary", { style: { cursor: "pointer" } }, t("使用清甜原包")),
+          h(
+            "div",
+            { style: S.row },
+            h(TextInput, { value: zip, onChange: setZip, placeholder: t("演唱版 v1 原始 zip 完整路径") }),
+            zip.trim() && button(t("从本地安装"), { action: "voice", voice: v.id, file: zip.trim() })
+          )
+        )
+      );
+    });
+    return h(
+      import_react2.Fragment,
+      null,
+      error && h(Notice, { tone: "error" }, error),
+      job?.status === "running" && job.cancellable && h(Btn, { onClick: () => api("/svc/cancel", { method: "POST", body: { jobId: job.id } }).catch(fail2) }, t("取消安装")),
+      job?.status === "cancelled" && h(Notice, null, t("已取消，已下载的文件会保留。")),
+      busy && h(
+        "div",
+        { role: "status" },
+        job?.message || t("准备中…"),
+        job?.total ? " · " + bytes(job.received) + " / " + bytes(job.total) : ""
+      ),
+      !state && !error && h("p", { style: S.desc }, t("正在检测…")),
+      state && !installed && h(Card, { title: t("安装换声环境") }, versions, sizeHint),
+      voices.length > 0 && h(
+        Card,
+        { title: t("我的声线") },
+        ...voices.map((v) => h(
+          "div",
+          { key: v.id, style: S.row },
+          h(
+            "div",
+            { style: { flex: "1 1 140px", overflowWrap: "anywhere" } },
+            h("strong", null, v.name),
+            h("p", { style: S.desc }, v.available ? v.index ? t("含配套索引") : t("无索引") : t("文件缺失，请先移除记录再安装。"))
+          ),
+          button(t("移除"), { action: "remove", id: v.id }, t("移除「{0}」的本地副本？外部原文件和已有成品不受影响。", v.name))
+        )),
+        installed && voices.some((v) => v.available) && h("p", { style: S.desc }, t("在剪辑台的主唱轨道头点击「换声」即可试听。"))
+      ),
+      state && h(
+        "div",
+        { style: S.card },
+        voices.length ? h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("添加推荐声线")),
+          h("div", { style: { ...S.list, marginTop: 8 } }, recommended)
+        ) : h(import_react2.Fragment, null, h("strong", { style: S.cardTitle }, t("选择声线")), recommended),
+        h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("导入自定义声线")),
+          h(
+            "div",
+            { style: { ...S.list, marginTop: 8 } },
+            h("p", { style: S.desc }, t("先安装换声环境。仅支持带音高的 RVC v2 成品，索引需与声线配套。")),
+            field2("name", t("显示名称")),
+            field2("file", t("模型 .pth 完整路径")),
+            field2("index", t("配套 .index 完整路径（可选）")),
+            h(Switch, { checked: custom.trusted, label: t("我确认模型与索引来源可信"), onChange: (trusted) => setCustom({ ...custom, trusted }) }),
+            custom.trusted && button(t("导入副本"), { action: "voice", voice: "custom", ...custom })
+          )
+        )
+      ),
+      state && h(
+        "div",
+        { style: S.card },
+        installed && h(
+          "div",
+          { style: S.row },
+          h("strong", null, t("使用设备")),
+          h(Select, {
+            value: state.device,
+            title: t("换声设备"),
+            disabled: busy,
+            style: { width: "auto" },
+            options: [{ value: "auto", label: t("自动") }, { value: "cpu", label: "CPU" }, ...state.accelerator === "cuda" ? [{ value: "cuda", label: "NVIDIA CUDA" }] : []],
+            onChange: (device) => run({ action: "device", device })
+          })
+        ),
+        h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("环境管理")),
+          h(
+            "div",
+            { style: { ...S.list, marginTop: 8 } },
+            installed && h("strong", null, t("已安装") + " · " + state.accelerator.toUpperCase()),
+            installed && versions,
+            installed && sizeHint,
+            h("div", { style: S.mono }, state.downloads)
+          )
+        )
+      )
+    );
+  }
+
   // src/client/base-pack.js
   var BASE_PACK = {
     id: "BaseSFX",
@@ -1224,6 +1579,19 @@ window.__ModuleLoader__.load({
     "ample-bass-p-lite": "低音区音色有限",
     "ample-guitar-m-lite": "低音 E 弦不发声；效果音需按演奏法触发"
   };
+  function Fold({ title, desc, children }) {
+    return h(
+      "details",
+      { style: { ...S.card, display: "block" } },
+      h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, title),
+      h(
+        "div",
+        { style: { ...S.list, marginTop: 10 } },
+        desc && h("p", { style: S.desc }, desc),
+        children
+      )
+    );
+  }
   function FontsTab({ state, reload, notify }) {
     const [job, setJob] = (0, import_react2.useState)(null);
     const [busy, setBusy] = (0, import_react2.useState)("");
@@ -1636,8 +2004,8 @@ window.__ModuleLoader__.load({
       import_react2.Fragment,
       null,
       h(
-        Card,
-        { inline: true, title: t("音源介绍"), desc: t("音源分两类，按需选择，也可以都装。") },
+        "div",
+        { "aria-label": t("音源介绍") },
         h(
           "div",
           { style: S.grid2 },
@@ -1670,8 +2038,12 @@ window.__ModuleLoader__.load({
         {
           inline: true,
           title: t("推荐音源"),
-          desc: t("作者精选。既有通用音源，也有专攻一种乐器的特色音源。"),
-          right: h(Btn, { onClick: reload }, t("刷新"))
+          right: h(
+            "div",
+            { style: S.row },
+            !allRecommendedInstalled || showRecommended ? h(Btn, { onClick: () => setShowRecommended(!showRecommended) }, showRecommended ? t("收起") : t("查看全部")) : null,
+            h(Btn, { onClick: reload }, t("刷新"))
+          )
         },
         job ? h(
           "div",
@@ -1722,12 +2094,12 @@ window.__ModuleLoader__.load({
         fonts.rows.length === 0 && installedVst3.length === 0 ? h("p", { style: S.desc }, t("还没有安装任何音源。从上面的推荐里挑一套，或在下面按文件安装。")) : h("div", { style: S.list }, [...fonts.rows.map(renderFontRow), ...installedVst3.map(renderVst3Row)])
       ),
       h(
-        Card,
-        { inline: true, title: t("安装自定义音源"), desc: t("装 SF2 或 VST3 音源，按下面的方式操作。") },
+        Fold,
+        { title: t("安装自定义音源"), desc: t("导入音色文件，或扫描本机的虚拟乐器。") },
         h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("① 安装 SF2 音源")),
+          h("span", { style: S.cardTitle }, "SF2 / SF3 / DLS"),
           h(
             "div",
             { style: S.row },
@@ -1742,7 +2114,7 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("② 安装 VST3 音源")),
+          h("span", { style: S.cardTitle }, t("VST3 插件")),
           h(
             "div",
             { style: S.row },
@@ -1800,11 +2172,14 @@ window.__ModuleLoader__.load({
               );
             })
           ) : null
-        ),
+        )
+      ),
+      h(
+        Card,
+        { title: t("VST3 运行环境") },
         h(
           "div",
-          { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("③ VST3 运行时（VST3 音源渲染需要）")),
+          { style: S.list },
           runtime === null ? h("p", { style: S.desc }, t("正在检测…")) : runtime.ok === false ? h(Notice, { tone: "error" }, t("状态检测失败：{0}", runtime.error)) : h(
             import_react2.Fragment,
             null,
@@ -1824,17 +2199,22 @@ window.__ModuleLoader__.load({
               }, t("安装运行时"))
             ),
             h(
-              "div",
-              { style: S.row },
-              h("span", { style: S.label }, t("依赖")),
-              ...["pedalboard", "numpy", "mido"].map((name2) => h("span", {
-                key: name2,
-                style: {
-                  ...S.chip,
-                  borderColor: runtimeDeps[name2] ? C.good : C.border,
-                  color: runtimeDeps[name2] ? C.good : C.muted
-                }
-              }, name2))
+              "details",
+              null,
+              h("summary", { style: { ...S.desc, cursor: "pointer" } }, t("依赖检查")),
+              h(
+                "div",
+                { style: S.row },
+                h("span", { style: S.label }, t("依赖")),
+                ...["pedalboard", "numpy", "mido"].map((name2) => h("span", {
+                  key: name2,
+                  style: {
+                    ...S.chip,
+                    borderColor: runtimeDeps[name2] ? C.good : C.border,
+                    color: runtimeDeps[name2] ? C.good : C.muted
+                  }
+                }, name2))
+              )
             ),
             runtimeInstalled && !runtimeReady && !runtimeInstalling ? h("div", { style: S.desc }, t("运行时已装好，但依赖不全；点「安装运行时」补齐。")) : null,
             runtimeJob && runtimeJob.status !== "error" ? h(
@@ -1853,8 +2233,8 @@ window.__ModuleLoader__.load({
         )
       ),
       h(
-        Card,
-        { inline: true, title: t("音源目录"), desc: t("SF2 与 VST3 的存放位置。") },
+        Fold,
+        { title: t("音源目录") },
         h(
           "div",
           { style: S.item },
@@ -1864,8 +2244,7 @@ window.__ModuleLoader__.load({
             kindBadge("sf2"),
             h("span", { style: { fontWeight: 600 } }, t("SF2 音源库"))
           ),
-          h("div", { style: S.mono }, fonts.directories.join("\n")),
-          h("div", { style: S.desc }, t("整台机器共用这一个音源库；环境变量 ANYAUDIO_FONTS 可以追加目录。")),
+          h("div", { style: { ...S.mono, whiteSpace: "pre-wrap" } }, fonts.directories.join("\n")),
           // "默认音源" used to show the path a render would land on, which is the
           // fallback when nothing was chosen. Naming both makes "did I set one?"
           // answerable from this page (improvement plan 04).
@@ -1971,10 +2350,10 @@ window.__ModuleLoader__.load({
     };
     return h(
       Card,
-      { title: t("配音（TTS）"), desc: t("给视频配旁白。") },
+      { title: t("配音（TTS）") },
       h(
         "div",
-        { style: S.row },
+        { style: S.grid2 },
         h(
           Field,
           { label: t("引擎") },
@@ -1983,11 +2362,7 @@ window.__ModuleLoader__.load({
             onChange: (value) => set("provider", value),
             options: engines.map((item) => ({ value: item.id, label: item.label }))
           })
-        )
-      ),
-      h(
-        "div",
-        { style: S.row },
+        ),
         h(
           Field,
           { label: t("音色") },
@@ -2015,14 +2390,11 @@ window.__ModuleLoader__.load({
         state.tts.mimoConfigured ? h(Btn, { disabled: busy === "key", onClick: clearKey }, t("删除")) : null
       ) : null,
       h(
-        "div",
-        { style: S.grid2 },
+        Fold,
+        { title: t("更多设置") },
         provider === "edge" ? h(
           import_react2.Fragment,
           null,
-          h(Field, { label: t("语速"), hint: t("例如 -12%（负数更慢）") }, h(TextInput, { value: form.edge.rate, onChange: (value) => set("edge.rate", value) })),
-          h(Field, { label: t("音高"), hint: t("例如 -3Hz") }, h(TextInput, { value: form.edge.pitch, onChange: (value) => set("edge.pitch", value) })),
-          h(Field, { label: t("音量"), hint: t("通常保持 +0%") }, h(TextInput, { value: form.edge.volume, onChange: (value) => set("edge.volume", value) })),
           h(Field, { label: t("代理（可选）"), hint: t("国内网络必要时填 http://127.0.0.1:7890") }, h(TextInput, { value: form.edge.proxy, onChange: (value) => set("edge.proxy", value) }))
         ) : provider === "deepseek" ? h(
           import_react2.Fragment,
@@ -2069,9 +2441,12 @@ window.__ModuleLoader__.load({
     );
   }
   function SingingTab({ state, reload, notify }) {
+    const [route, setRoute] = (0, import_react2.useState)("svs");
+    const [conversion, setConversion] = (0, import_react2.useState)(null);
     const [form, setForm] = (0, import_react2.useState)(() => state?.config?.singing ? JSON.parse(JSON.stringify(state.config.singing)) : null);
     const [status, setStatus] = (0, import_react2.useState)(null);
     const [voices, setVoices] = (0, import_react2.useState)([]);
+    const [voiceError, setVoiceError] = (0, import_react2.useState)("");
     const [job, setJob] = (0, import_react2.useState)(null);
     const [gpuStatus, setGpuStatus] = (0, import_react2.useState)(null);
     const [gpuJob, setGpuJob] = (0, import_react2.useState)(null);
@@ -2089,8 +2464,9 @@ window.__ModuleLoader__.load({
       try {
         const data = await api("/singing/voices");
         setVoices(data.voices ?? []);
-      } catch {
-        setVoices([]);
+        setVoiceError("");
+      } catch (error) {
+        setVoiceError(error.message);
       }
     }, []);
     const loadGpuStatus = (0, import_react2.useCallback)(async () => {
@@ -2215,12 +2591,10 @@ window.__ModuleLoader__.load({
       if (!path) return;
       setBusy("zip");
       try {
-        const result = await installVoicebankZip(path);
+        await installVoicebankZip(path);
         notify(t("声库已安装，刷新后即可选用"));
         setZipPath("");
-        const fresh = await loadStatus();
-        if (earsStatusStale(fresh)) notify(t("宿主仍在用安装前的耳朵代码：重启一次 DSH 后再看这一页。"), "error");
-        await loadVoices();
+        await Promise.all([loadStatus(), loadVoices()]);
         await reload();
       } catch (error) {
         notify(t("声库 zip 安装失败：{0}", error.message), "error");
@@ -2230,13 +2604,20 @@ window.__ModuleLoader__.load({
     }
     const installing = Boolean(job && job.status === "running");
     const percent = job && job.total ? job.received / job.total * 100 : 0;
-    const ready = Boolean(status?.ready);
     const runtimeInstalled = Boolean(status?.runtime?.installed);
-    const parts = status?.ok ? [
-      { label: t("运行环境"), ok: Boolean(status.runtime?.installed), detail: status.runtime?.version ? t("版本：{0}", status.runtime.version) : "" },
-      { label: t("声库"), ok: Boolean(status.voicebank?.installed), detail: status.voicebank?.name ?? "" },
-      { label: t("声码器"), ok: Boolean(status.vocoder?.installed), detail: "" }
-    ] : [];
+    const selected = voices.find((v) => v.name === form.voicebank);
+    const bundled = status?.voicebank;
+    const bundledInstalled = bundled?.installed || voices.some((v) => v.name === bundled?.name);
+    const usingBundled = !form.voicebank || form.voicebank === bundled?.name;
+    const bankInstalled = usingBundled ? bundledInstalled : Boolean(selected);
+    const vocoder = usingBundled ? status?.vocoder?.installed : selected?.vocoderInstalled;
+    const unknownVocoder = bankInstalled && vocoder == null;
+    const ready = usingBundled ? Boolean(status?.ready) : !voiceError && runtimeInstalled && vocoder === true;
+    const parts = [
+      { label: t("运行环境"), ok: runtimeInstalled, detail: status?.runtime?.version },
+      { label: t("声库"), ok: bankInstalled, detail: form.voicebank },
+      { label: t("声码器"), ok: vocoder, unknown: unknownVocoder, detail: !bankInstalled && status?.vocoder?.staged ? t("安装包已备好") : "" }
+    ];
     const voiceOptions = [...new Set([form.voicebank, ...voices.map((voice) => voice.name)].filter(Boolean))];
     const gpuInstalled = Boolean(gpuStatus?.ok && gpuStatus.installed);
     const gpuInstalling = Boolean(gpuJob && gpuJob.status === "running");
@@ -2246,127 +2627,200 @@ window.__ModuleLoader__.load({
       { value: "cpu", label: "CPU" },
       { value: "cuda", label: t("显卡（CUDA）") }
     ];
+    const singingState = installing || gpuInstalling || busy === "zip" ? t("安装中") : !status ? t("正在检测…") : !status.ok || !usingBundled && voiceError ? t("检测失败") : ready ? t("已就绪") : !runtimeInstalled ? t("未安装") : !bankInstalled ? t("待装声库") : vocoder === false ? t("缺少声码器") : t("待检查");
+    function routeCard(id, title, description, label) {
+      const active = route === id;
+      return h(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": active,
+          onClick: () => setRoute(id),
+          style: {
+            ...S.card,
+            textAlign: "left",
+            minWidth: 0,
+            gap: 5,
+            cursor: "pointer",
+            color: "inherit",
+            background: active ? "rgba(79,124,255,0.11)" : C.softer,
+            borderColor: active ? C.accent : C.border
+          }
+        },
+        h("span", { style: S.cardTitle }, title),
+        h("span", { style: { ...S.desc, flex: 1 } }, description),
+        h("span", { style: {
+          ...S.chip,
+          alignSelf: "flex-start",
+          marginTop: 4,
+          ...label === t("已就绪") ? { color: C.good, borderColor: C.good } : {}
+        } }, label)
+      );
+    }
     return h(
       import_react2.Fragment,
       null,
       h(
-        Card,
-        { title: t("引擎状态"), desc: t("本地歌声合成需要先装好运行环境、声库和声码器。") },
-        status?.ok ? h(
-          import_react2.Fragment,
-          null,
+        "div",
+        { style: { ...S.grid2, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } },
+        routeCard("svs", t("原创路线 · SVS"), t("用歌词和旋律生成歌声，也能改词重唱。"), singingState),
+        routeCard("svc", t("翻唱路线 · SVC"), t("保留原来的演唱和咬字，换个音色。"), conversion || t("正在检测…"))
+      ),
+      h("p", { style: S.desc }, route === "svs" ? t("可以让助手写词谱曲，也可以用「耳朵」从歌曲中提取旋律。") : t("已有清唱可直接换声。完整歌曲先用「耳朵」分离人声。")),
+      // Keep both panels mounted while switching views, including any running jobs.
+      h(
+        "div",
+        { style: { ...S.list, display: route === "svc" ? "flex" : "none" } },
+        h(SvcSettings, { onStatus: setConversion })
+      ),
+      h(
+        "div",
+        { style: { ...S.list, display: route === "svs" ? "flex" : "none" } },
+        status?.error && h(Notice, { tone: "error" }, t("状态检测失败：{0}", status.error)),
+        voiceError && h(
+          Notice,
+          { tone: "error" },
+          t("状态检测失败：{0}", voiceError),
+          h(Btn, { onClick: loadVoices }, t("重试"))
+        ),
+        status?.ok && !voiceError && unknownVocoder && h(
+          Notice,
+          { tone: "warn" },
+          t("宿主没有提供该声库的声码器状态。请重新加载宿主后检查，无需重复安装。")
+        ),
+        status?.ok && !voiceError && bankInstalled && vocoder === false && h(
+          Notice,
+          { tone: "warn" },
+          t("当前声库缺少声码器，无法直接覆盖安装。请检查声库目录或选择其他声库。"),
+          h("div", { style: S.mono }, selected?.path || bundled?.path)
+        ),
+        runtimeInstalled && !bankInstalled && !installing && h("span", {
+          style: { ...S.chip, alignSelf: "flex-start", color: C.good }
+        }, t("运行环境已安装")),
+        (!runtimeInstalled || installing || job?.status === "error") && h(
+          Card,
+          { title: t("第一步：安装唱歌环境"), desc: t("同时准备声码器，安装期间可以关闭设置。") },
           h(
             "div",
             { style: S.row },
-            ...parts.map((part) => h(
-              "span",
-              { key: part.label, style: S.chip },
-              `${part.label}：${part.ok ? t("已安装") : t("未安装")}${part.detail ? ` ${part.detail}` : ""}`
-            ))
+            h(Btn, {
+              kind: "primary",
+              disabled: runtimeInstalled || installing || busy === "install",
+              onClick: install
+            }, runtimeInstalled ? t("运行环境已安装") : t("安装"))
           ),
-          h("div", { style: S.desc }, ready ? t("唱歌环境已就绪") : t("唱歌环境尚未就绪"))
-        ) : h("p", { style: S.desc }, status?.error ? t("状态检测失败：{0}", status.error) : t("正在检测…"))
-      ),
-      h(
-        Card,
-        { title: t("第一步：安装唱歌环境"), desc: t("安装运行环境与依赖；声库请在下一步自行下载并安装。") },
-        h(
-          "div",
-          { style: S.row },
-          h(Btn, {
-            kind: "primary",
-            disabled: runtimeInstalled || installing || busy === "install",
-            onClick: install
-          }, runtimeInstalled ? t("运行环境已安装") : t("安装"))
-        ),
-        job ? h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: 4 } },
-          h(
-            "div",
-            { style: { ...S.row, justifyContent: "space-between" } },
-            h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")}${job.total ? ` ${Math.round(percent)}%` : ""}${job.message ? ` · ${job.message}` : ""}` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job))),
-            job.total ? h("span", { style: S.mono }, `${bytes(job.received)} / ${bytes(job.total)}`) : null
-          ),
-          h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
-        ) : null
-      ),
-      h(
-        Card,
-        { title: t("第二步：下载声库包"), desc: t("国外用 GitHub，国内用百度网盘或夸克网盘。三处都是同一个官方原包：下好后到第三步选本地文件安装。") },
-        h(VoicebankDownloadLinks, { sources: voicebankSources })
-      ),
-      h(
-        Card,
-        { title: t("第三步：安装声库包"), desc: t("填一个下载好的官方 .zip 文件的完整路径（绝对路径）。") },
-        h(
-          "div",
-          { style: S.row },
-          h(TextInput, { value: zipPath, onChange: setZipPath, placeholder: t("粘贴声库 zip 的完整路径") }),
-          h(Btn, {
-            kind: "primary",
-            disabled: !zipPath.trim() || busy === "zip" || installing,
-            onClick: installZip
-          }, busy === "zip" ? t("正在安装声库…") : t("安装 zip"))
-        )
-      ),
-      h(
-        Card,
-        { title: t("选声库"), desc: t("列出这台机器上已装的声库；工具调用里显式写的声库优先。") },
-        h(
-          "div",
-          { style: S.row },
-          h(
-            Field,
-            { label: t("声库") },
-            h(Select, {
-              value: form.voicebank,
-              onChange: (value) => void save({ voicebank: value }),
-              options: voiceOptions.map((name2) => ({ value: name2, label: name2 }))
-            })
-          )
-        )
-      ),
-      h(
-        Card,
-        { title: t("选设备"), desc: t("装好显卡组件后，「自动」和「显卡」都走显卡，只有「CPU」走 CPU；设备变更会重启唱歌进程。") },
-        h(
-          "div",
-          { style: S.row },
-          h(
-            Field,
-            { label: t("推理设备") },
-            h(Select, {
-              value: form.device,
-              onChange: (value) => void chooseDevice(value),
-              options: devices
-            })
-          )
-        ),
-        h(
-          "div",
-          { style: S.row },
-          h("span", { style: S.label }, t("显卡组件")),
-          h("span", { style: S.chip }, gpuInstalling ? t("安装中") : gpuInstalled ? t("已安装") : t("未安装")),
-          gpuStatus?.ok && gpuStatus.version ? h("span", { style: S.mono }, t("版本：{0}", gpuStatus.version)) : null
-        ),
-        gpuInstalled ? h("div", { style: S.desc }, t("「自动」和「显卡」都走显卡，「CPU」仍走 CPU。")) : h("div", { style: S.desc }, t("未装显卡组件时，无论选什么，实际都按 CPU 运行。")),
-        gpuInstalling ? h(
-          import_react2.Fragment,
-          null,
-          h("div", { style: S.desc }, t("显卡组件安装中，当前按 CPU 运行。")),
-          h(
+          job ? h(
             "div",
             { style: { display: "flex", flexDirection: "column", gap: 4 } },
             h(
               "div",
               { style: { ...S.row, justifyContent: "space-between" } },
-              h("span", { style: S.label }, `${t("正在安装")}${gpuJob.total ? ` ${Math.round(gpuPercent)}%` : ""}${gpuJob.message ? ` · ${gpuJob.message}` : ""}`),
-              gpuJob.total ? h("span", { style: S.mono }, `${bytes(gpuJob.received)} / ${bytes(gpuJob.total)}`) : null
+              h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")}${job.total ? ` ${Math.round(percent)}%` : ""}${job.message ? ` · ${job.message}` : ""}` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job))),
+              job.total ? h("span", { style: S.mono }, `${bytes(job.received)} / ${bytes(job.total)}`) : null
             ),
-            h("div", { style: S.bar }, h("div", { style: S.barFill(gpuPercent) }))
+            h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
+          ) : null
+        ),
+        !bundledInstalled && h(
+          Card,
+          { title: ready ? t("下载绮萱") : t("第二步：下载声库包"), desc: t("绮萱支持中英文。任选一个来源，下载后无需解压。") },
+          h(VoicebankDownloadLinks, { sources: voicebankSources })
+        ),
+        h(
+          ready ? Fold : Card,
+          {
+            title: ready || bundledInstalled ? t("添加声库") : t("第三步：安装声库包"),
+            desc: t("先安装唱歌环境，再粘贴本地声库压缩包的完整路径。")
+          },
+          h(
+            "div",
+            { style: S.row },
+            h(TextInput, { value: zipPath, onChange: setZipPath, placeholder: t("粘贴声库 zip 的完整路径") }),
+            h(Btn, {
+              kind: "primary",
+              disabled: !zipPath.trim() || busy === "zip" || installing,
+              onClick: installZip
+            }, busy === "zip" ? t("正在安装声库…") : t("安装 zip"))
           )
-        ) : null
+        ),
+        h(
+          voices.length ? Card : Fold,
+          { title: t("默认声库") },
+          h(
+            "div",
+            { style: S.row },
+            h(
+              Field,
+              { label: t("声库") },
+              h(Select, {
+                value: form.voicebank,
+                onChange: (value) => void save({ voicebank: value }),
+                options: voiceOptions.map((name2) => ({ value: name2, label: name2 === bundled?.name ? t("绮萱 · {0}", name2) : name2 }))
+              })
+            )
+          )
+        ),
+        h(
+          runtimeInstalled || gpuInstalling ? Card : Fold,
+          { title: t("使用设备") },
+          h(
+            "div",
+            { style: S.row },
+            h(
+              Field,
+              { label: t("推理设备") },
+              h(Select, {
+                value: form.device,
+                onChange: (value) => void chooseDevice(value),
+                options: devices
+              })
+            )
+          ),
+          h(
+            "div",
+            { style: S.row },
+            h("span", { style: S.label }, t("显卡组件")),
+            h("span", { style: S.chip }, gpuInstalling ? t("安装中") : gpuInstalled ? t("已安装") : t("未安装")),
+            gpuStatus?.ok && gpuStatus.version ? h("span", { style: S.mono }, t("版本：{0}", gpuStatus.version)) : null
+          ),
+          gpuInstalled ? h("div", { style: S.desc }, t("「自动」和「显卡」都走显卡，「CPU」仍走 CPU。")) : h("div", { style: S.desc }, t("未装显卡组件时，无论选什么，实际都按 CPU 运行。")),
+          gpuInstalling ? h(
+            import_react2.Fragment,
+            null,
+            h("div", { style: S.desc }, t("显卡组件安装中，当前按 CPU 运行。")),
+            h(
+              "div",
+              { style: { display: "flex", flexDirection: "column", gap: 4 } },
+              h(
+                "div",
+                { style: { ...S.row, justifyContent: "space-between" } },
+                h("span", { style: S.label }, `${t("正在安装")}${gpuJob.total ? ` ${Math.round(gpuPercent)}%` : ""}${gpuJob.message ? ` · ${gpuJob.message}` : ""}`),
+                gpuJob.total ? h("span", { style: S.mono }, `${bytes(gpuJob.received)} / ${bytes(gpuJob.total)}`) : null
+              ),
+              h("div", { style: S.bar }, h("div", { style: S.barFill(gpuPercent) }))
+            )
+          ) : null
+        ),
+        h(
+          Fold,
+          { title: t("环境管理") },
+          ...parts.map((part) => h(
+            "div",
+            { key: part.label, style: S.row },
+            h("span", null, part.label),
+            h(
+              "span",
+              { style: { ...S.chip, color: part.ok ? C.good : C.muted } },
+              !status?.ok ? singingState : part.unknown ? t("待检查") : part.ok ? t("已安装") : t("未安装")
+            ),
+            part.detail && h("span", { style: { ...S.desc, overflowWrap: "anywhere" } }, part.detail)
+          ))
+        )
+      ),
+      h(
+        Fold,
+        { title: t("翻唱需要安装哪些功能？") },
+        h("p", { style: S.desc }, t("只换音色用 SVC。改词或改旋律用 SVS，缺少歌谱时可用「耳朵」分离人声、识谱和听写。重编伴奏再安装音源。"))
       )
     );
   }
@@ -3138,11 +3592,8 @@ window.__ModuleLoader__.load({
         job.status !== "cancelled" ? h("div", { style: S.bar }, h("div", { style: S.barFill(percent ?? (job.status === "done" ? 100 : 0)) })) : null
       ) : null,
       h(
-        Card,
-        {
-          title: t("听写与识别"),
-          desc: t("听写按语言各用一个模型：中文走 FunASR，英文走 Whisper Medium（达标配置）。指定语言能减少自动判断的误差；旧的 Whisper small 只会作为兼容兜底，不算达标。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。")
-        },
+        Fold,
+        { title: t("听写与性能"), desc: t("中文使用 FunASR，英文使用 Whisper Medium。") },
         h(
           "div",
           { style: S.row },
@@ -3217,8 +3668,8 @@ window.__ModuleLoader__.load({
       }
     }
     return h(
-      Card,
-      { title: t("混音与输出"), desc: t("这些是工具没写参数时采用的默认值；工具调用里显式写的参数永远优先。") },
+      Fold,
+      { title: t("音乐与输出"), desc: t("生成音乐时，助手未单独指定的选项会使用这里的默认值。") },
       h(
         "div",
         { style: S.grid2 },
@@ -3348,7 +3799,7 @@ window.__ModuleLoader__.load({
       ),
       h(
         Card,
-        { title: t("已安装"), desc: t("打开「优先」的包，名字会直接列在 catalog 里；其余包用 search 检索。") },
+        { title: t("已安装"), desc: t("优先包中的音效会直接列给助手，其他音效仍可搜索。") },
         error ? h(Notice, { tone: "error" }, error) : !packs ? h("p", { style: S.desc }, t("正在读取音效包…")) : packs.length === 0 ? h("p", { style: S.desc }, t("还没有安装任何音效包。把包目录的路径填在下面安装。")) : h("div", { style: S.list }, packs.map((pack) => {
           const open = Boolean(openDetails[pack.id]);
           return h(
@@ -3383,8 +3834,8 @@ window.__ModuleLoader__.load({
       h(
         Card,
         {
-          title: t("安装音效包"),
-          desc: t("填一个音效包文件夹的路径。"),
+          title: t("安装自定义音效包"),
+          desc: t("粘贴解压后的 BaseSFX 文件夹路径，或添加自己的音效文件夹。"),
           right: h(HelpTip, { text: t("文件夹里按 FOL（动效）/ AMB（环境音）/ DSN（设计音效）分三个子目录，音频文件直接放进去就行。\n\n三个子目录可以只有一部分。如果一个都没有，文件夹里的音频会全部当作动效。\n\n不需要准备任何清单文件，安装时会自动识别。") })
         },
         h(
@@ -3406,8 +3857,8 @@ window.__ModuleLoader__.load({
         ) : null
       ),
       h(
-        Card,
-        { title: t("音效包目录"), desc: t("整台机器共用这一个音效库；装一次，所有工程共用。") },
+        Fold,
+        { title: t("音效包目录") },
         h("div", { style: S.mono }, root || t("正在读取…"))
       )
     );
@@ -3490,9 +3941,10 @@ window.__ModuleLoader__.load({
       import_react2.Fragment,
       null,
       h(ToolSwitches, { state, reload, notify }),
+      h(MixTab, { key: JSON.stringify([state.config.music, state.config.output]), state, reload, notify }),
       h(
-        Card,
-        { title: t("高级：原始配置"), desc: t("整个配置文件就是这一份 JSON，机器上所有 profile 共用。未知字段会在保存时被丢弃。") },
+        Fold,
+        { title: t("原始配置"), desc: t("整个配置文件就是这一份 JSON，机器上所有 profile 共用。未知字段会在保存时被丢弃。") },
         h("textarea", { value: text, onChange: (event) => setText(event.target.value), rows: 18, style: { ...S.input, resize: "vertical", fontFamily: "ui-monospace, Consolas, monospace", fontSize: 12 } }),
         h(
           "div",
@@ -3500,11 +3952,6 @@ window.__ModuleLoader__.load({
           h(Btn, { kind: "primary", disabled: busy === "save", onClick: save }, t("保存")),
           h(Btn, { onClick: () => setText(JSON.stringify(state.config, null, 2)) }, t("重新载入"))
         )
-      ),
-      h(
-        Card,
-        { title: t("音源搜索目录") },
-        h("div", { style: S.mono }, state.fonts.directories.join("\n"))
       ),
       h(
         Card,
@@ -3549,15 +3996,6 @@ window.__ModuleLoader__.load({
     (0, import_react2.useEffect)(() => {
       reload();
     }, [reload]);
-    const tabs = (0, import_react2.useMemo)(() => [
-      { id: "sources", label: t("音源"), render: () => h(FontsTab, { state, reload, notify }) },
-      { id: "fxlib", label: t("音效"), render: () => h(FxLibTab, { state, reload, notify }) },
-      { id: "tts", label: t("配音"), render: () => h(TtsTab, { state, reload, notify }) },
-      { id: "singing", label: t("唱歌"), render: () => h(SingingTab, { state, reload, notify }) },
-      { id: "ears", label: t("耳朵"), render: () => h(EarsTab, { state, reload, notify }) },
-      { id: "mix", label: t("混音"), render: () => h(MixTab, { state, reload, notify }) },
-      { id: "advanced", label: t("高级"), render: () => h(AdvancedTab, { state, reload, notify }) }
-    ], [state, reload, notify]);
     if (error) {
       return h(
         "div",
@@ -3571,6 +4009,14 @@ window.__ModuleLoader__.load({
     setLanguagePreference(state.config?.ui?.language || "auto");
     setLanguage(detectLanguage(state.config));
     if (language() === "en") document.documentElement.lang = "en";
+    const tabs = [
+      { id: "sources", label: t("音源"), render: () => h(FontsTab, { state, reload, notify }) },
+      { id: "fxlib", label: t("音效"), render: () => h(FxLibTab, { state, reload, notify }) },
+      { id: "tts", label: t("配音"), render: () => h(TtsTab, { state, reload, notify }) },
+      { id: "singing", label: t("唱歌"), render: () => h(SingingTab, { state, reload, notify }) },
+      { id: "ears", label: t("耳朵"), render: () => h(EarsTab, { state, reload, notify }) },
+      { id: "advanced", label: t("高级"), render: () => h(AdvancedTab, { state, reload, notify }) }
+    ];
     async function saveLanguage(value) {
       try {
         await api("/config", { method: "POST", body: { patch: { ui: { language: value } } } });
@@ -3610,7 +4056,22 @@ window.__ModuleLoader__.load({
         h("span", { style: { flex: 1 } }),
         h(SponsorStrip)
       ),
-      h("div", { style: S.tabs }, tabs.map((item) => h("button", { key: item.id, type: "button", onClick: () => setTab(item.id), style: S.tab(item.id === tab) }, item.label))),
+      h("div", { style: S.tabs }, tabs.map((item) => h("button", {
+        key: item.id,
+        type: "button",
+        onClick: () => setTab(item.id),
+        "aria-pressed": item === active,
+        style: {
+          ...S.tab(item === active),
+          flex: "1 0 auto",
+          padding: "8px 5px",
+          fontSize: 14,
+          border: 0,
+          borderRadius: 0,
+          background: "transparent",
+          borderBottom: "2px solid " + (item === active ? C.accent : "transparent")
+        }
+      }, item.label))),
       active.render(),
       toast ? h("div", { style: { position: "sticky", bottom: 8, zIndex: 5 } }, h(Notice, { tone: toast.tone === "error" ? "error" : "info" }, toast.message)) : null
     );
@@ -3618,7 +4079,7 @@ window.__ModuleLoader__.load({
 
   // src/client/onboarding.js
   var import_react_dom = __require("react-dom");
-  var ONBOARDING_VERSION = 4;
+  var ONBOARDING_VERSION = 5;
   var ONBOARDING_STEPS = 7;
   var primed = null;
   function primeOnboardingConfig(config) {
@@ -3643,69 +4104,177 @@ window.__ModuleLoader__.load({
     padding: 20
   };
   var HERO = `${API}/assets/hero.webp`;
-  function dialogStyle(surface) {
-    return {
-      width: "min(520px, 100%)",
-      maxHeight: "calc(100vh - 40px)",
-      overflow: "auto",
-      background: `var(--dsw-alias-bg-layer-2, ${surface})`,
-      border: `1px solid var(--dsw-alias-border-l2, ${C.border})`,
-      borderRadius: 12,
-      boxShadow: "0 18px 48px rgba(0,0,0,0.35)",
-      fontSize: 13,
-      lineHeight: 1.6
-    };
+  var column = { display: "flex", flexDirection: "column", gap: 10 };
+  var small = { ...S.desc, fontSize: 13 };
+  var icons = {
+    2: "M9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    3: "M2 12h4l3-8 5 16 3-8h5",
+    4: "M8 6a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8",
+    7: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M8 12l3 3 5-6"
+  };
+  function Emblem({ step }) {
+    const wave = (reverse) => h(
+      "span",
+      { style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 3,
+        opacity: 0.55,
+        transform: reverse ? "scaleX(-1)" : void 0
+      } },
+      ...[3, 6, 10, 6, 14, 23, 12, 7, 19, 30, 14, 22, 9, 5].map((height, key) => h("i", { key, style: { width: 3, height, borderRadius: 3, background: "currentColor" } }))
+    );
+    return h(
+      "div",
+      { "aria-hidden": true, style: { ...S.row, justifyContent: "center", color: C.accent, marginBottom: 6 } },
+      wave(false),
+      h("svg", {
+        width: 38,
+        height: 38,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.7,
+        strokeLinecap: "round",
+        strokeLinejoin: "round"
+      }, h("path", { d: icons[step] })),
+      wave(true)
+    );
   }
-  function Modal({ title, step, hero, children, onClose }) {
+  function Modal({ title, step, hero, children, onClose, onNext }) {
     const surface = useSurface();
+    const panel = (0, import_react2.useRef)(null);
+    const body = (0, import_react2.useRef)(null);
     (0, import_react2.useEffect)(() => {
-      if (typeof document === "undefined") return void 0;
       const root = document.getElementById("root");
-      const previous = root ? root.inert : void 0;
+      const previous = root?.inert;
+      const focus = document.activeElement;
       if (root) root.inert = true;
-      const onKey = (event) => {
-        if (event.key === "Escape") onClose();
-      };
-      document.addEventListener("keydown", onKey);
+      panel.current?.focus({ preventScroll: true });
       return () => {
         if (root) root.inert = previous;
-        document.removeEventListener("keydown", onKey);
+        if (focus?.isConnected) focus.focus?.({ preventScroll: true });
       };
-    }, [onClose]);
-    if (typeof document === "undefined") return null;
-    return (0, import_react_dom.createPortal)(
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      body.current.scrollTop = 0;
+    }, [step]);
+    function keys(event) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls2 = [...panel.current.querySelectorAll("button:enabled, input:enabled, select:enabled, a[href]")];
+      const first = controls2[0], last = controls2.at(-1);
+      if (event.shiftKey && (event.target === first || event.target === panel.current)) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && event.target === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+    const inset = "clamp(12px, 4vw, 22px)";
+    const compact = !!icons[step];
+    return (0, import_react_dom.createPortal)(h(
+      "div",
+      {
+        style: { ...OVERLAY, padding: 12, boxSizing: "border-box" },
+        onMouseDown: (e) => {
+          if (e.target === e.currentTarget) onClose();
+        }
+      },
       h(
         "div",
         {
-          style: OVERLAY,
-          onMouseDown: (event) => {
-            if (event.target === event.currentTarget) onClose();
+          ref: panel,
+          role: "dialog",
+          tabIndex: -1,
+          "aria-modal": true,
+          "aria-label": title,
+          onKeyDown: keys,
+          style: {
+            ...column,
+            gap: 0,
+            boxSizing: "border-box",
+            width: "min(568px, 100%)",
+            height: "min(460px, 100%)",
+            overflow: "hidden",
+            outline: "none",
+            fontSize: 13,
+            lineHeight: 1.6,
+            borderRadius: 12,
+            background: "var(--dsw-alias-bg-layer-2, " + surface + ")",
+            boxShadow: "0 18px 48px rgba(0,0,0,.35)",
+            border: "1px solid var(--dsw-alias-border-l2, " + C.border + ")"
           }
         },
         h(
           "div",
-          { style: dialogStyle(surface), role: "dialog", "aria-modal": "true", "aria-label": title },
-          hero ? h("img", { src: hero, alt: "", style: { width: "100%", display: "block" } }) : null,
+          { style: { ...column, flexShrink: 0, padding: "14px " + inset + " 0" } },
           h(
             "div",
-            { style: { padding: "20px 22px", display: "flex", flexDirection: "column", gap: 12 } },
-            h(
-              "div",
-              { style: { display: "flex", alignItems: "baseline", gap: 8 } },
-              // The banner already carries the wordmark, so the title would be the
-              // same word twice in a row.
-              hero ? null : h("span", { style: { fontSize: 16, fontWeight: 600 } }, title),
-              h("span", { style: { ...S.mono, marginLeft: "auto" } }, `${step} / ${ONBOARDING_STEPS}`)
-            ),
+            { style: { ...S.row, justifyContent: "space-between" } },
+            h("strong", { style: { fontSize: 16 } }, hero ? t("欢迎使用") : title),
+            h("span", { style: S.mono }, `${step} / ${ONBOARDING_STEPS}`)
+          ),
+          h(
+            "div",
+            { style: { display: "flex", gap: 4 }, "aria-hidden": true },
+            ...Array.from({ length: ONBOARDING_STEPS }, (_, i) => h("i", { key: i, style: {
+              flex: 1,
+              height: 3,
+              borderRadius: 3,
+              background: i < step ? C.accent : C.soft
+            } }))
+          )
+        ),
+        h(
+          "div",
+          { ref: body, style: { flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", overflowWrap: "anywhere" } },
+          hero && h("img", { src: hero, alt: "AnyAudio", style: { width: "100%", display: "block", marginTop: 12, maxHeight: "min(214px, 36vh)", objectFit: "cover" } }),
+          h(
+            "div",
+            { style: {
+              ...column,
+              padding: "14px " + inset,
+              boxSizing: "border-box",
+              minHeight: compact ? "100%" : void 0,
+              justifyContent: compact ? "center" : void 0,
+              gap: compact ? 15 : 10
+            } },
+            compact && h(Emblem, { step }),
             children
           )
+        ),
+        h(
+          "div",
+          { style: { ...S.row, flexShrink: 0, padding: "12px " + inset, borderTop: "1px solid " + C.border } },
+          step < ONBOARDING_STEPS && h(Btn, { onClick: onClose, style: { border: 0, paddingLeft: 0 } }, t("跳过引导")),
+          h(
+            Btn,
+            { kind: "primary", style: { marginLeft: "auto", minWidth: 84, height: 32 }, onClick: onNext || onClose },
+            step === ONBOARDING_STEPS ? t("开始使用") : t("下一步")
+          )
         )
-      ),
-      document.body
-    );
+      )
+    ), document.body);
   }
-  function Actions({ children }) {
-    return h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 4, flexWrap: "wrap" } }, children);
+  function Progress({ job }) {
+    if (!job) return null;
+    if (job.status === "error") return h(Notice, { tone: "error" }, jobFailure(job));
+    if (job.status === "cancelled") return h(Notice, null, t("已取消，已下载的文件会保留。"));
+    if (job.status !== "running") return null;
+    const percent = job.total ? Math.round(100 * job.received / job.total) : null;
+    return h(
+      "div",
+      { role: "status", style: S.desc },
+      t("后台安装中，可直接进入下一步。"),
+      percent != null && " " + percent + "%",
+      percent != null && h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
+    );
   }
   function NarrationStep({ tts, engine, note, busy, keyInput, onPick, onKeyInput, onSaveKey, onClose, onNext }) {
     const engines = tts?.providers ?? [];
@@ -3713,7 +4282,7 @@ window.__ModuleLoader__.load({
     const deepseekReady = Boolean(tts?.deepseekConfigured);
     return h(
       Modal,
-      { title: t("配音引擎"), step: 4, onClose },
+      { title: t("配音引擎"), step: 4, onClose, onNext },
       h("p", { style: S.desc }, t("给视频或有声书配旁白的引擎。")),
       engines.length ? h(Select, {
         value: engine,
@@ -3733,64 +4302,117 @@ window.__ModuleLoader__.load({
           h(Btn, { kind: "primary", disabled: !String(keyInput ?? "").trim() || busy === "key", onClick: onSaveKey }, t("保存"))
         )
       ) : null,
-      note ? h(Notice, null, note) : null,
-      h(
-        Actions,
-        null,
-        h(Btn, { onClick: onNext }, t("下一步"))
-      )
+      note ? h(Notice, null, note) : null
     );
   }
-  function SingingStep({ status, job, note, busy, sources, onInstall, onClose, onNext }) {
-    const ready = Boolean(status?.ready);
-    const parts = status?.ok ? [
-      { label: t("运行环境"), ok: Boolean(status.runtime?.installed) },
-      { label: t("声库"), ok: Boolean(status.voicebank?.installed) },
-      { label: t("声码器"), ok: Boolean(status.vocoder?.installed) }
-    ] : [];
-    const percent = job && job.total ? Math.round(job.received / job.total * 100) : 0;
-    const installing = Boolean(job && job.status === "running");
+  function routeButton(active, pick, title, desc, label) {
+    return h(
+      "button",
+      { type: "button", "aria-pressed": active, onClick: pick, style: {
+        ...S.item,
+        background: active ? "rgba(79,124,255,.1)" : C.softer,
+        borderColor: active ? C.accent : C.border,
+        color: "inherit",
+        font: "inherit",
+        textAlign: "left",
+        cursor: "pointer",
+        minWidth: 0,
+        padding: "10px 12px"
+      } },
+      h("strong", { style: S.cardTitle }, title),
+      h("span", { style: { ...S.desc, flex: 1 } }, desc),
+      h("span", { style: { ...S.chip, alignSelf: "flex-start", color: label === t("已就绪") ? C.good : C.muted } }, label)
+    );
+  }
+  function SingingStep({ status, svc, job, svcJob, sources, onInstall, onSetup, onCancelSvc, onClose, onNext, reload }) {
+    const [conversion, setConversion] = (0, import_react2.useState)(false);
+    const [accelerator, setAccelerator] = (0, import_react2.useState)("cpu");
+    const [voice, setVoice] = (0, import_react2.useState)(null);
+    const installing = job?.status === "running";
+    const converting = svcJob?.status === "running";
+    const runtime = status?.runtime?.installed;
+    const available = svc?.voices?.some((v) => v.available);
+    const ready = svc?.installed && available;
+    const missing = svc?.voices?.some((v) => !v.available);
+    const options = (svc?.recommended ?? []).filter((v) => !svc.voices.some((x) => x.id === v.model));
+    const chosen = available || voice === "" ? "" : options.find((v) => v.id === voice)?.id ?? options[0]?.id ?? "";
+    const svsLabel = installing ? t("安装中") : !status ? t("正在检测…") : !status.ok ? t("检测失败") : status.ready ? t("已就绪") : !runtime ? t("未安装") : !status.selected ? t("待装声库") : status.hasVocoder === false ? t("缺少声码器") : t("待检查");
+    const svcLabel = converting ? t("安装中") : !svc ? t("正在检测…") : !svc.ok ? t("检测失败") : ready ? t("已就绪") : !svc.installed ? t("未安装") : missing ? t("文件缺失") : t("待装声线");
+    const current2 = conversion ? svc : status;
+    const section = { ...column, borderTop: "1px solid " + C.border, paddingTop: 9 };
+    const line = { ...S.row, justifyContent: "space-between" };
+    const setup = () => onSetup({ action: "setup", accelerator, voice: chosen });
     return h(
       Modal,
-      { title: t("装唱歌引擎"), step: 5, onClose },
-      h("p", { style: S.desc }, t("让 agent 把你写的旋律唱出来。这一步装好运行环境、声库和声码器；现在跳过也能以后在设置页「唱歌」里补装。")),
-      status?.ok ? h(
+      { title: t("装唱歌引擎"), step: 5, onClose, onNext },
+      h("p", { style: S.desc }, t("可以只装一种，也可以两种都装。不用等安装完成，随时可以点「下一步」。")),
+      h(
+        "div",
+        { style: { ...S.grid2, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } },
+        routeButton(!conversion, () => setConversion(false), t("原创路线 · SVS"), t("按词曲生成歌声，也能改词重唱。"), svsLabel),
+        routeButton(conversion, () => setConversion(true), t("翻唱路线 · SVC"), t("保留原来的唱法，换个音色。"), svcLabel)
+      ),
+      !current2 ? h("p", { style: S.desc }, t("正在检测…")) : !current2.ok ? h(Notice, { tone: "error" }, t("状态检测失败：{0}", current2.error), h(Btn, { onClick: reload }, t("重试"))) : !conversion ? h(
         import_react2.Fragment,
         null,
-        h(
+        !runtime && h(
           "div",
-          { style: S.row },
-          ...parts.map((part) => h(
-            "span",
-            { key: part.label, style: S.chip },
-            `${part.label}：${part.ok ? t("已安装") : t("未安装")}`
-          ))
+          { style: line },
+          h("strong", null, t("第一步：安装唱歌环境")),
+          !installing && h(Btn, { kind: "primary", onClick: onInstall }, job?.status === "error" ? t("重试") : t("安装唱歌环境"))
         ),
-        h("p", { style: S.desc }, ready ? t("唱歌环境已就绪") : t("唱歌环境尚未就绪"))
-      ) : h("p", { style: S.desc }, status?.error ? t("状态检测失败：{0}", status.error) : t("正在检测…")),
-      // Step 1: install the runtime. The button moved up here with its progress.
-      h("p", { style: S.desc }, t("第一步：安装唱歌环境")),
-      ready || job && job.status !== "error" ? null : h(Btn, { kind: "primary", disabled: installing || busy === "singing", onClick: onInstall }, t("安装唱歌环境")),
-      job ? h(
+        runtime && h("span", { style: S.desc }, t("运行环境已安装")),
+        h(Progress, { job }),
+        !status.voicebank?.installed && h(
+          "div",
+          { style: section },
+          h("strong", null, t("第二步：下载声库包")),
+          h(VoicebankDownloadLinks, { sources }),
+          h("p", { style: S.desc }, t("任选一个来源下载绮萱，无需解压。到「设置 → AnyAudio → 唱歌」安装声库包。"))
+        ),
+        status.ready && h(Notice, null, t("唱歌环境已就绪")),
+        runtime && !status.ready && (status.selected || status.voicebank?.installed) && h(Notice, { tone: "warn" }, t("请到「设置 → AnyAudio → 唱歌」检查默认声库和声码器。"))
+      ) : h(
         "div",
-        { style: { display: "flex", flexDirection: "column", gap: 4 } },
-        h(
+        { style: section },
+        h(Progress, { job: svcJob }),
+        converting && svcJob.cancellable && h(Btn, { onClick: onCancelSvc }, t("取消安装")),
+        !converting && !svc.installed && h(
           "div",
-          { style: { ...S.row, justifyContent: "space-between" } },
-          h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")} ${percent}%` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job)))
+          { style: line },
+          h("strong", null, t("换声环境")),
+          h(Select, {
+            title: t("换声环境"),
+            value: accelerator,
+            onChange: setAccelerator,
+            style: { width: "auto" },
+            options: [{ value: "cpu", label: t("CPU 版") }, { value: "cuda", label: t("NVIDIA 显卡版") }]
+          })
         ),
-        h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
-      ) : null,
-      // Step 2: download the voicebank from one of the three official sources.
-      h("p", { style: S.desc }, t("第二步：下载声库包")),
-      h("p", { style: S.desc }, t("国外用 GitHub，国内用百度网盘或夸克网盘。三处都是同一个官方原包：下好后到设置页选本地文件安装。")),
-      h(VoicebankDownloadLinks, { sources }),
-      h("p", { style: S.desc }, t("声库包下载完成后，进入设置页 → AnyAudio → 唱歌，安装声库包。")),
-      note ? h(Notice, null, note) : null,
-      h(
-        Actions,
-        null,
-        h(Btn, { onClick: onNext }, ready || job ? t("下一步") : t("跳过"))
+        missing && h("p", { style: S.desc }, t("声线文件缺失，请到设置中移除旧记录再安装。")),
+        !converting && !available && options.length > 0 && h(
+          "div",
+          { style: line },
+          h("strong", null, t("搭配声线")),
+          h(Select, {
+            title: t("搭配声线"),
+            style: { width: "auto", maxWidth: "100%" },
+            value: chosen,
+            onChange: setVoice,
+            options: [
+              ...options.map((v) => ({ value: v.id, label: v.name + " · " + v.size })),
+              { value: "", label: t("暂不安装声线") }
+            ]
+          })
+        ),
+        !converting && (!svc.installed || !available && chosen) && h(
+          "div",
+          { style: line },
+          h("span", { style: { ...S.desc, flex: "1 1 180px" } }, svc.installed ? t("运行环境已安装") : t("预计下载约 1–5 GB，建议预留 20 GB。")),
+          h(Btn, { kind: "primary", onClick: setup }, svcJob?.status === "error" ? t("重试") : svc.installed ? t("安装声线") : chosen ? t("安装环境和声线") : t("安装换声环境"))
+        ),
+        ready && h(Notice, null, t("在剪辑台的主唱轨道头点击「换声」即可试听。")),
+        h("p", { style: S.desc }, t("已有清唱可直接换声。只有完整歌曲时，下一步勾选「人声分离」。"))
       )
     );
   }
@@ -3813,64 +4435,138 @@ window.__ModuleLoader__.load({
     }
     return { total: sf2 + instruments, sf2, vst3: instruments };
   }
-  function EarsStep({ status, job, note, busy, onInstall, onClose, onNext }) {
-    const enReady = Boolean(status?.transcribe?.en?.ready ?? status?.ready?.transcribe);
-    const zhReady = Boolean(status?.transcribe?.zh?.ready ?? status?.ready?.["transcribe-zh"]);
-    const languageReady = language() === "zh" ? zhReady : enReady;
-    const staleHost = Boolean(status?.ok && Number(status.schema ?? 0) < 3);
-    const ready = Boolean(status?.ok && status.base?.installed && status.ready?.separate && languageReady && status.ready?.score);
-    const parts = status?.ok ? [
-      { id: "base", label: t("耳朵基础环境"), ok: Boolean(status.base?.installed) },
-      { id: "separate", label: t("分轨（人声与其余）"), ok: Boolean(status.ready?.separate) },
-      { id: "transcribe", label: t("英文听写（Whisper Medium）"), ok: enReady },
-      { id: "transcribe-zh", label: t("中文听写（FunASR）"), ok: zhReady },
-      { id: "score", label: t("识谱（GAME 1.0.3）"), ok: Boolean(status.ready?.score) }
-    ] : [];
-    const percent = job && job.total ? Math.round(job.received / job.total * 100) : 0;
-    const installing = Boolean(job && job.status === "running");
-    const canInstall = !ready && !staleHost && (!job || job.status === "error");
+  function EarsStep({ status, job, onInstall, onCancel, onClose, onNext, reload, conversion }) {
+    const [picked, setPicked] = (0, import_react2.useState)([]);
+    const installing = job?.status === "running";
+    const stale = earsStatusStale(status) || status?.ok && !earsHasMusic(status);
+    const rows = earsInstallRows(status);
+    const options = ["separate", "score", "transcribe-zh", "transcribe", "music"].map((id) => rows.find((r) => r.id === id)).filter(Boolean);
+    const selection = options.filter((r) => picked.includes(r.id) && !r.usable).map((r) => r.id);
+    const plan = earsDownloadPlan(rows, selection);
+    const summary = [
+      [t("人声分离"), t("从歌曲中提取人声和伴奏")],
+      [t("演唱识谱"), t("把演唱转成可编辑的乐谱")],
+      [t("中文听写"), t("提取中文歌词或对白")],
+      [t("英文听写"), t("提取英文歌词或对白")],
+      [t("节拍分析"), t("识别速度、拍号和小节")]
+    ];
     return h(
       Modal,
-      { title: t("装耳朵"), step: 6, onClose },
-      h("p", { style: S.desc }, t("耳朵负责听：把混合音频拆成人声与伴奏、把词听成带时间的文字、把人声听成可改的谱。翻唱、有声书加音效、给已有视频重做声音都要它。")),
-      h("p", { style: S.desc }, t("它只用自己的一套环境，和唱歌、VST3 互不影响；现在跳过，以后在设置页「耳朵」里装也一样。")),
-      h("p", { style: S.desc }, t("听写按语言各用一套：中文用 FunASR（重依赖会单独装进耳朵目录），英文用 Whisper Medium。这一步按界面语言装其中一套，另一种以后在设置页补装；它下载量最大，所以留到最后。")),
-      staleHost ? h("p", { style: S.desc }, t("正在运行的宿主还在用安装前的耳朵代码：这里报不出中文听写的真实状态，磁盘上已经装好的东西不受影响。重启一次 DSH（或重新加载 AnyAudio 插件）后再打开这一页即可，不需要重装。")) : status?.ok ? h(
+      { title: t("装耳朵"), step: 6, onClose, onNext },
+      !status ? h("p", { style: S.desc }, t("正在检测…")) : !status.ok ? h(Notice, { tone: "error" }, t("状态检测失败：{0}", status.error), h(Btn, { onClick: reload }, t("重试"))) : stale ? h(Notice, { tone: "warn" }, t("请重启一次 DSH 再检查耳朵组件，无需重装。")) : h(
         import_react2.Fragment,
         null,
+        h("p", { style: S.desc }, conversion ? t("已有清唱可以跳过。用完整歌曲换声，只需勾选「人声分离」。") : t("按需选择。翻唱时如果已有清唱，只换音色可以跳过。")),
         h(
           "div",
-          { style: S.row, flexWrap: "wrap" },
-          ...parts.map((part) => h(
-            "span",
-            { key: part.id, style: S.chip },
-            `${part.label}：${part.ok ? t("已安装") : t("未安装")}`
-          ))
+          { style: { ...column, gap: 5 } },
+          ...options.map((r, i) => {
+            const checked = r.usable || picked.includes(r.id);
+            return h(
+              "label",
+              { key: r.id, style: {
+                ...S.row,
+                border: "1px solid " + C.border,
+                borderRadius: 7,
+                padding: "6px 9px",
+                background: checked && !r.usable ? "rgba(79,124,255,.08)" : C.softer
+              } },
+              h("input", {
+                type: "checkbox",
+                checked,
+                disabled: installing || r.usable || r.state === "unknown",
+                style: { margin: 0, accentColor: C.accent },
+                onChange: (e) => {
+                  const add = e.target.checked;
+                  setPicked((ids) => add ? [...ids, r.id] : ids.filter((id) => id !== r.id));
+                }
+              }),
+              h("strong", null, summary[i][0]),
+              h("span", { style: { ...S.desc, flex: "1 1 120px" } }, summary[i][1]),
+              r.usable ? h("span", { style: { ...S.desc, color: C.good } }, t("已安装")) : r.state === "partial" || r.state === "env-missing" ? h("span", { style: S.desc }, t("需修复")) : null
+            );
+          })
         ),
-        h("p", { style: S.desc }, ready ? t("耳朵已就绪：分轨、听写、识谱都能用。") : t("耳朵尚未就绪，装好上面列出的各项即可。"))
-      ) : h("p", { style: S.desc }, status?.error ? t("状态检测失败：{0}", status.error) : t("正在检测…")),
-      job ? h(
-        "div",
-        { style: { display: "flex", flexDirection: "column", gap: 4 } },
-        h(
+        h("p", { style: S.desc }, status.base?.installed ? t("基础环境已安装，无需重复下载。") : t("任选一项会自动安装共用的耳朵基础环境。")),
+        h(Progress, { job }),
+        installing ? job.id && h("div", null, h(Btn, { onClick: onCancel }, t("取消安装"))) : options.some((r) => !r.usable) && h(
           "div",
-          { style: { ...S.row, justifyContent: "space-between" } },
-          h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")} ${percent}%` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job)))
-        ),
-        h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
-      ) : null,
-      note ? h(Notice, null, note) : null,
-      h(
-        Actions,
-        null,
-        canInstall ? h(Btn, {
-          kind: "primary",
-          disabled: installing || busy === "ears",
-          onClick: onInstall
-        }, job?.status === "error" ? t("重试") : t("安装耳朵")) : null,
-        h(Btn, { onClick: onNext }, ready || job ? t("下一步") : t("跳过"))
+          { style: S.row },
+          h(
+            Btn,
+            { kind: "primary", disabled: !plan.effective.length, onClick: () => onInstall(plan.effective) },
+            job?.status === "error" ? t("重试") : t("安装所选")
+          ),
+          selection.length > 0 && h("span", { style: S.desc }, t("预计下载 {0} MB", plan.roundedMb))
+        )
       )
     );
+  }
+  var recentJobs = /* @__PURE__ */ new Map();
+  async function resumeJob(kind) {
+    const data = await api("/jobs/active?kind=" + kind);
+    const id = recentJobs.get(kind);
+    if (data.job || !id) return data;
+    try {
+      const last = await api("/jobs?id=" + encodeURIComponent(id));
+      if (last.job?.status === "error") return last;
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+    if (recentJobs.get(kind) === id) recentJobs.delete(kind);
+    return data;
+  }
+  function useInstall(kind, active, refresh) {
+    const [job, setJob] = (0, import_react2.useState)(null);
+    const serial = (0, import_react2.useRef)(0);
+    const update = (0, import_react2.useCallback)(async (request2) => {
+      const token = ++serial.current;
+      try {
+        const data = await request2();
+        if (data.job?.id && token === serial.current) {
+          if (["running", "error"].includes(data.job.status)) recentJobs.set(kind, data.job.id);
+          else recentJobs.delete(kind);
+        }
+        if (token !== serial.current) return;
+        if (data.job && data.job.status !== "running") await refresh();
+        if (token === serial.current) setJob(data.job || null);
+      } catch (error) {
+        if (token !== serial.current) return;
+        setJob({ status: "error", error: error.message, errorCode: error.code });
+        void refresh();
+      }
+    }, [kind, refresh]);
+    (0, import_react2.useEffect)(() => {
+      if (!active) {
+        setJob(null);
+        return;
+      }
+      void update(() => resumeJob(kind));
+      return () => {
+        serial.current++;
+      };
+    }, [kind, active, update]);
+    (0, import_react2.useEffect)(() => {
+      if (!active || job?.status !== "running" || !job.id) return;
+      const timer = setTimeout(() => void update(() => api("/jobs?id=" + encodeURIComponent(job.id))), 750);
+      return () => clearTimeout(timer);
+    }, [job, active, update]);
+    function start(request2) {
+      setJob({ status: "running" });
+      return update(async () => {
+        let result;
+        try {
+          result = await request2();
+        } catch (error) {
+          if (kind !== "svc-install" || error.status !== 409) throw error;
+          result = await api("/jobs/active?kind=" + kind);
+          if (!result.job) throw error;
+        }
+        if (result.job?.id) recentJobs.set(kind, result.job.id);
+        return result;
+      });
+    }
+    return { job, start };
   }
   function Guide() {
     const [config, setConfig] = (0, import_react2.useState)(primed);
@@ -3881,7 +4577,6 @@ window.__ModuleLoader__.load({
     const [singing, setSinging] = (0, import_react2.useState)(null);
     const [ears, setEars] = (0, import_react2.useState)(null);
     const [vst3, setVst3] = (0, import_react2.useState)(null);
-    const [job, setJob] = (0, import_react2.useState)(null);
     const [busy, setBusy] = (0, import_react2.useState)("");
     const voicebankSources = useVoicebankSources();
     const [note, setNote] = (0, import_react2.useState)("");
@@ -3898,72 +4593,105 @@ window.__ModuleLoader__.load({
         if (data?.tts) setTts(data.tts);
       }).catch(() => {
       });
-      api("/singing/status").then(setSinging).catch(() => setSinging({ ok: false }));
       return () => {
         cancelled = true;
       };
     }, []);
+    const [svc, setSvc] = (0, import_react2.useState)(null);
+    const [closed, setClosed] = (0, import_react2.useState)(false);
+    const completion = (0, import_react2.useRef)(0);
+    const active = !!config && !closed && onboardedVersion(config) < ONBOARDING_VERSION;
+    const loadFonts = (0, import_react2.useCallback)(async () => {
+      try {
+        setFonts((await api("/state")).fonts);
+      } catch {
+        setFonts({ rows: [] });
+      }
+    }, []);
+    const loadSinging = (0, import_react2.useCallback)(async () => {
+      try {
+        const [status, list] = await Promise.all([api("/singing/status"), api("/singing/voices")]);
+        const name2 = config?.singing?.voicebank;
+        const bundled = !name2 || status.voicebank?.name === name2;
+        const bank = list.voices?.find((v) => v.name === name2);
+        setSinging({
+          ...status,
+          selected: bundled ? status.voicebank?.installed : !!bank,
+          hasVocoder: bundled ? status.vocoder?.installed : bank?.vocoderInstalled,
+          ready: bundled ? status.ready : !!(bank?.vocoderInstalled && status.runtime?.installed)
+        });
+      } catch (error) {
+        setSinging({ ok: false, error: error.message });
+      }
+    }, [config?.singing?.voicebank]);
+    const loadSvc = (0, import_react2.useCallback)(async () => {
+      try {
+        setSvc(await api("/svc/status"));
+      } catch (error) {
+        setSvc({ ok: false, error: error.message });
+      }
+    }, []);
+    const loadEars = (0, import_react2.useCallback)(async () => {
+      try {
+        setEars(await api("/ears/status"));
+      } catch (error) {
+        setEars({ ok: false, error: error.message });
+      }
+    }, []);
+    const fontTask = useInstall("install", active, loadFonts);
+    const singingTask = useInstall("singing-install", active, loadSinging);
+    const svcTask = useInstall("svc-install", active, loadSvc);
+    const earsTask = useInstall("ears-install", active, loadEars);
     (0, import_react2.useEffect)(() => {
-      const onReset = () => setConfig((current2) => ({
-        ...current2 ?? {},
-        ui: { ...current2?.ui ?? {}, onboardedVersion: 0 }
-      }));
+      if (!active) return;
+      void loadFonts();
+      api("/sfx/packs").then((data) => setPacks(data.packs ?? [])).catch(() => setPacks([]));
+      api("/vst3/list").then(setVst3).catch(() => setVst3({ plugins: [] }));
+    }, [active, loadFonts]);
+    (0, import_react2.useEffect)(() => {
+      if (active && step === 4) {
+        void loadSinging();
+        void loadSvc();
+      }
+      if (active && step === 5) void loadEars();
+    }, [active, step, loadSinging, loadSvc, loadEars]);
+    (0, import_react2.useEffect)(() => {
+      const onReset = () => {
+        completion.current++;
+        setStep(0);
+        setClosed(false);
+        setKeyInput("");
+        setNote("");
+        setConfig((current2) => ({ ...current2, ui: { ...current2?.ui, onboardedVersion: 0 } }));
+      };
       window.addEventListener("anyaudio:onboarding-reset", onReset);
       return () => window.removeEventListener("anyaudio:onboarding-reset", onReset);
     }, []);
-    (0, import_react2.useEffect)(() => {
-      if (!config || onboardedVersion(config) >= ONBOARDING_VERSION) return;
-      api("/state").then((data) => setFonts(data.fonts)).catch(() => setFonts({ rows: [] }));
-      api("/sfx/packs").then((data) => setPacks(data.packs ?? [])).catch(() => setPacks([]));
-      api("/ears/status").then(setEars).catch(() => setEars({ ok: false }));
-      api("/vst3/list").then(setVst3).catch(() => setVst3({ plugins: [] }));
-    }, [config]);
-    (0, import_react2.useEffect)(() => {
-      if (!job || job.status !== "running") return void 0;
-      const timer = setInterval(async () => {
-        try {
-          const data = await api(`/jobs?id=${encodeURIComponent(job.id)}`);
-          setJob(data.job);
-          if (data.job.status === "done") {
-            setNote(data.job.kind === "ears-install" ? t("耳朵已安装") : t("音源已安装"));
-            api("/state").then((state) => setFonts(state.fonts)).catch(() => {
-            });
-            api("/singing/status").then(setSinging).catch(() => {
-            });
-            api("/ears/status").then(setEars).catch(() => {
-            });
-          }
-          if (data.job.status === "error") setNote(jobFailure(data.job));
-        } catch {
-          setJob(null);
-        }
-      }, 700);
-      return () => clearInterval(timer);
-    }, [job]);
     const finish = (0, import_react2.useCallback)(async () => {
-      try {
-        await api("/config", { method: "POST", body: { patch: { ui: { onboardedVersion: ONBOARDING_VERSION } } } });
-        setConfig((current2) => ({
-          ...current2 ?? {},
-          ui: { ...current2?.ui ?? {}, onboardedVersion: ONBOARDING_VERSION }
-        }));
-      } catch {
+      setClosed(true);
+      setKeyInput("");
+      const ui = { onboardedVersion: ONBOARDING_VERSION };
+      const token = ++completion.current;
+      for (const delay of [0, 350, 1500]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (token !== completion.current) return;
+        try {
+          const result = await api("/config", { method: "POST", body: { patch: { ui } } });
+          if (token !== completion.current) return;
+          primeOnboardingConfig(result.config ?? { ...primed, ui: { ...primed?.ui, ...ui } });
+          setConfig((current2) => ({ ...current2, ui: { ...current2?.ui, ...ui } }));
+          return;
+        } catch (error) {
+          if (delay === 1500) console.warn("[AnyAudio] onboarding save failed", error);
+        }
       }
     }, []);
-    const seen = onboardedVersion(config) >= ONBOARDING_VERSION;
-    if (!config || seen) return null;
-    async function installFont() {
-      setBusy("font");
-      try {
-        const data = await api("/sources/install", { method: "POST", body: { id: "generaluser" } });
-        setJob(data.job);
-        setNote(t("正在下载，可以直接进入下一步"));
-      } catch (error) {
-        setNote(error.message);
-      } finally {
-        setBusy("");
-      }
-    }
+    if (!active) return null;
+    const installFont = () => fontTask.start(() => api("/sources/install", { method: "POST", body: { id: "generaluser" } }));
+    const installSinging = () => singingTask.start(() => api("/singing/install", { method: "POST", body: {} }));
+    const setup = (body) => svcTask.start(() => api("/svc/manage", { method: "POST", body }));
+    const installEars = (items) => earsTask.start(() => api("/ears/install", { method: "POST", body: { items } }));
+    const cancelEars = () => earsTask.start(() => api("/ears/cancel", { method: "POST", body: { jobId: earsTask.job.id } }));
     async function pickEngine(next) {
       setEngine(next);
       setNote("");
@@ -3989,105 +4717,52 @@ window.__ModuleLoader__.load({
         setBusy("");
       }
     }
-    async function installSinging() {
-      setBusy("singing");
-      try {
-        const data = await api("/singing/install", { method: "POST", body: {} });
-        setJob(data.job);
-        setNote(t("安装已开始，关掉设置页后仍会继续"));
-      } catch (error) {
-        setNote(error.message);
-      } finally {
-        setBusy("");
-      }
-    }
-    async function installEars() {
-      setBusy("ears");
-      try {
-        const dictation = language() === "zh" ? "transcribe-zh" : "transcribe";
-        const data = await api("/ears/install", {
-          method: "POST",
-          body: { items: ["base", "separate", "score", dictation] }
-        });
-        setJob(data.job);
-        setNote(t("安装已开始，关掉设置页后仍会继续"));
-      } catch (error) {
-        setNote(error.message);
-      } finally {
-        setBusy("");
-      }
-    }
     const fontInstalled = Boolean(fonts?.rows?.length);
     const fontLinks2 = (fonts?.available?.find((font) => font.id === "generaluser")?.links ?? []).filter((link) => link.url && link.label !== "官方下载");
     const packInstalled = Boolean(packs?.some((pack) => pack.id === BASE_PACK.id));
     const sources = installedSourceCount(fonts, vst3);
-    const percent = job && job.total ? Math.round(job.received / job.total * 100) : 0;
-    const goTo = (next) => {
+    const goTo = (n) => {
       setNote("");
-      setStep(next);
+      setStep(n);
     };
+    const job = fontTask.job;
     if (step === 0) {
       return h(
         Modal,
-        { title: "AnyAudio", step: 1, hero: HERO, onClose: finish },
-        h("p", { style: S.desc }, t("让 agent 帮你写谱、配音、加音效、唱歌，最后在剪辑台上试听和微调。")),
-        h("p", { style: S.desc }, t("它本身不带音源和音效包，需要装一次，大概 2 分钟。")),
-        h(
-          Actions,
-          null,
-          h(Btn, { onClick: finish }, t("跳过")),
-          h(Btn, { kind: "primary", onClick: () => goTo(1) }, t("开始"))
-        )
+        { title: "AnyAudio", step: 1, hero: HERO, onClose: finish, onNext: () => goTo(1) },
+        h("p", { style: small }, t("让 Agent 帮你写歌、唱歌、编曲、配音、做剧、混音，最后在剪辑台上试听和微调。")),
+        h("p", { style: small }, t("它本身不带音源和音效包，需要装一次，大概 2 分钟。"))
       );
     }
     if (step === 1) {
       return h(
         Modal,
-        { title: t("装音源"), step: 2, onClose: finish },
-        h("p", { style: S.desc }, t("乐器声音来自音源。先装一套 GeneralUser GS（32 MB）——通用音色，配乐够用。")),
-        h("p", { style: S.desc }, t("插件支持两种音源：SF2 体积小、安装方便；VST3 音色真实、可调性好，但要装运行时。")),
-        h("p", { style: S.desc }, t("以后想换音源或加装 VST3，到「设置 → AnyAudio → 音源」里操作。")),
-        sources.total ? h(Notice, null, t("已安装 {0} 个音源（SF2 {1} 个、VST3 {2} 个）", sources.total, sources.sf2, sources.vst3)) : null,
-        job ? h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: 4 } },
-          h(
-            "div",
-            { style: { ...S.row, justifyContent: "space-between" } },
-            h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")} ${percent}%` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", job.error || ""))
-          ),
-          h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
-        ) : null,
-        note ? h(Notice, null, note) : null,
+        { title: t("装音源"), step: 2, onClose: finish, onNext: () => goTo(2) },
+        h("p", { style: small }, t("乐器声音来自音源。先装一套 GeneralUser GS（32 MB）——通用音色，配乐够用。")),
+        h("p", { style: small }, t("插件支持两种音源：SF2 体积小、安装方便；VST3 音色真实、可调性好。")),
+        h("p", { style: small }, t("如需安装更多音源，到「设置 → AnyAudio → 音源」里操作。")),
+        sources.total > 0 && h(Notice, null, t("已安装 {0} 个音源（SF2 {1} 个、VST3 {2} 个）", sources.total, sources.sf2, sources.vst3)),
+        h(Progress, { job }),
         h(
-          Actions,
-          null,
-          fontInstalled || job && job.status !== "error" ? null : h(Btn, { kind: "primary", disabled: busy === "font", onClick: installFont }, t("官方下载安装")),
-          ...fontLinks2.map((link) => h(Btn, {
-            key: link.label,
-            onClick: () => window.open(link.url, "_blank", "noopener,noreferrer")
-          }, t(link.label))),
-          h(Btn, { onClick: () => goTo(2) }, fontInstalled || job ? t("下一步") : t("跳过"))
+          "div",
+          { style: S.row },
+          fontInstalled || job && job.status !== "error" ? null : h(Btn, { kind: "primary", onClick: installFont }, job ? t("重试") : t("官方下载安装")),
+          ...fontLinks2.map((link) => h(Btn, { key: link.label, onClick: () => window.open(link.url, "_blank", "noopener,noreferrer") }, t(link.label)))
         )
       );
     }
     if (step === 2) {
       return h(
         Modal,
-        { title: t("装音效包"), step: 3, onClose: finish },
-        h("p", { style: S.desc }, t("真实录音的音效库。基础包 BaseSFX 有 {0} 条：{1}。", BASE_PACK.count, t(BASE_PACK.summary))),
-        packInstalled ? h(Notice, null, t("已安装")) : null,
+        { title: t("装音效包"), step: 3, onClose: finish, onNext: () => goTo(3) },
+        h("p", { style: S.desc }, t("真实录音的音效库。基础包 BaseSFX 有 {0} 条：环境、门窗、脚步、碰撞、UI、转场。", BASE_PACK.count)),
+        packInstalled && h(Notice, null, t("已安装")),
         packInstalled ? null : h(
           import_react2.Fragment,
           null,
-          h("p", { style: S.desc }, t("建议下载基础音效包，音效的真实感会明显提升。解压后在「设置 → AnyAudio → 音效」里把文件夹装进来即可，现在跳过也没关系。")),
+          h("p", { style: S.desc }, t("建议下载基础音效包，音效的真实感会明显提升。")),
+          h("p", { style: S.desc }, t("解压后在「设置 → AnyAudio → 音效」里把文件夹装进来即可。")),
           h(DownloadLinks, null)
-        ),
-        note ? h(Notice, null, note) : null,
-        h(
-          Actions,
-          null,
-          h(Btn, { onClick: () => goTo(3) }, packInstalled ? t("下一步") : t("跳过"))
         )
       );
     }
@@ -4108,11 +4783,17 @@ window.__ModuleLoader__.load({
     if (step === 4) {
       return h(SingingStep, {
         status: singing,
-        job,
-        note,
-        busy,
+        svc,
+        job: singingTask.job,
+        svcJob: svcTask.job,
         sources: voicebankSources,
         onInstall: installSinging,
+        onSetup: setup,
+        onCancelSvc: () => svcTask.start(() => api("/svc/cancel", { method: "POST", body: { jobId: svcTask.job.id } })),
+        reload: () => {
+          void loadSinging();
+          void loadSvc();
+        },
         onClose: finish,
         onNext: () => goTo(5)
       });
@@ -4120,25 +4801,30 @@ window.__ModuleLoader__.load({
     if (step === 5) {
       return h(EarsStep, {
         status: ears,
-        job,
-        note,
-        busy,
+        job: earsTask.job,
+        conversion: svc?.installed || svcTask.job?.status === "running",
         onInstall: installEars,
+        onCancel: cancelEars,
+        reload: loadEars,
         onClose: finish,
         onNext: () => goTo(6)
       });
     }
+    const tasks = [
+      [t("音源"), job],
+      [t("原创路线 · SVS"), singingTask.job],
+      [t("翻唱路线 · SVC"), svcTask.job],
+      [t("耳朵"), earsTask.job]
+    ];
+    const running = tasks.filter(([, task]) => task?.status === "running").map(([name2]) => name2);
     return h(
       Modal,
       { title: t("完成"), step: 7, onClose: finish },
-      h("p", { style: S.desc }, t("以后在「设置 → AnyAudio」里改。")),
-      h("p", { style: S.desc }, t("剪辑台在对话上方的标签栏里。")),
-      h("p", { style: S.desc }, t("也可以直接对 agent 说「帮我配一段音乐」，它会自己找。")),
-      h(
-        Actions,
-        null,
-        h(Btn, { kind: "primary", onClick: finish }, t("开始使用"))
-      )
+      h("p", { style: small }, t("以后在「设置 → AnyAudio」里改。")),
+      h("p", { style: small }, t("剪辑台在对话上方的标签栏里。")),
+      h("p", { style: small }, t("也可以直接对 Agent 说「帮我写一首歌」 或 「帮我给这段视频配音」。")),
+      running.length > 0 && h(Notice, null, t("后台安装中：{0}。可在设置页查看进度。", running.join(" / "))),
+      ...tasks.filter(([, task]) => task?.status === "error").map(([name2, task]) => h(Notice, { key: name2, tone: "error" }, t("{0}：{1}。请到设置页重试。", name2, jobFailure(task))))
     );
   }
 
@@ -4227,22 +4913,24 @@ window.__ModuleLoader__.load({
     "targetDb",
     "rate",
     "pitchSemitones",
-    "preservePitch"
+    "preservePitch",
+    "preserveTempo"
   ];
   var BASE_SCHEMA_VERSION = 1;
-  var PROJECT_SCHEMA_VERSION = 2;
+  var PROJECT_SCHEMA_VERSION = 3;
   function projectSchemaVersion(project) {
     if (!project || typeof project !== "object") return BASE_SCHEMA_VERSION;
     const declared = project.schemaVersion;
     if (Number.isInteger(declared) && declared > PROJECT_SCHEMA_VERSION) return declared;
     const grid = project.musicGrid;
-    if (grid && typeof grid === "object" && !Array.isArray(grid)) return PROJECT_SCHEMA_VERSION;
+    let version = grid && typeof grid === "object" && !Array.isArray(grid) ? 2 : BASE_SCHEMA_VERSION;
     for (const track of project.tracks ?? []) {
       for (const item of track?.items ?? []) {
-        if (envelopePoints(item?.envelopes)) return PROJECT_SCHEMA_VERSION;
+        if (Array.isArray(item?.fx) && item.fx.some((fx) => fx?.type === "pitch" && fx.preserveTempo === true)) return PROJECT_SCHEMA_VERSION;
+        if (envelopePoints(item?.envelopes)) version = 2;
       }
     }
-    return BASE_SCHEMA_VERSION;
+    return version;
   }
   function envelopePoints(envelopes) {
     if (!envelopes || typeof envelopes !== "object" || Array.isArray(envelopes)) return false;
@@ -4608,9 +5296,10 @@ window.__ModuleLoader__.load({
       case "pitch":
         return {
           type: "pitch",
-          rate: clamp(num(fx?.rate, 1), 0.25, 4),
+          rate: fx?.preserveTempo === true ? 1 : clamp(num(fx?.rate, 1), 0.25, 4),
           pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
-          preservePitch: fx?.preservePitch === true
+          preservePitch: fx?.preserveTempo !== true && fx?.preservePitch === true,
+          ...fx?.preserveTempo === true ? { preserveTempo: true } : {}
         };
       default:
         throw new Error(`unknown effect type "${fx?.type}"`);
@@ -4642,20 +5331,60 @@ window.__ModuleLoader__.load({
   }
   function pitchFactor(fx) {
     const resolved = resolveFx(fx);
+    if (resolved.preserveTempo) return 1;
     return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
   }
-  function stretchChannels(channels, factor) {
+  function stretchChannels(channels, factor, align = false) {
     const frames = channels[0].length;
     const outFrames = Math.max(1, Math.round(frames / factor));
-    const grain = Math.max(64, Math.round(0.06 * 44100));
+    const grain = align ? 1728 : Math.max(64, Math.round(0.06 * 44100));
     const hopOut = Math.floor(grain / 2);
+    const offsets = [];
+    if (align) {
+      const radius = Math.floor(hopOut / 2);
+      for (let start = 0; start < outFrames; start += hopOut) {
+        const center = start === 0 ? 0 : Math.max(0, Math.round((start + hopOut) * factor) - hopOut);
+        let best = center, cost = Infinity;
+        const ref = offsets.at(-1) + hopOut;
+        if (start && ref + hopOut < frames && center + hopOut < frames) {
+          let source = channels[0], loudest = -1;
+          for (const c of channels) {
+            let energy = 0;
+            for (let i = 0; i < hopOut; i += 17) energy += c[ref + i] ** 2;
+            if (energy > loudest) {
+              source = c;
+              loudest = energy;
+            }
+          }
+          const score = (pos) => {
+            let diff = 0, power = 1e-10;
+            for (let i = 0; i < hopOut; i += 17) {
+              const a = source[ref + i], b = source[pos + i];
+              diff += (a - b) * (a - b);
+              power += a * a + b * b;
+            }
+            const value = diff / power + 3e-3 * Math.abs(pos - center) / radius;
+            if (value < cost) {
+              best = pos;
+              cost = value;
+            }
+          };
+          const lo = Math.max(0, center - radius), hi = Math.min(frames - hopOut, center + radius);
+          score(center);
+          for (let pos = lo; pos <= hi; pos += 5) score(pos);
+          const coarse = best;
+          for (let pos = Math.max(lo, coarse - 4); pos <= Math.min(hi, coarse + 4); pos++) score(pos);
+        }
+        offsets.push(best);
+      }
+    }
     const window2 = new Float32Array(grain);
     for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
     return channels.map((source) => {
       const out = new Float32Array(outFrames);
       const weight = new Float32Array(outFrames);
       for (let start = 0; start < outFrames; start += hopOut) {
-        const sourceStart = Math.round(start * factor);
+        const sourceStart = align ? offsets[start / hopOut] : Math.round(start * factor);
         for (let i = 0; i < grain; i++) {
           const target = start + i;
           if (target >= outFrames) break;
@@ -5059,7 +5788,7 @@ window.__ModuleLoader__.load({
     return true;
   }
   function pitchKey(list) {
-    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
+    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true, fx.preserveTempo === true]));
   }
   function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
     if (!gainNode || !curve || curve.length === 0 || !(pointsPerSecond > 0)) return;
@@ -5087,16 +5816,20 @@ window.__ModuleLoader__.load({
       const resolved = resolveFx(fx);
       const part = pitchFactor(resolved);
       factor *= part;
-      if (resolved.preservePitch) stretch *= part;
+      if (resolved.preserveTempo) {
+        const shift = 2 ** (resolved.pitchSemitones / 12);
+        stretch /= shift;
+        playbackRate *= shift;
+      } else if (resolved.preservePitch) stretch *= part;
       else playbackRate *= part;
     }
     return { factor, stretch, playbackRate, preservePitch: stretch !== 1 };
   }
-  function stretchBuffer(context, buffer, factor) {
+  function stretchBuffer(context, buffer, factor, align = false) {
     if (!(factor > 0) || Math.abs(factor - 1) < 1e-9 || !buffer) return buffer;
     const channels = [];
     for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
-    const stretched = stretchChannels(channels, factor);
+    const stretched = stretchChannels(channels, factor, align);
     const out = context.createBuffer(channels.length, stretched[0].length, buffer.sampleRate);
     for (let index = 0; index < channels.length; index++) out.copyToChannel(stretched[index], index);
     return out;
@@ -5335,6 +6068,7 @@ window.__ModuleLoader__.load({
           sourceDuration,
           speed,
           stretch,
+          alignPitch: item.fx?.some((fx) => fx.type === "pitch" && fx.preserveTempo === true),
           playbackRate,
           inSec: (Number(item.inSec) || 0) + sourceSkipped,
           // The two factors are kept apart as well as multiplied: the graph applies
@@ -5366,6 +6100,7 @@ window.__ModuleLoader__.load({
     return end;
   }
   function materialUrl(root, projectId, materialId) {
+    if (materialId.startsWith("svc:")) return API + "/clipbay/svc/audio?" + new URLSearchParams({ root, project: projectId, token: materialId.slice(4) });
     return `${API}/clipbay/media?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
   }
   function createBufferCache(context, root, projectId) {
@@ -5383,6 +6118,9 @@ window.__ModuleLoader__.load({
     };
     return {
       get(materialId) {
+        if (materialId.startsWith("svc:")) {
+          for (const id of buffers.keys()) if (id.startsWith("svc:") && id !== materialId) buffers.delete(id);
+        }
         if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId));
         if (pending.has(materialId)) return pending.get(materialId);
         const request2 = fetch(materialUrl(root, projectId, materialId)).then((response) => {
@@ -5478,8 +6216,8 @@ window.__ModuleLoader__.load({
       setPlaying(false);
       setPositionEverywhere(at);
     }, [setPositionEverywhere, stopSources]);
-    const seek = (0, import_react5.useCallback)((seconds) => {
-      const next = Math.max(0, Number(seconds) || 0);
+    const seek = (0, import_react5.useCallback)((seconds2) => {
+      const next = Math.max(0, Number(seconds2) || 0);
       if (playingRef.current && contextRef.current && playRef.current) {
         void playRef.current(next, { wrap: false });
         return;
@@ -5487,7 +6225,7 @@ window.__ModuleLoader__.load({
       fromRef.current = next;
       setPositionEverywhere(next);
     }, [setPositionEverywhere]);
-    const play = (0, import_react5.useCallback)(async (fromSeconds, { wrap = true } = {}) => {
+    const play = (0, import_react5.useCallback)(async (fromSeconds, { wrap = true, until = Infinity, onEnd } = {}) => {
       const project = projectRef.current;
       if (!project) return;
       let context;
@@ -5577,12 +6315,12 @@ window.__ModuleLoader__.load({
       setError("");
       setPlaying(true);
       clicks?.start(context, start, when, start + total);
-      const stretchedBufferFor = (material, buffer, factor) => {
-        const key = `${material}@${factor}`;
+      const stretchedBufferFor = (material, buffer, factor, align) => {
+        const key = `${material}@${factor}@${!!align}`;
         const cache2 = stretchRef.current;
         const cached = cache2.get(key);
         if (cached) return cached;
-        const stretched = stretchBuffer(context, buffer, factor);
+        const stretched = stretchBuffer(context, buffer, factor, align);
         if (cache2.size >= 3) cache2.delete(cache2.keys().next().value);
         cache2.set(key, stretched);
         return stretched;
@@ -5600,7 +6338,7 @@ window.__ModuleLoader__.load({
         const sourceIn = Math.max(0, entry.inSec);
         const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
         let playBuffer = buffer;
-        if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
+        if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch, entry.alignPitch);
         const { playOffset, playbackRate, audibleSec, playSpanBuffer } = planSourceSpan(entry, {
           bufferDuration: buffer.duration,
           stretchDuration: playBuffer.duration
@@ -5711,7 +6449,7 @@ window.__ModuleLoader__.load({
       const tick = () => {
         if (tokenRef.current !== token) return;
         const at = fromRef.current + Math.max(0, context.currentTime - startedAtRef.current);
-        if (at >= fromRef.current + total) {
+        if (at >= Math.min(until, fromRef.current + total)) {
           stopSources();
           startedAtRef.current = 0;
           playingRef.current = false;
@@ -5719,6 +6457,7 @@ window.__ModuleLoader__.load({
           setPlaying(false);
           setPositionEverywhere(0);
           master.disconnect();
+          onEnd?.();
           return;
         }
         setPositionEverywhere(at);
@@ -6025,23 +6764,23 @@ window.__ModuleLoader__.load({
     const step = g.division === "bar" ? bar : quarter * 4 / parseInt(g.division.slice(2), 10) * (g.division.endsWith("T") ? 2 / 3 : 1);
     return { count, unit, beat, bar, step, compound: unit === 8 && count >= 6 && count % 3 === 0 };
   }
-  function barPosition(g, seconds, fractional = false) {
+  function barPosition(g, seconds2, fractional = false) {
     const { bar, beat, count } = timing(g);
-    const index = Math.floor((seconds - g.offsetSec + 51e-8) / bar);
-    const local = seconds - g.offsetSec - index * bar;
+    const index = Math.floor((seconds2 - g.offsetSec + 51e-8) / bar);
+    const local = seconds2 - g.offsetSec - index * bar;
     if (fractional) {
       const part = Math.max(0, local / beat);
       return { bar: index + 1, beat: Math.abs(local - Math.round(part) * beat) <= 51e-8 ? 1 + Math.round(part) : +(1 + part).toFixed(8) };
     }
     return { bar: index + 1, beat: Math.min(count, 1 + Math.floor((local + 51e-8) / beat)) };
   }
-  function snapTime(g, seconds) {
-    if (!g?.snap || seconds === 0) return seconds;
+  function snapTime(g, seconds2) {
+    if (!g?.snap || seconds2 === 0) return seconds2;
     const { bar, step } = timing(g);
-    const start = g.offsetSec + Math.floor((seconds - g.offsetSec) / bar) * bar;
-    const a = start + Math.floor((seconds - start) / step) * step;
+    const start = g.offsetSec + Math.floor((seconds2 - g.offsetSec) / bar) * bar;
+    const a = start + Math.floor((seconds2 - start) / step) * step;
     const b = Math.min(start + bar, a + step);
-    return +(seconds - a < b - seconds ? a : b).toFixed(6);
+    return +(seconds2 - a < b - seconds2 ? a : b).toFixed(6);
   }
   function gridMarks(g, from, to, scale) {
     if (!g || g.display === "time" || !(scale > 0) || !Number.isFinite(from + to)) return [];
@@ -6496,13 +7235,13 @@ window.__ModuleLoader__.load({
     const span = end - start;
     if (span <= 0) return [];
     const out = new Array(count);
-    for (let column = 0; column < count; column++) {
-      const bucketStart = start + Math.floor(column * span / count);
-      const bucketEnd = start + Math.floor((column + 1) * span / count);
+    for (let column2 = 0; column2 < count; column2++) {
+      const bucketStart = start + Math.floor(column2 * span / count);
+      const bucketEnd = start + Math.floor((column2 + 1) * span / count);
       let low = 0;
       let high = 0;
       if (bucketEnd <= bucketStart) {
-        const value = start + Math.min(span - 1, Math.floor(column * span / count));
+        const value = start + Math.min(span - 1, Math.floor(column2 * span / count));
         low = min[value];
         high = max[value];
       } else {
@@ -6511,7 +7250,7 @@ window.__ModuleLoader__.load({
           if (max[bucket] > high) high = max[bucket];
         }
       }
-      out[column] = { min: low, max: high };
+      out[column2] = { min: low, max: high };
     }
     return out;
   }
@@ -6539,12 +7278,12 @@ window.__ModuleLoader__.load({
     }
     ctx.fillStyle = color;
     const half = middle - 1;
-    for (let column = 0; column < columns.length; column++) {
-      const low = columns[column].min;
-      const high = columns[column].max;
+    for (let column2 = 0; column2 < columns.length; column2++) {
+      const low = columns[column2].min;
+      const high = columns[column2].max;
       const top = middle - Math.min(1, Math.abs(high)) * half;
       const bottom = middle + Math.min(1, Math.abs(low)) * half;
-      ctx.fillRect(column, top, 1, Math.max(1, bottom - top));
+      ctx.fillRect(column2, top, 1, Math.max(1, bottom - top));
     }
   }
 
@@ -7017,12 +7756,12 @@ window.__ModuleLoader__.load({
   function canEditScore(track, materialById) {
     for (const item of track?.items ?? []) {
       const material = materialById?.get?.(item.material);
-      if (material?.kind === "sing") return true;
+      if (material?.kind === "sing" && !material.source?.svc) return true;
     }
     return false;
   }
   function scoreTargets(track, materialById) {
-    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing").map((item) => ({
+    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing" && !materialById.get(item.material).source?.svc).map((item) => ({
       itemId: item.id,
       materialId: item.material,
       startSec: Number(item.startSec) || 0,
@@ -7054,15 +7793,15 @@ window.__ModuleLoader__.load({
     }
     return 600;
   }
-  function rulerLabel(seconds, step) {
-    const total = Math.max(0, Number(seconds) || 0);
+  function rulerLabel(seconds2, step) {
+    const total = Math.max(0, Number(seconds2) || 0);
     const minutes = Math.floor(total / 60);
     const rest = total - minutes * 60;
     const decimals = step < 1 ? 1 : 0;
     return `${minutes}:${rest.toFixed(decimals).padStart(decimals ? 4 : 2, "0")}`;
   }
-  function clockLabel(seconds) {
-    const total = Math.max(0, Number(seconds) || 0);
+  function clockLabel(seconds2) {
+    const total = Math.max(0, Number(seconds2) || 0);
     const minutes = Math.floor(total / 60);
     const rest = total - minutes * 60;
     return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
@@ -7254,8 +7993,24 @@ window.__ModuleLoader__.load({
       }, width >= 96 ? tr("∿ 包络", "∿ Curve") : "∿") : null
     );
   }
-  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenScore }) {
+  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenSvc, onOpenScore }) {
     const [name2, setName] = (0, import_react9.useState)(track.name);
+    const svcEntry = onOpenSvc && h(Btn, {
+      onClick: (event) => {
+        event.stopPropagation();
+        onOpenSvc();
+      },
+      title: tr("歌声转换", "Convert vocal"),
+      style: {
+        padding: "0 4px",
+        fontSize: 9,
+        lineHeight: 1.5,
+        flex: "0 0 auto",
+        color: "#a5d6ff",
+        borderColor: "#4c6e99",
+        background: "#213953"
+      }
+    }, tr("换声", "Voice"));
     const [editing, setEditing] = (0, import_react9.useState)(false);
     (0, import_react9.useEffect)(() => {
       setName(track.name);
@@ -7335,6 +8090,7 @@ window.__ModuleLoader__.load({
           title: t("双击改名"),
           style: { fontSize: 11, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
         }, track.name),
+        !showScoreEntry && svcEntry,
         // 改谱 lives on the head because the entry is per singing track (方案 §4).
         // It is drawn only when a 卷帘窗 is registered *and* this track has a sing
         // material — a build without the editor shows no button at all, rather than
@@ -7408,11 +8164,12 @@ window.__ModuleLoader__.load({
           "span",
           { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
           levelDb === null ? t("电平未知") : `${levelDb.toFixed(1)} dBFS ${t("素材")}`
-        )
+        ),
+        showScoreEntry && svcEntry
       )
     );
   }
-  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, onOpenEnvelope, range, onRangeStart }) {
+  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenSvc, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, onOpenEnvelope, range, onRangeStart }) {
     const height = rowHeight;
     const band = range && range.trackId === track.id && range.toSec > range.fromSec;
     return h(
@@ -7420,7 +8177,7 @@ window.__ModuleLoader__.load({
       {
         style: { display: "flex", borderBottom: `1px solid ${C.border}` }
       },
-      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenScore }),
+      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenSvc, onOpenScore }),
       // 空白的轨道区域就是框选/定位面：事件挂在轨道体本身，因为它在无片段处
       // 才是真正被点到的元素；片段自己会 stopPropagation，不会误触发。
       h(
@@ -7464,7 +8221,7 @@ window.__ModuleLoader__.load({
       )
     );
   }
-  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenEnvelope, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
+  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenEnvelope, onOpenSvc, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
     const [activeTrackId, setActiveTrackId] = (0, import_react9.useState)(project.tracks[0]?.id ?? null);
     const [headWidth, setHeadWidth] = (0, import_react9.useState)(HEAD_WIDTH);
     const peaksById = usePeaks(root, projectId, materials);
@@ -7493,8 +8250,8 @@ window.__ModuleLoader__.load({
       Math.min(duration, (viewport.x + viewport.width + 80) / scale),
       scale
     ), [grid, viewport, duration, scale]);
-    const seekTo = (0, import_react9.useCallback)((seconds) => {
-      transport?.seek?.(Math.max(0, Math.min(duration, snapTime(grid, seconds))));
+    const seekTo = (0, import_react9.useCallback)((seconds2) => {
+      transport?.seek?.(Math.max(0, Math.min(duration, snapTime(grid, seconds2))));
     }, [grid, transport, duration]);
     const positionSec = transport?.positionSec ?? 0;
     const surface = useSurface();
@@ -7796,6 +8553,13 @@ window.__ModuleLoader__.load({
             showScoreEntry: Boolean(roll) && (roll.canEdit ? Boolean(roll.canEdit(track, materialById)) : canEditScore(track, materialById)),
             // The context is built here, where the arrangement and the transport
             // already are; the panel decides what to do with it.
+            onOpenSvc: onOpenSvc && track.items.some((i) => {
+              const m = materialById.get(i.material);
+              return m && (m.kind === "sing" || track.category === "tts" || selection?.itemId === i.id);
+            }) ? () => {
+              const item = track.items.length === 1 ? track.items[0] : track.items.find((i) => i.id === selection?.itemId);
+              onOpenSvc(track, item, materialById.get(item?.material));
+            } : void 0,
             onOpenScore: () => onOpenScore?.({
               root,
               projectId,
@@ -8152,8 +8916,8 @@ window.__ModuleLoader__.load({
         setSource(null);
       };
     }, [url, hasVideo]);
-    const clampTarget = (node, seconds) => {
-      const value = Math.max(0, Number(seconds) || 0);
+    const clampTarget = (node, seconds2) => {
+      const value = Math.max(0, Number(seconds2) || 0);
       const duration = Number(node.duration);
       return Number.isFinite(duration) && duration > 0.1 ? Math.min(value, duration - 0.05) : value;
     };
@@ -8540,10 +9304,16 @@ window.__ModuleLoader__.load({
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-            numberField("pitch", "rate", t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
+            !fx.preserveTempo && numberField("pitch", "rate", t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
             numberField("pitch", "pitchSemitones", t("半音"), fx.pitchSemitones, (pitchSemitones) => set({ pitchSemitones }), { step: "1" })
           ),
           h(Switch, {
+            checked: !!fx.preserveTempo,
+            label: t("保持速度"),
+            title: t("只升降音高，速度和时长不变"),
+            onChange: (preserveTempo) => set({ preserveTempo, rate: 1, preservePitch: false })
+          }),
+          !fx.preserveTempo && h(Switch, {
             checked: fx.preservePitch,
             label: t("保持音高"),
             title: t("打开：只改变长度，音高不变"),
@@ -9925,8 +10695,8 @@ window.__ModuleLoader__.load({
   }
 
   // src/client/clipbay/mention.js
-  function formatClock(seconds) {
-    const value = Math.max(0, Number(seconds) || 0);
+  function formatClock(seconds2) {
+    const value = Math.max(0, Number(seconds2) || 0);
     const whole = Math.floor(value);
     const hours = Math.floor(whole / 3600);
     const minutes = Math.floor(whole % 3600 / 60);
@@ -10193,6 +10963,410 @@ ${text}`;
       title: collapsed ? tr("展开输入框，恢复底部输入区", "Expand the chat box at the bottom") : tr("收起输入框，占满会话区", "Collapse the chat box to fill the session area"),
       style: { ...S.btn(), padding: "4px 8px", whiteSpace: "nowrap", flex: "0 0 auto" }
     }, collapsed ? tr("展开输入框", "Expand input box") : tr("收起输入框", "Collapse input box"));
+  }
+
+  // src/project/svc-regions.js
+  function checkSpan(start, end, frames) {
+    if (!Number.isSafeInteger(frames) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > frames) {
+      throw new RangeError("换声选区必须在人声范围内，且结束位置晚于起点");
+    }
+  }
+  function sameSettings(a, b) {
+    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+  }
+  function append(list, start, end, settings) {
+    if (start >= end || !Object.keys(settings).length) return;
+    const last = list.at(-1);
+    if (last && last.end === start && sameSettings(last.settings, settings)) {
+      last.end = end;
+    } else {
+      list.push({ start, end, settings: { ...settings } });
+    }
+  }
+  function editSvcRegions(regions, frames, { start, end }, patch) {
+    checkSpan(start, end, frames);
+    const result = [];
+    let pos = 0;
+    function visit(left, right, settings) {
+      if (right <= start || left >= end) return append(result, left, right, settings);
+      append(result, left, start, settings);
+      if (patch !== null) {
+        const next = { ...settings, ...patch };
+        for (const key of Object.keys(next)) if (next[key] === null) delete next[key];
+        append(result, Math.max(left, start), Math.min(right, end), next);
+      }
+      append(result, end, right, settings);
+    }
+    for (const region of regions) {
+      checkSpan(region.start, region.end, frames);
+      if (region.start < pos) throw new RangeError("换声区域重叠或顺序错误");
+      visit(pos, region.start, {});
+      visit(region.start, region.end, region.settings);
+      pos = region.end;
+    }
+    visit(pos, frames, {});
+    return result;
+  }
+
+  // src/client/clipbay/svc-editor.js
+  var controls = () => [
+    ["pitch", t("升降调"), -24, 24, 1, t("半音。只改变所选演唱的音高，不改变伴奏。")],
+    ["retrieval", t("音色检索"), 0, 1, 0.01, t("提高后更多参考声线素材，过强可能影响咬字。")],
+    ["protect", t("辅音保护"), 0, 0.5, 0.01, t("数值越低，越保留原唱的辅音和呼吸。")],
+    ["dynamics", t("音量动态"), 0, 1, 0.01, t("低值跟随原唱，高值保留换声后的强弱。")],
+    ["tune", t("自动修音"), 0, 1, 0.01, t("零为关闭。提高后音高更靠近标准音，可能削弱滑音。")]
+  ];
+  var seconds = (v) => Math.round(v * 1e3) / 1e3;
+  function Wave({ peaks, start, end, color }) {
+    const canvas = (0, import_react2.useRef)();
+    (0, import_react2.useEffect)(() => {
+      const ctx = canvas.current.getContext("2d");
+      ctx.clearRect(0, 0, 1200, 92);
+      if (!peaks) return;
+      ctx.fillStyle = color;
+      const scale = (end - start) * peaks.bucketsPerSecond / 1200;
+      const first = start * peaks.bucketsPerSecond;
+      for (let i = 0; i < 1200; i++) {
+        let lo = 0, hi = 0;
+        for (let j = Math.floor(first + i * scale); j < Math.ceil(first + (i + 1) * scale); j++) {
+          lo = Math.min(lo, peaks.min[j] || 0);
+          hi = Math.max(hi, peaks.max[j] || 0);
+        }
+        ctx.fillRect(i, 46 - hi * 45, 1, Math.max(1, (hi - lo) * 45));
+      }
+    }, [peaks, start, end, color]);
+    return h("canvas", { ref: canvas, width: 1200, height: 92, style: { width: "100%", height: 62, display: "block" } });
+  }
+  function SvcEditor({ context, onClose }) {
+    const { root, projectId, item, material, project, update, refreshMaterials } = context;
+    const old = material.source?.svc;
+    const original = old?.original ?? material.id;
+    const surface = useSurface();
+    const player = usePlayback(root, projectId);
+    const [info, setInfo] = (0, import_react2.useState)(null);
+    const [error, setError] = (0, import_react2.useState)("");
+    const [peaks, setPeaks] = (0, import_react2.useState)([]);
+    const [preview, setPreview] = (0, import_react2.useState)(null);
+    const [busy, setBusy] = (0, import_react2.useState)(false);
+    const [source, setSource] = (0, import_react2.useState)(!old);
+    const [loop, setLoop] = (0, import_react2.useState)(false);
+    const [contextAudio, setContextAudio] = (0, import_react2.useState)(false);
+    const [mix, setMix] = (0, import_react2.useState)(false);
+    const [selection, setSelection] = (0, import_react2.useState)(null);
+    const [edits, setEdits] = (0, import_react2.useState)([]);
+    const anchor = (0, import_react2.useRef)(null);
+    const token = (0, import_react2.useRef)(null);
+    const rendered = (0, import_react2.useRef)(null);
+    const [progress, setProgress] = (0, import_react2.useState)(null);
+    const pending = (0, import_react2.useRef)(null);
+    const alive = (0, import_react2.useRef)(true);
+    const repeat = (0, import_react2.useRef)(null);
+    const query2 = new URLSearchParams({ root, project: projectId });
+    const send = (body) => api("/clipbay/svc?" + query2, { method: "POST", body: { ...body, materialId: material.id } });
+    function forget(id) {
+      if (id) void send({ action: "discard", token: id }).catch(() => {
+      });
+    }
+    (0, import_react2.useEffect)(() => {
+      alive.current = true;
+      api("/svc/status").then(setInfo).catch((e) => setError(e.message));
+      Promise.all([original, material.id].map((id) => loadPeaks(peaksUrl(root, projectId, id)))).then(setPeaks);
+      return () => {
+        alive.current = false;
+        if (pending.current) void send({ action: "cancel", requestId: pending.current }).catch(() => {
+        });
+        forget(token.current);
+      };
+    }, []);
+    const voices = info?.voices.filter((v) => v.available) ?? [];
+    const initial = voices.find((v) => v.preset === "sweet") ?? voices[0];
+    const rate = old?.rate || 48e3;
+    const frames = Math.round(material.durationSec * rate);
+    const defaults = old?.settings ?? { voice: initial?.id };
+    let global = defaults;
+    let regions = old?.regions ?? [];
+    for (const edit of edits) {
+      if (edit.fromSec == null) {
+        if (edit.reset) regions = [];
+        global = { ...edit.reset ? {} : global, ...edit.settings };
+        for (const key of Object.keys(global)) if (global[key] === null) delete global[key];
+      } else {
+        regions = editSvcRegions(regions, frames, { start: Math.round(edit.fromSec * rate), end: Math.round(edit.toSec * rate) }, edit.settings);
+      }
+    }
+    const left = item.inSec, right = item.outSec;
+    const from = selection?.fromSec ?? left, to = selection?.toSec ?? right;
+    const listenFrom = contextAudio ? Math.max(left, from - 1) : from;
+    const listenTo = contextAudio ? Math.min(right, to + 1) : to;
+    const at = Math.round(from * rate);
+    const local = selection && regions.find((r) => r.start <= at && at < r.end);
+    const selected = { ...global, ...local?.settings };
+    const voice = voices.find((v) => v.id === selected.voice);
+    const values = { pitch: 0, protect: 0.33, tune: 0, ...voice?.defaults, ...selected };
+    const timeline = (s) => item.startSec + s - left;
+    const auditionStart = (0, import_react2.useRef)(0);
+    auditionStart.current = timeline(listenFrom);
+    const current2 = Math.max(left, Math.min(right, player.positionSec - item.startSec + left));
+    const pct = (v) => 100 * (v - left) / (right - left) + "%";
+    const position = (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      return Math.max(left, Math.min(right, seconds(left + (right - left) * (e.clientX - rect.left) / rect.width)));
+    };
+    function invalidate() {
+      player.pause();
+      setPreview(null);
+      setSource(!old);
+      setError("");
+    }
+    function change(edit) {
+      invalidate();
+      setEdits((previous) => {
+        const last = previous.at(-1);
+        if (last && last !== rendered.current && !last.reset && !edit.reset && last.settings && edit.settings && Object.keys(last.settings).join() === Object.keys(edit.settings).join() && last.fromSec === edit.fromSec && last.toSec === edit.toSec) {
+          return [...previous.slice(0, -1), { ...edit, settings: { ...last.settings, ...edit.settings } }];
+        }
+        return [...previous, edit];
+      });
+    }
+    function adjust(settings) {
+      change({ ...selection, settings });
+    }
+    function select(a, b) {
+      player.pause();
+      if (Number.isFinite(a) && Number.isFinite(b) && a >= left && b <= right && b - a >= 1e-3) {
+        setSelection({ fromSec: a, toSec: b });
+        player.seek(timeline(contextAudio ? Math.max(left, a - 1) : a));
+      }
+    }
+    function play(start = listenFrom, raw = source, backing = mix) {
+      const id = raw ? original : preview ? "svc:" + preview.token : material.id;
+      const tracks = project.tracks.map((track) => {
+        const target = track.items.some((i) => i.id === item.id);
+        return {
+          ...track,
+          muted: target ? false : track.muted,
+          solo: backing && (track.solo || target && project.tracks.some((t2) => t2.solo)),
+          items: track.items.flatMap((i) => i.id === item.id ? [{ ...i, material: id, muted: false }] : backing ? [i] : [])
+        };
+      });
+      player.setProject({ ...project, tracks });
+      void player.play(timeline(start), { until: timeline(listenTo), onEnd: () => repeat.current?.() });
+    }
+    repeat.current = () => {
+      if (alive.current) {
+        if (loop) play();
+        else player.seek(auditionStart.current);
+      }
+    };
+    async function render() {
+      setBusy(true);
+      setError("");
+      player.pause();
+      const requestId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      pending.current = requestId;
+      let done = false, timer;
+      async function poll() {
+        if (done || !alive.current) return;
+        try {
+          const data = await send({ action: "progress", requestId });
+          if (!done && alive.current) setProgress(data.progress);
+        } catch {
+        }
+        if (!done && alive.current) timer = setTimeout(poll, 700);
+      }
+      timer = setTimeout(poll, 500);
+      try {
+        const list = old && edits.length ? edits : [{ settings: defaults }, ...edits];
+        const data = await send({ action: "preview", edits: list, previous: token.current, requestId });
+        if (!alive.current) {
+          forget(data.token);
+          return;
+        }
+        forget(token.current);
+        token.current = data.token;
+        rendered.current = edits.at(-1);
+        player.pause();
+        setPreview(data);
+        setSource(false);
+        player.seek(auditionStart.current);
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        pending.current = null;
+        done = true;
+        clearTimeout(timer);
+        setProgress(null);
+        setBusy(false);
+      }
+    }
+    async function apply2() {
+      setBusy(true);
+      setError("");
+      player.pause();
+      try {
+        if (context.liveProject && !context.liveProject.tracks.some((track) => track.items.some((clip) => clip.id === item.id && clip.material === material.id))) {
+          throw Error(t("片段已变化，请重新打开换声窗口"));
+        }
+        const data = await send({ action: "apply", token: preview.token });
+        token.current = null;
+        update((draft) => {
+          const clip = draft.tracks.flatMap((t2) => t2.items).find((i) => i.id === item.id);
+          if (!clip || clip.material !== material.id) throw Error(t("片段已变化，请重新打开换声窗口"));
+          clip.material = data.material.id;
+        }, t("应用歌声转换"));
+        await refreshMaterials();
+        onClose();
+      } catch (e) {
+        setError(e.message);
+        setBusy(false);
+      }
+    }
+    const row = { ...S.row, flexWrap: "wrap" };
+    return h(
+      "div",
+      { role: "dialog", "aria-label": t("歌声转换"), style: {
+        position: "absolute",
+        inset: 0,
+        zIndex: 65,
+        padding: 18,
+        overflow: "auto",
+        background: surface,
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        fontSize: 13
+      } },
+      h(
+        "div",
+        { style: { ...row, justifyContent: "space-between" } },
+        h("strong", { style: { fontSize: 16 } }, t("歌声转换 · ") + (item.label || material.id)),
+        h(
+          "div",
+          { style: row },
+          h(Btn, { onClick: () => {
+            invalidate();
+            setEdits((list) => list.slice(0, -1));
+          }, disabled: busy || !edits.length }, t("撤销调整")),
+          h(Btn, { onClick: onClose, disabled: busy && !pending.current }, t("取消")),
+          h(Btn, { onClick: render, disabled: busy || !voice || !info?.installed }, busy ? t("处理中…") : t("生成试听")),
+          h(Btn, { kind: "primary", onClick: apply2, disabled: busy || !preview }, t("应用到此片段"))
+        )
+      ),
+      progress?.total > 1 && h(
+        "div",
+        { style: row, role: "status" },
+        h("progress", { value: progress.completed, max: progress.total }),
+        t("正在转换演唱 · 第 {0} / {1} 段", progress.completed + 1, progress.total)
+      ),
+      (error || player.error) && h(Notice, { tone: "error" }, error || player.error),
+      info && (!info.installed || !voices.length) && h(Notice, null, t("请先到「设置 → 唱歌」安装歌声转换环境和声线。")),
+      info && old && !voice && h(Notice, null, t("原声线未安装，请改选其他声线或重新安装。已有转换仍可播放。")),
+      h(
+        "div",
+        { style: row },
+        h(Btn, { kind: !selection ? "primary" : "normal", onClick: () => {
+          player.pause();
+          setSelection(null);
+        } }, t("整份素材")),
+        h("span", null, t("拖选波形或输入原素材时间（秒）")),
+        h(NumberInput, { value: from, step: 0.01, title: t("选区起点"), style: { width: 90 }, onChange: (v) => select(v, to) }),
+        "—",
+        h(NumberInput, { value: to, step: 0.01, title: t("选区终点"), style: { width: 90 }, onChange: (v) => select(from, v) }),
+        selection && h("strong", null, t("仅调整选区 · ") + seconds(to - from) + t(" 秒"))
+      ),
+      h(
+        "div",
+        {
+          style: { position: "relative", background: C.softer, borderRadius: 8, cursor: "crosshair", touchAction: "none", userSelect: "none", overflow: "hidden", flexShrink: 0 },
+          onPointerDown: (e) => {
+            anchor.current = position(e);
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e) => {
+            if (anchor.current != null) select(Math.min(anchor.current, position(e)), Math.max(anchor.current, position(e)));
+          },
+          onPointerCancel: () => {
+            anchor.current = null;
+          },
+          onPointerUp: (e) => {
+            const a = anchor.current, b = position(e);
+            anchor.current = null;
+            if (a == null) return;
+            if (Math.abs(a - b) < 1e-3) {
+              player.pause();
+              player.seek(timeline(b));
+            } else select(Math.min(a, b), Math.max(a, b));
+          }
+        },
+        h("span", { style: S.desc }, t("原始人声")),
+        h(Wave, { peaks: peaks[0], start: left, end: right, color: "#8494a9" }),
+        h("span", { style: S.desc }, preview ? t("本次试听") : old ? t("已有转换") : t("生成后显示转换波形")),
+        h(Wave, { peaks: preview?.peaks ?? (old ? peaks[1] : null), start: left, end: right, color: "#4687dc" }),
+        ...regions.map((r) => h("div", { key: r.start, style: { position: "absolute", bottom: 0, height: 5, background: C.good, left: pct(r.start / rate), width: 100 * (r.end - r.start) / rate / (right - left) + "%" } })),
+        selection && h("div", { style: { position: "absolute", insetBlock: 0, left: pct(from), right: 100 * (right - to) / (right - left) + "%", background: "#458aff25", borderInline: "1px solid " + C.accent } }),
+        h("div", { "data-svc-playhead": true, style: { position: "absolute", insetBlock: 0, left: pct(current2), width: 2, background: C.warn } })
+      ),
+      h(
+        "div",
+        { style: row },
+        h(Btn, { onClick: () => player.playing || player.preparing ? player.pause() : play(current2 >= listenFrom && current2 < listenTo ? current2 : listenFrom) }, player.playing || player.preparing ? t("暂停") : t("播放")),
+        h(Btn, { onClick: () => play() }, t("从头听")),
+        selection && h(Switch, { label: t("连听前后各 1 秒"), checked: contextAudio, onChange: (v) => {
+          player.pause();
+          setContextAudio(v);
+          player.seek(timeline(v ? Math.max(left, from - 1) : from));
+        } }),
+        selection && contextAudio && h("span", { style: S.desc }, t("试听 ") + seconds(listenFrom) + "–" + seconds(listenTo) + t(" 秒，调整范围不变")),
+        h(Btn, { disabled: !preview && !old, onClick: () => {
+          setSource(!source);
+          if (player.playing) play(current2, !source);
+        } }, source ? t("正听原声 · 切换转换") : t("正听转换 · 切换原声")),
+        h(Switch, { label: t("循环"), checked: loop, onChange: setLoop }),
+        h(Switch, { label: t("带伴奏"), checked: mix, onChange: (v) => {
+          setMix(v);
+          if (player.playing) play(current2, source, v);
+        } })
+      ),
+      selection && !old && h(Notice, null, t("首次换声会先转换整份素材，选区使用单独设置。只有当前片段会被替换。")),
+      h(
+        "fieldset",
+        { disabled: busy, style: { border: "1px solid " + C.border, borderRadius: 10, display: "grid", gap: 14, padding: 16 } },
+        h("legend", null, selection ? t("选区设置 · 跨区域显示起点值，只改动指定项目") : t("整段设置 · 局部覆盖优先")),
+        h(
+          "div",
+          { style: row },
+          t("目标声线"),
+          h(Select, {
+            title: t("目标声线"),
+            value: voice?.id ?? "",
+            options: [...!voice ? [{ value: "", label: t("请选择可用声线") }] : [], ...voices.map((v) => ({ value: v.id, label: v.name }))],
+            onChange: (id) => adjust({ voice: id })
+          }),
+          !old && voice && !edits.some((e) => e.settings?.voice) && h("span", { style: S.desc }, t("预选声线，可切换")),
+          voice?.preset && h("span", { style: S.desc }, t(info.recommended?.find((v) => v.id === voice.preset)?.terms ?? "")),
+          h(Btn, { disabled: busy || !voice, onClick: () => selection ? adjust(null) : change({ reset: true, settings: { voice: voice.id } }) }, selection ? t("恢复跟随整段") : t("恢复推荐值并清除局部调整"))
+        ),
+        ...controls().map(([key, label, min, max, step, hint]) => h(
+          "div",
+          { key },
+          h(
+            "div",
+            { style: row },
+            h("span", { style: { width: 88 } }, label),
+            h(Slider, { min, max, step, value: values[key] ?? 0, title: label, onChange: (v) => adjust({ [key]: v }), disabled: busy || key === "retrieval" && !voice?.index }),
+            h("span", { style: { width: 50, fontVariantNumeric: "tabular-nums" } }, values[key] ?? 0),
+            h(Btn, { disabled: busy, onClick: () => adjust({ [key]: null }) }, selection ? t("跟随整段") : t("默认"))
+          ),
+          h("div", { style: S.desc }, hint)
+        ))
+      ),
+      regions.length > 0 && h("div", { style: row }, t("局部调整"), ...regions.filter((r) => r.end / rate > left && r.start / rate < right).map((r) => h(
+        Btn,
+        { key: r.start, onClick: () => select(Math.max(left, r.start / rate), Math.min(right, r.end / rate)) },
+        seconds(r.start / rate) + "–" + seconds(r.end / rate) + t(" 秒 · ") + (voices.find((v) => v.id === r.settings.voice)?.name || t("自定义"))
+      ))),
+      h("div", { style: S.desc }, t("波形显示当前片段的素材范围。转换使用原始人声，试听不会修改工程。应用后可在剪辑台撤销，保存工程后生效。"))
+    );
   }
 
   // src/client/clipbay/roll/material-edit.js
@@ -10723,8 +11897,8 @@ ${text}`;
   function formatSeconds(sec) {
     const value = Math.max(0, Number(sec) || 0);
     const minutes = Math.floor(value / 60);
-    const seconds = value - minutes * 60;
-    return `${minutes}:${seconds.toFixed(1).padStart(4, "0")}`;
+    const seconds2 = value - minutes * 60;
+    return `${minutes}:${seconds2.toFixed(1).padStart(4, "0")}`;
   }
   function normalizeView(view, durationSec, { minSpanSec = MIN_VIEW_SEC } = {}) {
     const duration = Math.max(0.1, Number(durationSec) || 0.1);
@@ -10900,9 +12074,9 @@ ${text}`;
     const endSec = Math.min(layout.durationSec, Math.max(fromSec, toSec));
     const columns = Math.max(1, Math.round(layout.xOf(endSec) - layout.xOf(startSec)));
     const out = [];
-    for (let column = 0; column < columns; column++) {
-      const at = startSec + (endSec - startSec) * column / columns;
-      const next = startSec + (endSec - startSec) * (column + 1) / columns;
+    for (let column2 = 0; column2 < columns; column2++) {
+      const at = startSec + (endSec - startSec) * column2 / columns;
+      const next = startSec + (endSec - startSec) * (column2 + 1) / columns;
       const fromBucket = Math.max(0, Math.min(total - 1, Math.floor(at * rate)));
       const toBucket = Math.max(fromBucket + 1, Math.min(total, Math.ceil(next * rate)));
       let low = 0;
@@ -11164,8 +12338,8 @@ ${text}`;
     }
     drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead, { withHandle: true });
   }
-  function projectTimeLabel(seconds) {
-    return seconds < -1e-6 ? "−" + formatSeconds(-seconds) : formatSeconds(seconds);
+  function projectTimeLabel(seconds2) {
+    return seconds2 < -1e-6 ? "−" + formatSeconds(-seconds2) : formatSeconds(seconds2);
   }
   function drawWaveform(ctx, { layout, peaks, colors = DARK, window: clipWindow2, loop, playheadSec }) {
     const c = colors;
@@ -11188,9 +12362,9 @@ ${text}`;
       ctx.fillStyle = c.wave;
       const half = Math.max(1, middle - 2);
       const originX = layout.xOf(view.from);
-      columns.forEach((column, index) => {
-        const top = middle - Math.min(1, Math.abs(column.max)) * half;
-        const bottom = middle + Math.min(1, Math.abs(column.min)) * half;
+      columns.forEach((column2, index) => {
+        const top = middle - Math.min(1, Math.abs(column2.max)) * half;
+        const bottom = middle + Math.min(1, Math.abs(column2.min)) * half;
         ctx.fillRect(originX + index, top, 1, Math.max(1, bottom - top));
       });
     }
@@ -13390,8 +14564,8 @@ ${text}`;
     if (typeof sessionId !== "string" || sessionId === "") return null;
     return items.find((item) => Array.isArray(item?.sessionIds) && item.sessionIds.includes(sessionId)) ?? null;
   }
-  function formatDuration(seconds) {
-    const total = Math.max(0, Math.round(Number(seconds) || 0));
+  function formatDuration(seconds2) {
+    const total = Math.max(0, Math.round(Number(seconds2) || 0));
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
   }
   function HelpDot({ title, text }) {
@@ -13803,9 +14977,9 @@ ${text}`;
   }
   function relativeTime(mtimeMs) {
     if (!Number.isFinite(mtimeMs)) return "";
-    const seconds = Math.max(0, (Date.now() - mtimeMs) / 1e3);
-    if (seconds < 90) return t("刚刚修改");
-    const minutes = Math.round(seconds / 60);
+    const seconds2 = Math.max(0, (Date.now() - mtimeMs) / 1e3);
+    if (seconds2 < 90) return t("刚刚修改");
+    const minutes = Math.round(seconds2 / 60);
     if (minutes < 60) return t("{0} 分钟前修改", minutes);
     const hours = Math.round(minutes / 60);
     if (hours < 24) return t("{0} 小时前修改", hours);
@@ -14491,13 +15665,6 @@ ${text}`
         h("span", { style: { width: 1, height: 18, background: C.border, margin: "0 2px" } }),
         h(ZoomControls, { setScale, fitAll }),
         h(GridControls, { grid, onChange: setGrid, settings: musicSettings, root, project, materials, selectedId: selectedItem?.id, pause: transport.pause, position: transport.positionSec ?? 0 }),
-        selectedItem ? h("button", {
-          type: "button",
-          onClick: () => openEnvelopeEditor(selectedTrack?.id, selectedItem.id, envelopeTarget?.itemId === selectedItem.id ? envelopeTarget.kind : "gainDb"),
-          title: tr("打开所选片段的音量 / 声像包络曲线编辑器", "Open volume / pan envelopes for the selected clip"),
-          style: { ...S.btn(envelopeTarget?.itemId === selectedItem.id ? "primary" : "normal"), ...TOOL_BTN, padding: "4px 8px" },
-          "data-open-envelope-button": true
-        }, tr("∿ 包络", "∿ Envelopes")) : null,
         h("span", { style: { flex: 1 } }),
         h(Btn, {
           onClick: () => setDensity(density === "compact" ? "standard" : "compact"),
@@ -14574,6 +15741,14 @@ ${text}`
               setDockView("clip");
             },
             onOpenEnvelope: openEnvelopeEditor,
+            onOpenSvc: (track, item, material) => {
+              if (!item) return setEditError(tr("请先在这条轨道上选择要换声的片段。", "Select a clip on this track first."));
+              if (!material) return setEditError(tr("找不到该片段的素材。", "Clip material is missing."));
+              setEditError("");
+              selectClip(track.id, item.id);
+              transport.pause();
+              setRollState({ roll: { Render: SvcEditor }, context: { root, projectId, project, item, material, update, refreshMaterials } });
+            },
             onOpenScore: openScore,
             onMentionPayload: setRollMention,
             refreshMaterials,
@@ -14785,7 +15960,7 @@ ${text}`
       // covering the session list — 方案 §4's 「临时隐藏其他轨」 is the editor's job,
       // this is only the slot it draws into.
       rollState?.roll?.Render ? h(rollState.roll.Render, {
-        context: { ...rollState.context, musicSettings, setGrid, grid, composerCollapse: composer },
+        context: { ...rollState.context, liveProject: project, musicSettings, setGrid, grid, composerCollapse: composer },
         onClose: () => {
           setRollState(null);
           setRollMention(null);
@@ -15290,6 +16465,7 @@ ${text}`
     const locale = ctx.get("locale");
     api("/state").then((data) => {
       setLanguagePreference(data.config?.ui?.language || "auto");
+      setLanguage(detectLanguage(data.config));
       primeOnboardingConfig(data.config);
       primeOnboardingTts(data.tts);
     }).catch(() => {

@@ -18,6 +18,8 @@ import { deleteFont, describeFonts, forgetFont, updateFontEntry } from '../audio
 import { resolveConfiguredDefault } from '../audio/banks.js'
 import { categoryOfProgram } from '../audio/scoring.js'
 import { compileScore } from '../audio/score.js'
+import { manageSvc, svcStatus } from '../audio/svc-install.js'
+import { stopSvc, withSvcManagement } from '../audio/svc-process.js'
 import { loadSoundBank, renderCompiled, listPresets } from '../audio/synth.js'
 import { assertPackDir, isPriorityPack, listPacks, readPack, userSfxDir } from '../audio/sfx-library.js'
 import { scanPackFolder } from '../audio/sfx-pack-scan.js'
@@ -242,6 +244,7 @@ function publicJob(job) {
     error: job.error,
     errorCode: job.errorCode ?? null,
     result: job.result,
+    ...(job.kind === 'svc-install' ? {cancellable:!!job.cancellable && !job.abort.signal.aborted} : {}),
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
   }
@@ -260,6 +263,11 @@ function startJob(kind, runner, label = '') {
     })
     .catch((error) => {
       if (job.status === 'cancelled') return
+      if (job.kind === 'svc-install' && job.abort.signal.aborted) {
+        job.status = 'cancelled'
+        job.finishedAt = Date.now()
+        return
+      }
       job.status = 'error'
       job.error = describeError(error)
       // A stable id for failures the settings page can say in the person's own
@@ -565,6 +573,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
           else if (event.phase) current.message = event.phase
         },
       })
+      current.abort.signal.throwIfAborted()
       if (items.includes('base')) {
         current.message = 'checking the python environment'
         const check = await earsSelfCheck()
@@ -1356,6 +1365,10 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       }
     }
     if (method === 'GET' && path === `${PREFIX}/diagnostics`) return json(res, 200, diagnostics())
+    if (method === 'GET' && path === `${PREFIX}/svc/status`) {
+      try { return json(res, 200, { ok:true, ...await svcStatus() }) }
+      catch (error) { return json(res, 500, { ok:false, error:describeError(error) }) }
+    }
     if (method === 'GET' && path === `${PREFIX}/singing/status`) {
       try {
         return json(res, 200, await singingStatusRoute())
@@ -1430,6 +1443,27 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
     try {
       if (path === `${PREFIX}/config`) return json(res, 200, await configUpdate(body))
       if (path === `${PREFIX}/config/reset`) return json(res, 200, await configReset())
+      if (path === `${PREFIX}/svc/cancel`) {
+        const job = jobs.get(String(body.jobId ?? ''))
+        if (job?.kind !== 'svc-install') return json(res,404,{ok:false,error:'换声任务不存在'})
+        if (job.status === 'running' && job.cancellable) job.abort.abort()
+        return json(res,200,{ok:true,job:publicJob(job)})
+      }
+      if (path === `${PREFIX}/svc/manage`) {
+        if (runningJob('svc-install')) return json(res, 409, { ok:false, error:'请等待当前换声管理任务完成' })
+        const job = startJob('svc-install', current => withSvcManagement(async () => {
+          current.cancellable = ['setup','install','voice'].includes(body.action)
+          if (body.action !== 'voice') await stopSvc()
+          current.abort.signal.throwIfAborted()
+          await manageSvc(body, { signal:current.abort.signal, onProgress(event) {
+            if (event.message) current.message = event.message
+            if (event.received != null) { current.received = event.received; current.total = event.total ?? 0 }
+          } })
+          current.message = '已完成'
+          return { ok:true }
+        }), '歌声转换')
+        return json(res, 200, { ok:true, job:publicJob(job) })
+      }
       if (path === `${PREFIX}/singing/install`) return json(res, 200, await singingInstallRoute(body))
       if (path === `${PREFIX}/singing/install-zip`) return json(res, 200, await singingInstallZipRoute(body))
       if (path === `${PREFIX}/singing/gpu-install`) return json(res, 200, await singingGpuInstallRoute(body))
@@ -1459,7 +1493,7 @@ function makeRoutes({ ctx, log, workspaceRoot }) {
       if (path === `${PREFIX}/tts/preview`) return json(res, 200, await previewTts(body))
       if (path === `${PREFIX}/tts/cancel`) {
         const job = jobs.get(String(body.jobId ?? ''))
-        if (job && job.status === 'running') {
+        if (job && job.kind !== 'svc-install' && job.status === 'running') {
           job.status = 'cancelled'
           job.abort.abort()
           job.finishedAt = Date.now()

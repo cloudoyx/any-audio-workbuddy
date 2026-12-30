@@ -382,6 +382,7 @@ export function scheduleClips(project, fromSec = 0) {
         sourceDuration,
         speed,
         stretch,
+        alignPitch: item.fx?.some(fx => fx.type === 'pitch' && fx.preserveTempo === true),
         playbackRate,
         inSec: (Number(item.inSec) || 0) + sourceSkipped,
         // The two factors are kept apart as well as multiplied: the graph applies
@@ -416,6 +417,7 @@ export function scheduledLength(entries) {
 }
 
 function materialUrl(root, projectId, materialId) {
+  if (materialId.startsWith('svc:')) return API + '/clipbay/svc/audio?' + new URLSearchParams({root,project:projectId,token:materialId.slice(4)})
   return `${API}/clipbay/media?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`
 }
 
@@ -448,6 +450,9 @@ function createBufferCache(context, root, projectId) {
   }
   return {
     get(materialId) {
+      if (materialId.startsWith('svc:')) {
+        for (const id of buffers.keys()) if (id.startsWith('svc:') && id !== materialId) buffers.delete(id)
+      }
       if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId))
       if (pending.has(materialId)) return pending.get(materialId)
       const request = fetch(materialUrl(root, projectId, materialId))
@@ -580,7 +585,7 @@ export function usePlayback(root, projectId, clicks) {
     setPositionEverywhere(next)
   }, [setPositionEverywhere])
 
-  const play = useCallback(async (fromSeconds, { wrap = true } = {}) => {
+  const play = useCallback(async (fromSeconds, { wrap = true, until = Infinity, onEnd } = {}) => {
     const project = projectRef.current
     if (!project) return
     let context
@@ -705,12 +710,12 @@ export function usePlayback(root, projectId, clicks) {
      * Three entries covers a person comparing 慢速/原速/快速 on the same clip; past
      * that the oldest is dropped rather than held for the whole session.
      */
-    const stretchedBufferFor = (material, buffer, factor) => {
-      const key = `${material}@${factor}`
+    const stretchedBufferFor = (material, buffer, factor, align) => {
+      const key = `${material}@${factor}@${!!align}`
       const cache = stretchRef.current
       const cached = cache.get(key)
       if (cached) return cached
-      const stretched = stretchBuffer(context, buffer, factor)
+      const stretched = stretchBuffer(context, buffer, factor, align)
       if (cache.size >= 3) cache.delete(cache.keys().next().value)
       cache.set(key, stretched)
       return stretched
@@ -750,7 +755,7 @@ export function usePlayback(root, projectId, clicks) {
       // advances by `playbackRate` buffer-seconds per timeline second.
       const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1
       let playBuffer = buffer
-      if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch)
+      if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch, entry.alignPitch)
       const { playOffset, playbackRate, audibleSec, playSpanBuffer } = planSourceSpan(entry, {
         bufferDuration: buffer.duration,
         stretchDuration: playBuffer.duration,
@@ -863,7 +868,7 @@ export function usePlayback(root, projectId, clicks) {
     const tick = () => {
       if (tokenRef.current !== token) return
       const at = fromRef.current + Math.max(0, context.currentTime - startedAtRef.current)
-      if (at >= fromRef.current + total) {
+      if (at >= Math.min(until, fromRef.current + total)) {
         stopSources()
         startedAtRef.current = 0
         playingRef.current = false
@@ -875,6 +880,7 @@ export function usePlayback(root, projectId, clicks) {
         setPlaying(false)
         setPositionEverywhere(0)
         master.disconnect()
+        onEnd?.()
         return
       }
       setPositionEverywhere(at)

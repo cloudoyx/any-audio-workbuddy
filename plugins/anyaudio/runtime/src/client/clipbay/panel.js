@@ -35,6 +35,7 @@ import { CREATION_ENTRIES, ENTRY_ICONS, draftWithEntry, entryText } from './entr
 import { tr } from './copy.js'
 import { useComposerCollapse, collapsedRootStyle, ComposerCollapseButton, COMPOSER_COLLAPSED_ATTR } from './composer-collapse.js'
 import { currentPianoRoll } from './roll-hook.js'
+import { SvcEditor } from './svc-editor.js'
 import { setClipMaterial } from './roll/material-edit.js'
 import { unappliedRollDrafts } from './roll/index.js'
 import {
@@ -1265,13 +1266,6 @@ export function ProjectShell({ root, projectId, onBack, inputActions, useInput, 
       h('span', { style: { width: 1, height: 18, background: C.border, margin: '0 2px' } }),
       h(ZoomControls, { setScale, fitAll }),
       h(GridControls, { grid, onChange: setGrid, settings: musicSettings, root, project, materials, selectedId: selectedItem?.id, pause: transport.pause, position: transport.positionSec ?? 0 }),
-      selectedItem ? h('button', {
-        type: 'button',
-        onClick: () => openEnvelopeEditor(selectedTrack?.id, selectedItem.id, envelopeTarget?.itemId === selectedItem.id ? envelopeTarget.kind : 'gainDb'),
-        title: tr('打开所选片段的音量 / 声像包络曲线编辑器', 'Open volume / pan envelopes for the selected clip'),
-        style: { ...S.btn(envelopeTarget?.itemId === selectedItem.id ? 'primary' : 'normal'), ...TOOL_BTN, padding: '4px 8px' },
-        'data-open-envelope-button': true,
-      }, tr('∿ 包络', '∿ Envelopes')) : null,
       h('span', { style: { flex: 1 } }),
       h(Btn, {
         onClick: () => setDensity(density === 'compact' ? 'standard' : 'compact'),
@@ -1330,6 +1324,14 @@ export function ProjectShell({ root, projectId, onBack, inputActions, useInput, 
           onSelect: selectClip,
           onClipOpen: () => { setDockOpen(true); setDockView('clip') },
           onOpenEnvelope: openEnvelopeEditor,
+          onOpenSvc: (track, item, material) => {
+            if (!item) return setEditError(tr('请先在这条轨道上选择要换声的片段。', 'Select a clip on this track first.'))
+            if (!material) return setEditError(tr('找不到该片段的素材。', 'Clip material is missing.'))
+            setEditError('')
+            selectClip(track.id, item.id)
+            transport.pause()
+            setRollState({ roll: { Render: SvcEditor }, context: { root, projectId, project, item, material, update, refreshMaterials } })
+          },
           onOpenScore: openScore,
           onMentionPayload: setRollMention,
           refreshMaterials,
@@ -1503,7 +1505,7 @@ export function ProjectShell({ root, projectId, onBack, inputActions, useInput, 
     // this is only the slot it draws into.
     rollState?.roll?.Render
       ? h(rollState.roll.Render, {
-        context: { ...rollState.context, musicSettings, setGrid, grid, composerCollapse: composer },
+        context: { ...rollState.context, liveProject:project, musicSettings, setGrid, grid, composerCollapse: composer },
         onClose: () => { setRollState(null); setRollMention(null) },
       })
       : null,

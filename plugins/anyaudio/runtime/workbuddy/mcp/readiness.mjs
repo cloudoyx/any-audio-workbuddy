@@ -8,6 +8,7 @@ import { readConfig, configPath } from '../../src/config.js';
 import { listFonts } from '../../src/audio/fonts.js';
 import { listPacks } from '../../src/audio/sfx-library.js';
 import { singingStatus } from '../../src/audio/singing-install.js';
+import { svcStatus } from '../../src/audio/svc-install.js';
 import { vst3Status } from '../../src/audio/vst3-install.js';
 import { earsStatus } from '../../src/audio/ears-install.js';
 import { describeInstall } from '../../src/tools/ears.js';
@@ -62,12 +63,13 @@ async function rawConfigFile() {
 /** 四项磁盘/进程探测，结果缓存几秒，避免一次调用里重复拉起 python。 */
 async function probes() {
   if (probeCache.value && Date.now() - probeCache.at < PROBE_TTL_MS) return probeCache.value;
-  const [fonts, packsResult, singing, vst3, ears] = await Promise.all([
+  const [fonts, packsResult, singing, vst3, ears, svc] = await Promise.all([
     safe(() => listFonts(), []),
     safe(() => listPacks(), { packs: [] }),
     safe(() => singingStatus(), null),
     safe(() => vst3Status(), null),
     safe(() => earsStatus(), null),
+    safe(() => svcStatus(), null),
   ]);
   // listPacks 返回 { root, packs, warnings }，不是数组。
   const packs = Array.isArray(packsResult) ? packsResult : (packsResult?.packs ?? []);
@@ -75,6 +77,7 @@ async function probes() {
     fonts: Array.isArray(fonts) ? fonts : [],
     packs: Array.isArray(packs) ? packs : [],
     singingInstalled: Boolean(singing?.ready),
+    svc,
     vst3Installed: Boolean(vst3?.ready),
     ears,
   };
@@ -87,7 +90,8 @@ export async function readiness() {
   const { config } = await safe(() => readConfig(), { config: null });
   const raw = await rawConfigFile();
   const provider = config?.tts?.provider ?? 'edge';
-  const { fonts, packs, singingInstalled, vst3Installed, ears } = await probes();
+  const { fonts, packs, singingInstalled, vst3Installed, ears, svc } = await probes();
+  const voices = svc?.voices?.filter(v => v.available).map(v => v.name) ?? [];
   // The reading side names its own missing parts, so the four labels live in
   // one place instead of being repeated by every host.
   const earsMissing = describeInstall(ears);
@@ -133,10 +137,15 @@ export async function readiness() {
       notified: notified('sfx'),
     },
     singing: {
-      state: singingInstalled ? 'ready' : 'missing',
-      configured: singingInstalled,
+      state: singingInstalled || (svc?.installed && voices.length) ? 'ready' : 'missing',
+      configured: Boolean(singingInstalled || (svc?.installed && voices.length)),
+      synthesis: { ready: singingInstalled },
       engine: 'singing',
       notified: notified('singing'),
+      conversion: {
+        installed: Boolean(svc?.installed), ready: Boolean(svc?.installed && voices.length), voices,
+        message: !svc?.installed ? '请在唱歌设置中安装换声环境' : !voices.length ? '请在唱歌设置中添加可用声线' : '换声可用',
+      },
     },
     ears: {
       // Optional by design: a song can be written and dubbed without it. The

@@ -14720,12 +14720,12 @@
   function canEditScore(track, materialById) {
     for (const item of track?.items ?? []) {
       const material = materialById?.get?.(item.material);
-      if (material?.kind === "sing") return true;
+      if (material?.kind === "sing" && !material.source?.svc) return true;
     }
     return false;
   }
   function scoreTargets(track, materialById) {
-    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing").map((item) => ({
+    return (track?.items ?? []).filter((item) => materialById?.get?.(item.material)?.kind === "sing" && !materialById.get(item.material).source?.svc).map((item) => ({
       itemId: item.id,
       materialId: item.material,
       startSec: Number(item.startSec) || 0,
@@ -14939,9 +14939,10 @@
       case "pitch":
         return {
           type: "pitch",
-          rate: clamp(num(fx?.rate, 1), 0.25, 4),
+          rate: fx?.preserveTempo === true ? 1 : clamp(num(fx?.rate, 1), 0.25, 4),
           pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
-          preservePitch: fx?.preservePitch === true
+          preservePitch: fx?.preserveTempo !== true && fx?.preservePitch === true,
+          ...fx?.preserveTempo === true ? { preserveTempo: true } : {}
         };
       default:
         throw new Error(`unknown effect type "${fx?.type}"`);
@@ -14973,20 +14974,60 @@
   }
   function pitchFactor(fx) {
     const resolved = resolveFx(fx);
+    if (resolved.preserveTempo) return 1;
     return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
   }
-  function stretchChannels(channels, factor) {
+  function stretchChannels(channels, factor, align = false) {
     const frames = channels[0].length;
     const outFrames = Math.max(1, Math.round(frames / factor));
-    const grain = Math.max(64, Math.round(0.06 * 44100));
+    const grain = align ? 1728 : Math.max(64, Math.round(0.06 * 44100));
     const hopOut = Math.floor(grain / 2);
+    const offsets = [];
+    if (align) {
+      const radius = Math.floor(hopOut / 2);
+      for (let start = 0; start < outFrames; start += hopOut) {
+        const center = start === 0 ? 0 : Math.max(0, Math.round((start + hopOut) * factor) - hopOut);
+        let best = center, cost = Infinity;
+        const ref = offsets.at(-1) + hopOut;
+        if (start && ref + hopOut < frames && center + hopOut < frames) {
+          let source = channels[0], loudest = -1;
+          for (const c of channels) {
+            let energy = 0;
+            for (let i = 0; i < hopOut; i += 17) energy += c[ref + i] ** 2;
+            if (energy > loudest) {
+              source = c;
+              loudest = energy;
+            }
+          }
+          const score = (pos) => {
+            let diff = 0, power = 1e-10;
+            for (let i = 0; i < hopOut; i += 17) {
+              const a = source[ref + i], b = source[pos + i];
+              diff += (a - b) * (a - b);
+              power += a * a + b * b;
+            }
+            const value = diff / power + 3e-3 * Math.abs(pos - center) / radius;
+            if (value < cost) {
+              best = pos;
+              cost = value;
+            }
+          };
+          const lo = Math.max(0, center - radius), hi = Math.min(frames - hopOut, center + radius);
+          score(center);
+          for (let pos = lo; pos <= hi; pos += 5) score(pos);
+          const coarse = best;
+          for (let pos = Math.max(lo, coarse - 4); pos <= Math.min(hi, coarse + 4); pos++) score(pos);
+        }
+        offsets.push(best);
+      }
+    }
     const window2 = new Float32Array(grain);
     for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
     return channels.map((source) => {
       const out = new Float32Array(outFrames);
       const weight = new Float32Array(outFrames);
       for (let start = 0; start < outFrames; start += hopOut) {
-        const sourceStart = Math.round(start * factor);
+        const sourceStart = align ? offsets[start / hopOut] : Math.round(start * factor);
         for (let i = 0; i < grain; i++) {
           const target = start + i;
           if (target >= outFrames) break;
@@ -15390,7 +15431,7 @@
     return true;
   }
   function pitchKey(list) {
-    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true]));
+    return JSON.stringify((list ?? []).map((fx) => [fx.rate, fx.pitchSemitones, fx.preservePitch === true, fx.preserveTempo === true]));
   }
   function applyDuckCurve(gainNode, curve, { fromSec, when, durationSec, pointsPerSecond }) {
     if (!gainNode || !curve || curve.length === 0 || !(pointsPerSecond > 0)) return;
@@ -15418,16 +15459,20 @@
       const resolved = resolveFx(fx);
       const part = pitchFactor(resolved);
       factor *= part;
-      if (resolved.preservePitch) stretch *= part;
+      if (resolved.preserveTempo) {
+        const shift = 2 ** (resolved.pitchSemitones / 12);
+        stretch /= shift;
+        playbackRate *= shift;
+      } else if (resolved.preservePitch) stretch *= part;
       else playbackRate *= part;
     }
     return { factor, stretch, playbackRate, preservePitch: stretch !== 1 };
   }
-  function stretchBuffer(context, buffer, factor) {
+  function stretchBuffer(context, buffer, factor, align = false) {
     if (!(factor > 0) || Math.abs(factor - 1) < 1e-9 || !buffer) return buffer;
     const channels = [];
     for (let index = 0; index < buffer.numberOfChannels; index++) channels.push(buffer.getChannelData(index));
-    const stretched = stretchChannels(channels, factor);
+    const stretched = stretchChannels(channels, factor, align);
     const out = context.createBuffer(channels.length, stretched[0].length, buffer.sampleRate);
     for (let index = 0; index < channels.length; index++) out.copyToChannel(stretched[index], index);
     return out;
@@ -15666,6 +15711,7 @@
           sourceDuration,
           speed,
           stretch,
+          alignPitch: item.fx?.some((fx) => fx.type === "pitch" && fx.preserveTempo === true),
           playbackRate,
           inSec: (Number(item.inSec) || 0) + sourceSkipped,
           // The two factors are kept apart as well as multiplied: the graph applies
@@ -15697,6 +15743,7 @@
     return end;
   }
   function materialUrl(root, projectId, materialId) {
+    if (materialId.startsWith("svc:")) return API + "/clipbay/svc/audio?" + new URLSearchParams({ root, project: projectId, token: materialId.slice(4) });
     return `${API}/clipbay/media?root=${encodeURIComponent(root)}&project=${encodeURIComponent(projectId)}&id=${encodeURIComponent(materialId)}`;
   }
   function createBufferCache(context, root, projectId) {
@@ -15714,6 +15761,9 @@
     };
     return {
       get(materialId) {
+        if (materialId.startsWith("svc:")) {
+          for (const id of buffers.keys()) if (id.startsWith("svc:") && id !== materialId) buffers.delete(id);
+        }
         if (buffers.has(materialId)) return Promise.resolve(buffers.get(materialId));
         if (pending.has(materialId)) return pending.get(materialId);
         const request2 = fetch(materialUrl(root, projectId, materialId)).then((response) => {
@@ -15809,8 +15859,8 @@
       setPlaying(false);
       setPositionEverywhere(at);
     }, [setPositionEverywhere, stopSources]);
-    const seek = (0, import_react3.useCallback)((seconds) => {
-      const next = Math.max(0, Number(seconds) || 0);
+    const seek = (0, import_react3.useCallback)((seconds2) => {
+      const next = Math.max(0, Number(seconds2) || 0);
       if (playingRef.current && contextRef.current && playRef.current) {
         void playRef.current(next, { wrap: false });
         return;
@@ -15818,7 +15868,7 @@
       fromRef.current = next;
       setPositionEverywhere(next);
     }, [setPositionEverywhere]);
-    const play = (0, import_react3.useCallback)(async (fromSeconds, { wrap = true } = {}) => {
+    const play = (0, import_react3.useCallback)(async (fromSeconds, { wrap = true, until = Infinity, onEnd } = {}) => {
       const project = projectRef.current;
       if (!project) return;
       let context;
@@ -15908,12 +15958,12 @@
       setError("");
       setPlaying(true);
       clicks?.start(context, start, when, start + total);
-      const stretchedBufferFor = (material, buffer, factor) => {
-        const key = `${material}@${factor}`;
+      const stretchedBufferFor = (material, buffer, factor, align) => {
+        const key = `${material}@${factor}@${!!align}`;
         const cache2 = stretchRef.current;
         const cached = cache2.get(key);
         if (cached) return cached;
-        const stretched = stretchBuffer(context, buffer, factor);
+        const stretched = stretchBuffer(context, buffer, factor, align);
         if (cache2.size >= 3) cache2.delete(cache2.keys().next().value);
         cache2.set(key, stretched);
         return stretched;
@@ -15931,7 +15981,7 @@
         const sourceIn = Math.max(0, entry.inSec);
         const stretch = Number(entry.stretch) > 0 ? Number(entry.stretch) : 1;
         let playBuffer = buffer;
-        if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch);
+        if (stretch !== 1) playBuffer = stretchedBufferFor(entry.material, buffer, stretch, entry.alignPitch);
         const { playOffset, playbackRate, audibleSec, playSpanBuffer } = planSourceSpan(entry, {
           bufferDuration: buffer.duration,
           stretchDuration: playBuffer.duration
@@ -16042,7 +16092,7 @@
       const tick = () => {
         if (tokenRef.current !== token) return;
         const at = fromRef.current + Math.max(0, context.currentTime - startedAtRef.current);
-        if (at >= fromRef.current + total) {
+        if (at >= Math.min(until, fromRef.current + total)) {
           stopSources();
           startedAtRef.current = 0;
           playingRef.current = false;
@@ -16050,6 +16100,7 @@
           setPlaying(false);
           setPositionEverywhere(0);
           master.disconnect();
+          onEnd?.();
           return;
         }
         setPositionEverywhere(at);
@@ -16322,22 +16373,24 @@
     "targetDb",
     "rate",
     "pitchSemitones",
-    "preservePitch"
+    "preservePitch",
+    "preserveTempo"
   ];
   var BASE_SCHEMA_VERSION = 1;
-  var PROJECT_SCHEMA_VERSION = 2;
+  var PROJECT_SCHEMA_VERSION = 3;
   function projectSchemaVersion(project) {
     if (!project || typeof project !== "object") return BASE_SCHEMA_VERSION;
     const declared = project.schemaVersion;
     if (Number.isInteger(declared) && declared > PROJECT_SCHEMA_VERSION) return declared;
     const grid = project.musicGrid;
-    if (grid && typeof grid === "object" && !Array.isArray(grid)) return PROJECT_SCHEMA_VERSION;
+    let version = grid && typeof grid === "object" && !Array.isArray(grid) ? 2 : BASE_SCHEMA_VERSION;
     for (const track of project.tracks ?? []) {
       for (const item of track?.items ?? []) {
-        if (envelopePoints(item?.envelopes)) return PROJECT_SCHEMA_VERSION;
+        if (Array.isArray(item?.fx) && item.fx.some((fx) => fx?.type === "pitch" && fx.preserveTempo === true)) return PROJECT_SCHEMA_VERSION;
+        if (envelopePoints(item?.envelopes)) version = 2;
       }
     }
-    return BASE_SCHEMA_VERSION;
+    return version;
   }
   function envelopePoints(envelopes) {
     if (!envelopes || typeof envelopes !== "object" || Array.isArray(envelopes)) return false;
@@ -16917,8 +16970,8 @@
   function formatSeconds(sec) {
     const value = Math.max(0, Number(sec) || 0);
     const minutes = Math.floor(value / 60);
-    const seconds = value - minutes * 60;
-    return `${minutes}:${seconds.toFixed(1).padStart(4, "0")}`;
+    const seconds2 = value - minutes * 60;
+    return `${minutes}:${seconds2.toFixed(1).padStart(4, "0")}`;
   }
   function normalizeView(view, durationSec, { minSpanSec = MIN_VIEW_SEC } = {}) {
     const duration = Math.max(0.1, Number(durationSec) || 0.1);
@@ -17358,8 +17411,8 @@
     }
     drawPlayhead(ctx, { ...layout, playheadSec }, c.playhead, { withHandle: true });
   }
-  function projectTimeLabel(seconds) {
-    return seconds < -1e-6 ? "−" + formatSeconds(-seconds) : formatSeconds(seconds);
+  function projectTimeLabel(seconds2) {
+    return seconds2 < -1e-6 ? "−" + formatSeconds(-seconds2) : formatSeconds(seconds2);
   }
   function drawWaveform(ctx, { layout, peaks, colors = DARK, window: clipWindow2, loop, playheadSec }) {
     const c = colors;
@@ -17494,6 +17547,171 @@
 
   // src/client/i18n.js
   var EN = {
+    "升降调": "Transpose",
+    "半音。只改变所选演唱的音高，不改变伴奏。": "Semitones. Changes only the selected vocal, leaving the backing track untouched.",
+    "音色检索": "Voice retrieval",
+    "提高后更多参考声线素材，过强可能影响咬字。": "Higher values draw more from the voice samples and can blur articulation.",
+    "辅音保护": "Consonant protection",
+    "数值越低，越保留原唱的辅音和呼吸。": "Lower values retain more of the original consonants and breaths.",
+    "音量动态": "Dynamics",
+    "低值跟随原唱，高值保留换声后的强弱。": "Lower values follow the source. Higher values preserve the converted dynamics.",
+    "自动修音": "Pitch correction",
+    "零为关闭。提高后音高更靠近标准音，可能削弱滑音。": "Zero disables correction. Stronger correction can flatten slides.",
+    "片段已变化，请重新打开换声窗口": "Clip changed. Reopen the voice editor.",
+    "应用歌声转换": "Apply voice conversion",
+    "歌声转换": "Voice conversion",
+    "歌声转换 · ": "Voice conversion · ",
+    "撤销调整": "Undo edit",
+    "处理中…": "Processing…",
+    "应用到此片段": "Apply to clip",
+    "正在转换演唱 · 第 {0} / {1} 段": "Converting · Part {0} of {1}",
+    "请先到「设置 → 唱歌」安装歌声转换环境和声线。": "Install the conversion runtime and a voice in Settings → Singing.",
+    "原声线未安装，请改选其他声线或重新安装。已有转换仍可播放。": "Choose a replacement voice or reinstall the original. Existing audio can still play.",
+    "整份素材": "Entire recording",
+    "拖选波形或输入原素材时间（秒）": "Select on the waveform or enter source times in seconds",
+    "选区起点": "Selection start",
+    "选区终点": "Selection end",
+    "仅调整选区 · ": "Selection only · ",
+    " 秒": " s",
+    "原始人声": "Original vocal",
+    "本次试听": "Preview",
+    "已有转换": "Previous conversion",
+    "生成后显示转换波形": "Generate a preview to see its waveform",
+    "从头听": "Play from start",
+    "连听前后各 1 秒": "Include 1 s on each side",
+    "试听 ": "Preview ",
+    " 秒，调整范围不变": " s, edit range unchanged",
+    "正听原声 · 切换转换": "Original · Hear conversion",
+    "正听转换 · 切换原声": "Converted · Hear original",
+    "循环": "Loop",
+    "带伴奏": "Backing track",
+    "首次换声会先转换整份素材，选区使用单独设置。只有当前片段会被替换。": "First conversion processes the entire recording with separate settings for the selection. Only this clip is replaced.",
+    "选区设置 · 跨区域显示起点值，只改动指定项目": "Selection · Values at the start are shown. Only edited fields change.",
+    "整段设置 · 局部覆盖优先": "Entire recording · Local overrides take priority",
+    "目标声线": "Target voice",
+    "请选择可用声线": "Choose an installed voice",
+    "预选声线，可切换": "Suggested voice, change as needed",
+    "恢复跟随整段": "Use global settings",
+    "恢复推荐值并清除局部调整": "Restore defaults and clear local edits",
+    "跟随整段": "Use global",
+    "局部调整": "Local edits",
+    " 秒 · ": " s · ",
+    "自定义": "Custom",
+    "波形显示当前片段的素材范围。转换使用原始人声，试听不会修改工程。应用后可在剪辑台撤销，保存工程后生效。": "The waveform shows the source range of this clip. Preview uses the original vocal and leaves the project unchanged. You can undo after applying. Save to keep the change.",
+    "CC BY-NC 4.0，署名、非商业，说明改动。展示音频另计。": "CC BY-NC 4.0. Credit the author, indicate changes and use noncommercially. Demos have separate rights.",
+    "按作者声明使用，未授予统一开源或商用许可。搭配同项目 v1 索引。": "Follow the author’s terms. No blanket open-source or commercial license. Uses the v1 index.",
+    "欢迎使用": "Welcome",
+    "跳过引导": "Skip guide",
+    "已取消，已下载的文件会保留。": "Cancelled. Downloaded files are kept.",
+    "后台安装中，可直接进入下一步。": "Installing in the background. You can continue.",
+    "可以只装一种，也可以两种都装。不用等安装完成，随时可以点「下一步」。": "Choose either or both. You can continue without waiting for installation.",
+    "按词曲生成歌声，也能改词重唱。": "Sing a score and lyrics, or sing revised lyrics.",
+    "保留原来的唱法，换个音色。": "Keep the performance and change the voice.",
+    "任选一个来源下载绮萱，无需解压。到「设置 → AnyAudio → 唱歌」安装声库包。": "Download Qixuan from any mirror. Keep the archive intact and install it in Settings → AnyAudio → Singing.",
+    "请到「设置 → AnyAudio → 唱歌」检查默认声库和声码器。": "Check the default voicebank and vocoder in Settings → AnyAudio → Singing.",
+    "换声环境": "Conversion runtime",
+    "CPU 版": "CPU edition",
+    "NVIDIA 显卡版": "NVIDIA GPU edition",
+    "声线文件缺失，请到设置中移除旧记录再安装。": "Voice files are missing. Remove the old entry in settings before installing again.",
+    "搭配声线": "Voice",
+    "暂不安装声线": "No voice for now",
+    "预计下载约 1–5 GB，建议预留 20 GB。": "Download about 1–5 GB. Allow 20 GB of disk space.",
+    "安装声线": "Install voice",
+    "安装环境和声线": "Install runtime and voice",
+    "已有清唱可直接换声。只有完整歌曲时，下一步勾选「人声分离」。": "Isolated vocals are ready to convert. For a full song, choose Vocal separation next.",
+    "人声分离": "Vocal separation",
+    "从歌曲中提取人声和伴奏": "Isolate the voice and backing track",
+    "演唱识谱": "Score extraction",
+    "把演唱转成可编辑的乐谱": "Turn vocals into an editable score",
+    "提取中文歌词或对白": "Extract Chinese lyrics or speech",
+    "提取英文歌词或对白": "Extract English lyrics or speech",
+    "节拍分析": "Beat analysis",
+    "识别速度、拍号和小节": "Find tempo, meter and bars",
+    "请重启一次 DSH 再检查耳朵组件，无需重装。": "Restart DSH to check Ears components. No reinstall is needed.",
+    "已有清唱可以跳过。用完整歌曲换声，只需勾选「人声分离」。": "Skip if you have isolated vocals. For a full song, select only Vocal separation.",
+    "按需选择。翻唱时如果已有清唱，只换音色可以跳过。": "Choose what you need. Skip if you only want to change the voice of isolated vocals.",
+    "需修复": "Repair needed",
+    "基础环境已安装，无需重复下载。": "The base runtime is already installed.",
+    "任选一项会自动安装共用的耳朵基础环境。": "Any selection automatically includes the Ears base runtime.",
+    "让 Agent 帮你写歌、唱歌、编曲、配音、做剧、混音，最后在剪辑台上试听和微调。": "Ask the Agent to write, sing, arrange, narrate, produce audio dramas or mix. Listen and fine-tune in the clip bay.",
+    "插件支持两种音源：SF2 体积小、安装方便；VST3 音色真实、可调性好。": "SF2 is lightweight and easy to install. VST3 offers realistic sounds and more control.",
+    "如需安装更多音源，到「设置 → AnyAudio → 音源」里操作。": "Add more instruments in Settings → AnyAudio → Sound sources.",
+    "真实录音的音效库。基础包 BaseSFX 有 {0} 条：环境、门窗、脚步、碰撞、UI、转场。": "BaseSFX includes {0} recordings of ambience, doors and windows, footsteps, impacts, UI and transitions.",
+    "建议下载基础音效包，音效的真实感会明显提升。": "Download the starter pack for more realistic effects.",
+    "解压后在「设置 → AnyAudio → 音效」里把文件夹装进来即可。": "Unzip it, then install the folder in Settings → AnyAudio → Sound effects.",
+    "也可以直接对 Agent 说「帮我写一首歌」 或 「帮我给这段视频配音」。": "Try asking the Agent to write a song or narrate this video.",
+    "后台安装中：{0}。可在设置页查看进度。": "Installing in the background: {0}. See settings for progress.",
+    "{0}：{1}。请到设置页重试。": "{0}: {1}. Retry in settings.",
+    "查看全部": "Show all",
+    "导入音色文件，或扫描本机的虚拟乐器。": "Import a soundfont or scan this computer for virtual instruments.",
+    "VST3 运行环境": "VST3 runtime",
+    "依赖检查": "Check dependencies",
+    "更多设置": "More settings",
+    "安装包已备好": "Package ready",
+    "检测失败": "Check failed",
+    "已就绪": "Ready",
+    "待装声库": "Voicebank needed",
+    "缺少声码器": "Missing vocoder",
+    "待检查": "Check status",
+    "原创路线 · SVS": "Original · SVS",
+    "用歌词和旋律生成歌声，也能改词重唱。": "Sing lyrics to a melody or sing revised lyrics.",
+    "翻唱路线 · SVC": "Cover · SVC",
+    "保留原来的演唱和咬字，换个音色。": "Change the voice while keeping the original performance and diction.",
+    "可以让助手写词谱曲，也可以用「耳朵」从歌曲中提取旋律。": "Ask the assistant to write lyrics and music, or use Ears to extract the melody from a song.",
+    "已有清唱可直接换声。完整歌曲先用「耳朵」分离人声。": "Use isolated vocals directly. For a full song, separate the vocals with Ears first.",
+    "当前声库缺少声码器，无法直接覆盖安装。请检查声库目录或选择其他声库。": "The vocoder is missing. The existing bank cannot be overwritten. Check its folder or choose another bank.",
+    "宿主没有提供该声库的声码器状态。请重新加载宿主后检查，无需重复安装。": "The host did not report the vocoder status for this bank. Reload the host and check again. No reinstall is needed.",
+    "绮萱 · {0}": "Qixuan · {0}",
+    "同时准备声码器，安装期间可以关闭设置。": "Also prepares the vocoder. You can close settings during installation.",
+    "下载绮萱": "Download Qixuan",
+    "绮萱支持中英文。任选一个来源，下载后无需解压。": "Qixuan supports Chinese and English. Choose a mirror and keep the archive intact.",
+    "添加声库": "Add voicebank",
+    "先安装唱歌环境，再粘贴本地声库压缩包的完整路径。": "Install the singing runtime first, then paste the full path to a local voicebank archive.",
+    "默认声库": "Default voicebank",
+    "使用设备": "Device",
+    "环境管理": "Manage runtime",
+    "翻唱需要安装哪些功能？": "What do I need for a cover?",
+    "只换音色用 SVC。改词或改旋律用 SVS，缺少歌谱时可用「耳朵」分离人声、识谱和听写。重编伴奏再安装音源。": "Use SVC to change the voice. Use SVS to change lyrics or melody. Without a score, use Ears to isolate vocals and transcribe melody and lyrics. Add instruments to rearrange the backing track.",
+    "听写与性能": "Transcription and performance",
+    "中文使用 FunASR，英文使用 Whisper Medium。": "Chinese uses FunASR and English uses Whisper Medium.",
+    "音乐与输出": "Music and output",
+    "生成音乐时，助手未单独指定的选项会使用这里的默认值。": "These defaults apply when the assistant does not specify a value.",
+    "优先包中的音效会直接列给助手，其他音效仍可搜索。": "Priority packs are listed for the assistant. Other effects remain searchable.",
+    "安装自定义音效包": "Install a custom sound pack",
+    "粘贴解压后的 BaseSFX 文件夹路径，或添加自己的音效文件夹。": "Paste the extracted BaseSFX folder path or add your own folder of sound effects.",
+    "原始配置": "Raw configuration",
+    "文件缺失": "Missing files",
+    "待装声线": "Voice needed",
+    "重装 CPU 版": "Reinstall CPU edition",
+    "安装 CPU 版": "Install CPU edition",
+    "重装显卡版": "Reinstall GPU edition",
+    "安装显卡版": "Install GPU edition",
+    "卸载环境": "Uninstall runtime",
+    "卸载换声环境和安装包？保留已装声线及工程成品。": "Uninstall the conversion runtime and downloads? Installed voices and project audio will be kept.",
+    "预计下载 1–5 GB，建议预留 20 GB。无独立显卡可选 CPU 版。": "Download about 1–5 GB. Allow 20 GB of disk space. Choose CPU if you have no dedicated GPU.",
+    "原始来源": "Source",
+    "下载安装 · {0}": "Download and install · {0}",
+    "使用清甜原包": "Use the original Sweet archive",
+    "演唱版 v1 原始 zip 完整路径": "Full path to the original v1 singing ZIP",
+    "从本地安装": "Install from disk",
+    "准备中…": "Preparing…",
+    "安装换声环境": "Install voice conversion",
+    "我的声线": "My voices",
+    "含配套索引": "Includes index",
+    "无索引": "No index",
+    "文件缺失，请先移除记录再安装。": "Missing files. Remove this entry before installing again.",
+    "移除「{0}」的本地副本？外部原文件和已有成品不受影响。": "Remove the local copy of “{0}”? External originals and rendered audio will be kept.",
+    "在剪辑台的主唱轨道头点击「换声」即可试听。": "Click Convert in the lead vocal track header to preview.",
+    "添加推荐声线": "Add recommended voices",
+    "选择声线": "Choose a voice",
+    "导入自定义声线": "Import a custom voice",
+    "先安装换声环境。仅支持带音高的 RVC v2 成品，索引需与声线配套。": "Install the conversion runtime first. Use a finished RVC v2 model with pitch and a matching index.",
+    "显示名称": "Display name",
+    "模型 .pth 完整路径": "Full path to the .pth model",
+    "配套 .index 完整路径（可选）": "Full path to the matching .index (optional)",
+    "我确认模型与索引来源可信": "I trust the source of the model and index",
+    "导入副本": "Import a copy",
+    "换声设备": "Conversion device",
     "界面语言": "Language",
     "跟随系统": "Follow system",
     "中文": "中文",
@@ -17957,6 +18175,8 @@
     "乒乓": "Ping-pong",
     "侧链来源": "Side-chain source",
     "选择轨道": "Choose a track",
+    "保持速度": "Keep tempo",
+    "只升降音高，速度和时长不变": "Shift pitch without changing tempo or duration",
     "保持音高": "Keep pitch",
     "打开：只改变长度，音高不变": "On: changes length only, pitch stays",
     "总线效果": "Bus effects",
@@ -18365,23 +18585,23 @@
     const step = g.division === "bar" ? bar : quarter * 4 / parseInt(g.division.slice(2), 10) * (g.division.endsWith("T") ? 2 / 3 : 1);
     return { count, unit, beat, bar, step, compound: unit === 8 && count >= 6 && count % 3 === 0 };
   }
-  function barPosition(g, seconds, fractional = false) {
+  function barPosition(g, seconds2, fractional = false) {
     const { bar, beat, count } = timing(g);
-    const index = Math.floor((seconds - g.offsetSec + 51e-8) / bar);
-    const local = seconds - g.offsetSec - index * bar;
+    const index = Math.floor((seconds2 - g.offsetSec + 51e-8) / bar);
+    const local = seconds2 - g.offsetSec - index * bar;
     if (fractional) {
       const part = Math.max(0, local / beat);
       return { bar: index + 1, beat: Math.abs(local - Math.round(part) * beat) <= 51e-8 ? 1 + Math.round(part) : +(1 + part).toFixed(8) };
     }
     return { bar: index + 1, beat: Math.min(count, 1 + Math.floor((local + 51e-8) / beat)) };
   }
-  function snapTime(g, seconds) {
-    if (!g?.snap || seconds === 0) return seconds;
+  function snapTime(g, seconds2) {
+    if (!g?.snap || seconds2 === 0) return seconds2;
     const { bar, step } = timing(g);
-    const start = g.offsetSec + Math.floor((seconds - g.offsetSec) / bar) * bar;
-    const a = start + Math.floor((seconds - start) / step) * step;
+    const start = g.offsetSec + Math.floor((seconds2 - g.offsetSec) / bar) * bar;
+    const a = start + Math.floor((seconds2 - start) / step) * step;
     const b = Math.min(start + bar, a + step);
-    return +(seconds - a < b - seconds ? a : b).toFixed(6);
+    return +(seconds2 - a < b - seconds2 ? a : b).toFixed(6);
   }
   function gridMarks(g, from, to, scale) {
     if (!g || g.display === "time" || !(scale > 0) || !Number.isFinite(from + to)) return [];
@@ -21716,15 +21936,15 @@
     }
     return 600;
   }
-  function rulerLabel(seconds, step) {
-    const total = Math.max(0, Number(seconds) || 0);
+  function rulerLabel(seconds2, step) {
+    const total = Math.max(0, Number(seconds2) || 0);
     const minutes = Math.floor(total / 60);
     const rest = total - minutes * 60;
     const decimals = step < 1 ? 1 : 0;
     return `${minutes}:${rest.toFixed(decimals).padStart(decimals ? 4 : 2, "0")}`;
   }
-  function clockLabel(seconds) {
-    const total = Math.max(0, Number(seconds) || 0);
+  function clockLabel(seconds2) {
+    const total = Math.max(0, Number(seconds2) || 0);
     const minutes = Math.floor(total / 60);
     const rest = total - minutes * 60;
     return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
@@ -21916,8 +22136,24 @@
       }, width >= 96 ? tr("∿ 包络", "∿ Curve") : "∿") : null
     );
   }
-  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenScore }) {
+  function TrackHead({ track, active, audible = true, height, headWidth = HEAD_WIDTH, levelDb = null, surface = "#ffffff", style = null, compact = false, showScoreEntry = false, onSelect, onEdit, onOpenSvc, onOpenScore }) {
     const [name, setName] = (0, import_react9.useState)(track.name);
+    const svcEntry = onOpenSvc && h(Btn, {
+      onClick: (event) => {
+        event.stopPropagation();
+        onOpenSvc();
+      },
+      title: tr("歌声转换", "Convert vocal"),
+      style: {
+        padding: "0 4px",
+        fontSize: 9,
+        lineHeight: 1.5,
+        flex: "0 0 auto",
+        color: "#a5d6ff",
+        borderColor: "#4c6e99",
+        background: "#213953"
+      }
+    }, tr("换声", "Voice"));
     const [editing, setEditing] = (0, import_react9.useState)(false);
     (0, import_react9.useEffect)(() => {
       setName(track.name);
@@ -21997,6 +22233,7 @@
           title: t("双击改名"),
           style: { fontSize: 11, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
         }, track.name),
+        !showScoreEntry && svcEntry,
         // 改谱 lives on the head because the entry is per singing track (方案 §4).
         // It is drawn only when a 卷帘窗 is registered *and* this track has a sing
         // material — a build without the editor shows no button at all, rather than
@@ -22070,11 +22307,12 @@
           "span",
           { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
           levelDb === null ? t("电平未知") : `${levelDb.toFixed(1)} dBFS ${t("素材")}`
-        )
+        ),
+        showScoreEntry && svcEntry
       )
     );
   }
-  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, onOpenEnvelope, range, onRangeStart }) {
+  function TrackRow({ track, peaksById, scale, active, headWidth, rowHeight, style, compact, showScoreEntry = false, audible = true, levelDb = null, surface, onSelect, onEdit, onOpenSvc, onOpenScore, drag, selection, onClipPointerDown, onClipSelect, onClipOpen, onOpenEnvelope, range, onRangeStart }) {
     const height = rowHeight;
     const band = range && range.trackId === track.id && range.toSec > range.fromSec;
     return h(
@@ -22082,7 +22320,7 @@
       {
         style: { display: "flex", borderBottom: `1px solid ${C.border}` }
       },
-      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenScore }),
+      h(TrackHead, { track, active, audible, height, headWidth, levelDb, surface, style, compact, showScoreEntry, onSelect, onEdit, onOpenSvc, onOpenScore }),
       // 空白的轨道区域就是框选/定位面：事件挂在轨道体本身，因为它在无片段处
       // 才是真正被点到的元素；片段自己会 stopPropagation，不会误触发。
       h(
@@ -22126,7 +22364,7 @@
       )
     );
   }
-  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenEnvelope, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
+  function Timeline({ root, projectId, project, materials, transport, onEdit, selection, onSelect, onClipOpen, onOpenEnvelope, onOpenSvc, onOpenScore, onMentionPayload, refreshMaterials, onUndo, onRedo, range, onRange, onClearSelection, scale = 60, onScale, fitToken = 0, rowHeight = TRACK_HEIGHT, onVisibleSpan, keyboardSuspended = false }) {
     const [activeTrackId, setActiveTrackId] = (0, import_react9.useState)(project.tracks[0]?.id ?? null);
     const [headWidth, setHeadWidth] = (0, import_react9.useState)(HEAD_WIDTH);
     const peaksById = usePeaks(root, projectId, materials);
@@ -22155,8 +22393,8 @@
       Math.min(duration, (viewport.x + viewport.width + 80) / scale),
       scale
     ), [grid, viewport, duration, scale]);
-    const seekTo = (0, import_react9.useCallback)((seconds) => {
-      transport?.seek?.(Math.max(0, Math.min(duration, snapTime(grid, seconds))));
+    const seekTo = (0, import_react9.useCallback)((seconds2) => {
+      transport?.seek?.(Math.max(0, Math.min(duration, snapTime(grid, seconds2))));
     }, [grid, transport, duration]);
     const positionSec = transport?.positionSec ?? 0;
     const surface = useSurface();
@@ -22458,6 +22696,13 @@
             showScoreEntry: Boolean(roll) && (roll.canEdit ? Boolean(roll.canEdit(track, materialById)) : canEditScore(track, materialById)),
             // The context is built here, where the arrangement and the transport
             // already are; the panel decides what to do with it.
+            onOpenSvc: onOpenSvc && track.items.some((i) => {
+              const m = materialById.get(i.material);
+              return m && (m.kind === "sing" || track.category === "tts" || selection?.itemId === i.id);
+            }) ? () => {
+              const item = track.items.length === 1 ? track.items[0] : track.items.find((i) => i.id === selection?.itemId);
+              onOpenSvc(track, item, materialById.get(item?.material));
+            } : void 0,
             onOpenScore: () => onOpenScore?.({
               root,
               projectId,
@@ -22814,8 +23059,8 @@
         setSource(null);
       };
     }, [url, hasVideo]);
-    const clampTarget = (node, seconds) => {
-      const value = Math.max(0, Number(seconds) || 0);
+    const clampTarget = (node, seconds2) => {
+      const value = Math.max(0, Number(seconds2) || 0);
       const duration = Number(node.duration);
       return Number.isFinite(duration) && duration > 0.1 ? Math.min(value, duration - 0.05) : value;
     };
@@ -23202,10 +23447,16 @@
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 } },
-            numberField("pitch", "rate", t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
+            !fx.preserveTempo && numberField("pitch", "rate", t("速率"), fx.rate, (rate) => set({ rate }), { step: "0.05" }),
             numberField("pitch", "pitchSemitones", t("半音"), fx.pitchSemitones, (pitchSemitones) => set({ pitchSemitones }), { step: "1" })
           ),
           h(Switch, {
+            checked: !!fx.preserveTempo,
+            label: t("保持速度"),
+            title: t("只升降音高，速度和时长不变"),
+            onChange: (preserveTempo) => set({ preserveTempo, rate: 1, preservePitch: false })
+          }),
+          !fx.preserveTempo && h(Switch, {
             checked: fx.preservePitch,
             label: t("保持音高"),
             title: t("打开：只改变长度，音高不变"),
@@ -24587,8 +24838,8 @@
   }
 
   // src/client/clipbay/mention.js
-  function formatClock(seconds) {
-    const value = Math.max(0, Number(seconds) || 0);
+  function formatClock(seconds2) {
+    const value = Math.max(0, Number(seconds2) || 0);
     const whole = Math.floor(value);
     const hours = Math.floor(whole / 3600);
     const minutes = Math.floor(whole % 3600 / 60);
@@ -24767,6 +25018,410 @@ ${text}`;
     };
   }
 
+  // src/project/svc-regions.js
+  function checkSpan(start, end, frames) {
+    if (!Number.isSafeInteger(frames) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > frames) {
+      throw new RangeError("换声选区必须在人声范围内，且结束位置晚于起点");
+    }
+  }
+  function sameSettings(a, b) {
+    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+  }
+  function append(list, start, end, settings) {
+    if (start >= end || !Object.keys(settings).length) return;
+    const last = list.at(-1);
+    if (last && last.end === start && sameSettings(last.settings, settings)) {
+      last.end = end;
+    } else {
+      list.push({ start, end, settings: { ...settings } });
+    }
+  }
+  function editSvcRegions(regions, frames, { start, end }, patch) {
+    checkSpan(start, end, frames);
+    const result = [];
+    let pos = 0;
+    function visit(left, right, settings) {
+      if (right <= start || left >= end) return append(result, left, right, settings);
+      append(result, left, start, settings);
+      if (patch !== null) {
+        const next = { ...settings, ...patch };
+        for (const key of Object.keys(next)) if (next[key] === null) delete next[key];
+        append(result, Math.max(left, start), Math.min(right, end), next);
+      }
+      append(result, end, right, settings);
+    }
+    for (const region of regions) {
+      checkSpan(region.start, region.end, frames);
+      if (region.start < pos) throw new RangeError("换声区域重叠或顺序错误");
+      visit(pos, region.start, {});
+      visit(region.start, region.end, region.settings);
+      pos = region.end;
+    }
+    visit(pos, frames, {});
+    return result;
+  }
+
+  // src/client/clipbay/svc-editor.js
+  var controls = () => [
+    ["pitch", t("升降调"), -24, 24, 1, t("半音。只改变所选演唱的音高，不改变伴奏。")],
+    ["retrieval", t("音色检索"), 0, 1, 0.01, t("提高后更多参考声线素材，过强可能影响咬字。")],
+    ["protect", t("辅音保护"), 0, 0.5, 0.01, t("数值越低，越保留原唱的辅音和呼吸。")],
+    ["dynamics", t("音量动态"), 0, 1, 0.01, t("低值跟随原唱，高值保留换声后的强弱。")],
+    ["tune", t("自动修音"), 0, 1, 0.01, t("零为关闭。提高后音高更靠近标准音，可能削弱滑音。")]
+  ];
+  var seconds = (v) => Math.round(v * 1e3) / 1e3;
+  function Wave({ peaks, start, end, color }) {
+    const canvas = (0, import_react2.useRef)();
+    (0, import_react2.useEffect)(() => {
+      const ctx = canvas.current.getContext("2d");
+      ctx.clearRect(0, 0, 1200, 92);
+      if (!peaks) return;
+      ctx.fillStyle = color;
+      const scale = (end - start) * peaks.bucketsPerSecond / 1200;
+      const first = start * peaks.bucketsPerSecond;
+      for (let i = 0; i < 1200; i++) {
+        let lo = 0, hi = 0;
+        for (let j = Math.floor(first + i * scale); j < Math.ceil(first + (i + 1) * scale); j++) {
+          lo = Math.min(lo, peaks.min[j] || 0);
+          hi = Math.max(hi, peaks.max[j] || 0);
+        }
+        ctx.fillRect(i, 46 - hi * 45, 1, Math.max(1, (hi - lo) * 45));
+      }
+    }, [peaks, start, end, color]);
+    return h("canvas", { ref: canvas, width: 1200, height: 92, style: { width: "100%", height: 62, display: "block" } });
+  }
+  function SvcEditor({ context, onClose }) {
+    const { root, projectId, item, material, project, update, refreshMaterials } = context;
+    const old = material.source?.svc;
+    const original = old?.original ?? material.id;
+    const surface = useSurface();
+    const player = usePlayback(root, projectId);
+    const [info, setInfo] = (0, import_react2.useState)(null);
+    const [error, setError] = (0, import_react2.useState)("");
+    const [peaks, setPeaks] = (0, import_react2.useState)([]);
+    const [preview, setPreview] = (0, import_react2.useState)(null);
+    const [busy, setBusy] = (0, import_react2.useState)(false);
+    const [source, setSource] = (0, import_react2.useState)(!old);
+    const [loop, setLoop] = (0, import_react2.useState)(false);
+    const [contextAudio, setContextAudio] = (0, import_react2.useState)(false);
+    const [mix, setMix] = (0, import_react2.useState)(false);
+    const [selection, setSelection] = (0, import_react2.useState)(null);
+    const [edits, setEdits] = (0, import_react2.useState)([]);
+    const anchor = (0, import_react2.useRef)(null);
+    const token = (0, import_react2.useRef)(null);
+    const rendered = (0, import_react2.useRef)(null);
+    const [progress, setProgress] = (0, import_react2.useState)(null);
+    const pending = (0, import_react2.useRef)(null);
+    const alive = (0, import_react2.useRef)(true);
+    const repeat = (0, import_react2.useRef)(null);
+    const query2 = new URLSearchParams({ root, project: projectId });
+    const send = (body) => api("/clipbay/svc?" + query2, { method: "POST", body: { ...body, materialId: material.id } });
+    function forget(id) {
+      if (id) void send({ action: "discard", token: id }).catch(() => {
+      });
+    }
+    (0, import_react2.useEffect)(() => {
+      alive.current = true;
+      api("/svc/status").then(setInfo).catch((e) => setError(e.message));
+      Promise.all([original, material.id].map((id) => loadPeaks(peaksUrl(root, projectId, id)))).then(setPeaks);
+      return () => {
+        alive.current = false;
+        if (pending.current) void send({ action: "cancel", requestId: pending.current }).catch(() => {
+        });
+        forget(token.current);
+      };
+    }, []);
+    const voices = info?.voices.filter((v) => v.available) ?? [];
+    const initial = voices.find((v) => v.preset === "sweet") ?? voices[0];
+    const rate = old?.rate || 48e3;
+    const frames = Math.round(material.durationSec * rate);
+    const defaults = old?.settings ?? { voice: initial?.id };
+    let global = defaults;
+    let regions = old?.regions ?? [];
+    for (const edit of edits) {
+      if (edit.fromSec == null) {
+        if (edit.reset) regions = [];
+        global = { ...edit.reset ? {} : global, ...edit.settings };
+        for (const key of Object.keys(global)) if (global[key] === null) delete global[key];
+      } else {
+        regions = editSvcRegions(regions, frames, { start: Math.round(edit.fromSec * rate), end: Math.round(edit.toSec * rate) }, edit.settings);
+      }
+    }
+    const left = item.inSec, right = item.outSec;
+    const from = selection?.fromSec ?? left, to = selection?.toSec ?? right;
+    const listenFrom = contextAudio ? Math.max(left, from - 1) : from;
+    const listenTo = contextAudio ? Math.min(right, to + 1) : to;
+    const at = Math.round(from * rate);
+    const local = selection && regions.find((r) => r.start <= at && at < r.end);
+    const selected = { ...global, ...local?.settings };
+    const voice = voices.find((v) => v.id === selected.voice);
+    const values = { pitch: 0, protect: 0.33, tune: 0, ...voice?.defaults, ...selected };
+    const timeline = (s) => item.startSec + s - left;
+    const auditionStart = (0, import_react2.useRef)(0);
+    auditionStart.current = timeline(listenFrom);
+    const current2 = Math.max(left, Math.min(right, player.positionSec - item.startSec + left));
+    const pct = (v) => 100 * (v - left) / (right - left) + "%";
+    const position = (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      return Math.max(left, Math.min(right, seconds(left + (right - left) * (e.clientX - rect.left) / rect.width)));
+    };
+    function invalidate() {
+      player.pause();
+      setPreview(null);
+      setSource(!old);
+      setError("");
+    }
+    function change(edit) {
+      invalidate();
+      setEdits((previous) => {
+        const last = previous.at(-1);
+        if (last && last !== rendered.current && !last.reset && !edit.reset && last.settings && edit.settings && Object.keys(last.settings).join() === Object.keys(edit.settings).join() && last.fromSec === edit.fromSec && last.toSec === edit.toSec) {
+          return [...previous.slice(0, -1), { ...edit, settings: { ...last.settings, ...edit.settings } }];
+        }
+        return [...previous, edit];
+      });
+    }
+    function adjust(settings) {
+      change({ ...selection, settings });
+    }
+    function select(a, b) {
+      player.pause();
+      if (Number.isFinite(a) && Number.isFinite(b) && a >= left && b <= right && b - a >= 1e-3) {
+        setSelection({ fromSec: a, toSec: b });
+        player.seek(timeline(contextAudio ? Math.max(left, a - 1) : a));
+      }
+    }
+    function play(start = listenFrom, raw = source, backing = mix) {
+      const id = raw ? original : preview ? "svc:" + preview.token : material.id;
+      const tracks = project.tracks.map((track) => {
+        const target = track.items.some((i) => i.id === item.id);
+        return {
+          ...track,
+          muted: target ? false : track.muted,
+          solo: backing && (track.solo || target && project.tracks.some((t2) => t2.solo)),
+          items: track.items.flatMap((i) => i.id === item.id ? [{ ...i, material: id, muted: false }] : backing ? [i] : [])
+        };
+      });
+      player.setProject({ ...project, tracks });
+      void player.play(timeline(start), { until: timeline(listenTo), onEnd: () => repeat.current?.() });
+    }
+    repeat.current = () => {
+      if (alive.current) {
+        if (loop) play();
+        else player.seek(auditionStart.current);
+      }
+    };
+    async function render() {
+      setBusy(true);
+      setError("");
+      player.pause();
+      const requestId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      pending.current = requestId;
+      let done = false, timer;
+      async function poll() {
+        if (done || !alive.current) return;
+        try {
+          const data = await send({ action: "progress", requestId });
+          if (!done && alive.current) setProgress(data.progress);
+        } catch {
+        }
+        if (!done && alive.current) timer = setTimeout(poll, 700);
+      }
+      timer = setTimeout(poll, 500);
+      try {
+        const list = old && edits.length ? edits : [{ settings: defaults }, ...edits];
+        const data = await send({ action: "preview", edits: list, previous: token.current, requestId });
+        if (!alive.current) {
+          forget(data.token);
+          return;
+        }
+        forget(token.current);
+        token.current = data.token;
+        rendered.current = edits.at(-1);
+        player.pause();
+        setPreview(data);
+        setSource(false);
+        player.seek(auditionStart.current);
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        pending.current = null;
+        done = true;
+        clearTimeout(timer);
+        setProgress(null);
+        setBusy(false);
+      }
+    }
+    async function apply() {
+      setBusy(true);
+      setError("");
+      player.pause();
+      try {
+        if (context.liveProject && !context.liveProject.tracks.some((track) => track.items.some((clip) => clip.id === item.id && clip.material === material.id))) {
+          throw Error(t("片段已变化，请重新打开换声窗口"));
+        }
+        const data = await send({ action: "apply", token: preview.token });
+        token.current = null;
+        update((draft) => {
+          const clip = draft.tracks.flatMap((t2) => t2.items).find((i) => i.id === item.id);
+          if (!clip || clip.material !== material.id) throw Error(t("片段已变化，请重新打开换声窗口"));
+          clip.material = data.material.id;
+        }, t("应用歌声转换"));
+        await refreshMaterials();
+        onClose();
+      } catch (e) {
+        setError(e.message);
+        setBusy(false);
+      }
+    }
+    const row = { ...S.row, flexWrap: "wrap" };
+    return h(
+      "div",
+      { role: "dialog", "aria-label": t("歌声转换"), style: {
+        position: "absolute",
+        inset: 0,
+        zIndex: 65,
+        padding: 18,
+        overflow: "auto",
+        background: surface,
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+        fontSize: 13
+      } },
+      h(
+        "div",
+        { style: { ...row, justifyContent: "space-between" } },
+        h("strong", { style: { fontSize: 16 } }, t("歌声转换 · ") + (item.label || material.id)),
+        h(
+          "div",
+          { style: row },
+          h(Btn, { onClick: () => {
+            invalidate();
+            setEdits((list) => list.slice(0, -1));
+          }, disabled: busy || !edits.length }, t("撤销调整")),
+          h(Btn, { onClick: onClose, disabled: busy && !pending.current }, t("取消")),
+          h(Btn, { onClick: render, disabled: busy || !voice || !info?.installed }, busy ? t("处理中…") : t("生成试听")),
+          h(Btn, { kind: "primary", onClick: apply, disabled: busy || !preview }, t("应用到此片段"))
+        )
+      ),
+      progress?.total > 1 && h(
+        "div",
+        { style: row, role: "status" },
+        h("progress", { value: progress.completed, max: progress.total }),
+        t("正在转换演唱 · 第 {0} / {1} 段", progress.completed + 1, progress.total)
+      ),
+      (error || player.error) && h(Notice, { tone: "error" }, error || player.error),
+      info && (!info.installed || !voices.length) && h(Notice, null, t("请先到「设置 → 唱歌」安装歌声转换环境和声线。")),
+      info && old && !voice && h(Notice, null, t("原声线未安装，请改选其他声线或重新安装。已有转换仍可播放。")),
+      h(
+        "div",
+        { style: row },
+        h(Btn, { kind: !selection ? "primary" : "normal", onClick: () => {
+          player.pause();
+          setSelection(null);
+        } }, t("整份素材")),
+        h("span", null, t("拖选波形或输入原素材时间（秒）")),
+        h(NumberInput, { value: from, step: 0.01, title: t("选区起点"), style: { width: 90 }, onChange: (v) => select(v, to) }),
+        "—",
+        h(NumberInput, { value: to, step: 0.01, title: t("选区终点"), style: { width: 90 }, onChange: (v) => select(from, v) }),
+        selection && h("strong", null, t("仅调整选区 · ") + seconds(to - from) + t(" 秒"))
+      ),
+      h(
+        "div",
+        {
+          style: { position: "relative", background: C.softer, borderRadius: 8, cursor: "crosshair", touchAction: "none", userSelect: "none", overflow: "hidden", flexShrink: 0 },
+          onPointerDown: (e) => {
+            anchor.current = position(e);
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e) => {
+            if (anchor.current != null) select(Math.min(anchor.current, position(e)), Math.max(anchor.current, position(e)));
+          },
+          onPointerCancel: () => {
+            anchor.current = null;
+          },
+          onPointerUp: (e) => {
+            const a = anchor.current, b = position(e);
+            anchor.current = null;
+            if (a == null) return;
+            if (Math.abs(a - b) < 1e-3) {
+              player.pause();
+              player.seek(timeline(b));
+            } else select(Math.min(a, b), Math.max(a, b));
+          }
+        },
+        h("span", { style: S.desc }, t("原始人声")),
+        h(Wave, { peaks: peaks[0], start: left, end: right, color: "#8494a9" }),
+        h("span", { style: S.desc }, preview ? t("本次试听") : old ? t("已有转换") : t("生成后显示转换波形")),
+        h(Wave, { peaks: preview?.peaks ?? (old ? peaks[1] : null), start: left, end: right, color: "#4687dc" }),
+        ...regions.map((r) => h("div", { key: r.start, style: { position: "absolute", bottom: 0, height: 5, background: C.good, left: pct(r.start / rate), width: 100 * (r.end - r.start) / rate / (right - left) + "%" } })),
+        selection && h("div", { style: { position: "absolute", insetBlock: 0, left: pct(from), right: 100 * (right - to) / (right - left) + "%", background: "#458aff25", borderInline: "1px solid " + C.accent } }),
+        h("div", { "data-svc-playhead": true, style: { position: "absolute", insetBlock: 0, left: pct(current2), width: 2, background: C.warn } })
+      ),
+      h(
+        "div",
+        { style: row },
+        h(Btn, { onClick: () => player.playing || player.preparing ? player.pause() : play(current2 >= listenFrom && current2 < listenTo ? current2 : listenFrom) }, player.playing || player.preparing ? t("暂停") : t("播放")),
+        h(Btn, { onClick: () => play() }, t("从头听")),
+        selection && h(Switch, { label: t("连听前后各 1 秒"), checked: contextAudio, onChange: (v) => {
+          player.pause();
+          setContextAudio(v);
+          player.seek(timeline(v ? Math.max(left, from - 1) : from));
+        } }),
+        selection && contextAudio && h("span", { style: S.desc }, t("试听 ") + seconds(listenFrom) + "–" + seconds(listenTo) + t(" 秒，调整范围不变")),
+        h(Btn, { disabled: !preview && !old, onClick: () => {
+          setSource(!source);
+          if (player.playing) play(current2, !source);
+        } }, source ? t("正听原声 · 切换转换") : t("正听转换 · 切换原声")),
+        h(Switch, { label: t("循环"), checked: loop, onChange: setLoop }),
+        h(Switch, { label: t("带伴奏"), checked: mix, onChange: (v) => {
+          setMix(v);
+          if (player.playing) play(current2, source, v);
+        } })
+      ),
+      selection && !old && h(Notice, null, t("首次换声会先转换整份素材，选区使用单独设置。只有当前片段会被替换。")),
+      h(
+        "fieldset",
+        { disabled: busy, style: { border: "1px solid " + C.border, borderRadius: 10, display: "grid", gap: 14, padding: 16 } },
+        h("legend", null, selection ? t("选区设置 · 跨区域显示起点值，只改动指定项目") : t("整段设置 · 局部覆盖优先")),
+        h(
+          "div",
+          { style: row },
+          t("目标声线"),
+          h(Select, {
+            title: t("目标声线"),
+            value: voice?.id ?? "",
+            options: [...!voice ? [{ value: "", label: t("请选择可用声线") }] : [], ...voices.map((v) => ({ value: v.id, label: v.name }))],
+            onChange: (id) => adjust({ voice: id })
+          }),
+          !old && voice && !edits.some((e) => e.settings?.voice) && h("span", { style: S.desc }, t("预选声线，可切换")),
+          voice?.preset && h("span", { style: S.desc }, t(info.recommended?.find((v) => v.id === voice.preset)?.terms ?? "")),
+          h(Btn, { disabled: busy || !voice, onClick: () => selection ? adjust(null) : change({ reset: true, settings: { voice: voice.id } }) }, selection ? t("恢复跟随整段") : t("恢复推荐值并清除局部调整"))
+        ),
+        ...controls().map(([key, label, min, max, step, hint]) => h(
+          "div",
+          { key },
+          h(
+            "div",
+            { style: row },
+            h("span", { style: { width: 88 } }, label),
+            h(Slider, { min, max, step, value: values[key] ?? 0, title: label, onChange: (v) => adjust({ [key]: v }), disabled: busy || key === "retrieval" && !voice?.index }),
+            h("span", { style: { width: 50, fontVariantNumeric: "tabular-nums" } }, values[key] ?? 0),
+            h(Btn, { disabled: busy, onClick: () => adjust({ [key]: null }) }, selection ? t("跟随整段") : t("默认"))
+          ),
+          h("div", { style: S.desc }, hint)
+        ))
+      ),
+      regions.length > 0 && h("div", { style: row }, t("局部调整"), ...regions.filter((r) => r.end / rate > left && r.start / rate < right).map((r) => h(
+        Btn,
+        { key: r.start, onClick: () => select(Math.max(left, r.start / rate), Math.min(right, r.end / rate)) },
+        seconds(r.start / rate) + "–" + seconds(r.end / rate) + t(" 秒 · ") + (voices.find((v) => v.id === r.settings.voice)?.name || t("自定义"))
+      ))),
+      h("div", { style: S.desc }, t("波形显示当前片段的素材范围。转换使用原始人声，试听不会修改工程。应用后可在剪辑台撤销，保存工程后生效。"))
+    );
+  }
+
   // src/client/clipbay/roll/index.js
   async function unappliedRollDrafts(root, projectId) {
     try {
@@ -24783,8 +25438,8 @@ ${text}`;
     if (typeof sessionId2 !== "string" || sessionId2 === "") return null;
     return items.find((item) => Array.isArray(item?.sessionIds) && item.sessionIds.includes(sessionId2)) ?? null;
   }
-  function formatDuration(seconds) {
-    const total = Math.max(0, Math.round(Number(seconds) || 0));
+  function formatDuration(seconds2) {
+    const total = Math.max(0, Math.round(Number(seconds2) || 0));
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
   }
   function HelpDot({ title, text }) {
@@ -25196,9 +25851,9 @@ ${text}`;
   }
   function relativeTime(mtimeMs) {
     if (!Number.isFinite(mtimeMs)) return "";
-    const seconds = Math.max(0, (Date.now() - mtimeMs) / 1e3);
-    if (seconds < 90) return t("刚刚修改");
-    const minutes = Math.round(seconds / 60);
+    const seconds2 = Math.max(0, (Date.now() - mtimeMs) / 1e3);
+    if (seconds2 < 90) return t("刚刚修改");
+    const minutes = Math.round(seconds2 / 60);
     if (minutes < 60) return t("{0} 分钟前修改", minutes);
     const hours = Math.round(minutes / 60);
     if (hours < 24) return t("{0} 小时前修改", hours);
@@ -25884,13 +26539,6 @@ ${text}`
         h("span", { style: { width: 1, height: 18, background: C.border, margin: "0 2px" } }),
         h(ZoomControls, { setScale, fitAll }),
         h(GridControls, { grid, onChange: setGrid, settings: musicSettings, root, project, materials, selectedId: selectedItem?.id, pause: transport.pause, position: transport.positionSec ?? 0 }),
-        selectedItem ? h("button", {
-          type: "button",
-          onClick: () => openEnvelopeEditor(selectedTrack?.id, selectedItem.id, envelopeTarget?.itemId === selectedItem.id ? envelopeTarget.kind : "gainDb"),
-          title: tr("打开所选片段的音量 / 声像包络曲线编辑器", "Open volume / pan envelopes for the selected clip"),
-          style: { ...S.btn(envelopeTarget?.itemId === selectedItem.id ? "primary" : "normal"), ...TOOL_BTN, padding: "4px 8px" },
-          "data-open-envelope-button": true
-        }, tr("∿ 包络", "∿ Envelopes")) : null,
         h("span", { style: { flex: 1 } }),
         h(Btn, {
           onClick: () => setDensity(density === "compact" ? "standard" : "compact"),
@@ -25967,6 +26615,14 @@ ${text}`
               setDockView("clip");
             },
             onOpenEnvelope: openEnvelopeEditor,
+            onOpenSvc: (track, item, material) => {
+              if (!item) return setEditError(tr("请先在这条轨道上选择要换声的片段。", "Select a clip on this track first."));
+              if (!material) return setEditError(tr("找不到该片段的素材。", "Clip material is missing."));
+              setEditError("");
+              selectClip(track.id, item.id);
+              transport.pause();
+              setRollState({ roll: { Render: SvcEditor }, context: { root, projectId, project, item, material, update, refreshMaterials } });
+            },
             onOpenScore: openScore,
             onMentionPayload: setRollMention,
             refreshMaterials,
@@ -26178,7 +26834,7 @@ ${text}`
       // covering the session list — 方案 §4's 「临时隐藏其他轨」 is the editor's job,
       // this is only the slot it draws into.
       rollState?.roll?.Render ? h(rollState.roll.Render, {
-        context: { ...rollState.context, musicSettings, setGrid, grid, composerCollapse: composer },
+        context: { ...rollState.context, liveProject: project, musicSettings, setGrid, grid, composerCollapse: composer },
         onClose: () => {
           setRollState(null);
           setRollMention(null);

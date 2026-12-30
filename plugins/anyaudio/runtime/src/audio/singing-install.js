@@ -21,6 +21,7 @@
  * All URLs and checksums below are public release metadata — no personal
  * paths and no credentials belong in this file.
  */
+import { pipeline } from 'node:stream/promises'
 import { createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
@@ -176,36 +177,32 @@ async function downloadUrl(url, dest, { fetchImpl, signal, sha256, onProgress, l
     let received = start
 
     await mkdir(dirname(dest), { recursive: true }).catch(() => {})
-    const out = createWriteStream(part, { flags: append ? 'a' : 'w' })
-    const reader = response.body?.getReader
-      ? response.body.getReader()
-      : response.body
-    if (reader && typeof reader.read === 'function') {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (signal?.aborted) throw new Error('download cancelled')
-        const buf = Buffer.from(value)
-        if (!out.write(buf)) {
-          await new Promise((ok, bad) => {
-            out.once('drain', ok)
-            out.once('error', bad)
-          })
+    // Await stream closure even on cancellation so Windows can reopen .part.
+    const body = response.body
+    async function* chunks() {
+      const reader = body?.getReader?.()
+      try {
+        if (reader) {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            yield value
+          }
+        } else {
+          yield* body
         }
-        received += buf.length
-        onProgress?.({ received, total, url, label })
-      }
-    } else if (reader && typeof reader[Symbol.asyncIterator] === 'function') {
-      for await (const value of reader) {
-        if (signal?.aborted) throw new Error('download cancelled')
-        const buf = Buffer.from(value)
-        out.write(buf)
-        received += buf.length
-        onProgress?.({ received, total, url, label })
-      }
+      } finally { reader?.releaseLock?.() }
     }
-    await new Promise((ok, bad) => out.end((err) => (err ? bad(err) : ok())))
-
+    await pipeline(chunks(), async function* (source) {
+      for await (const chunk of source) {
+        signal?.throwIfAborted()
+        const buf = Buffer.from(chunk)
+        yield buf
+        received += buf.length
+        onProgress?.({ received, total, url, label })
+      }
+    }, createWriteStream(part, { flags: append ? 'a' : 'w' }), { signal })
+    signal?.throwIfAborted()
     const digest = await sha256File(part)
     if (sha256 && digest !== sha256) {
       await rm(part, { force: true })
@@ -222,6 +219,7 @@ async function downloadUrl(url, dest, { fetchImpl, signal, sha256, onProgress, l
 async function downloadArtifact(spec, dest, ctx) {
   const errors = []
   for (const url of spec.urls) {
+    ctx.signal?.throwIfAborted()
     ctx.onProgress?.({ phase: `${ctx.phase}-download`, message: `downloading ${spec.file} from ${urlLabel(url)}`, url })
     try {
       const info = await downloadUrl(url, dest, {
@@ -231,6 +229,7 @@ async function downloadArtifact(spec, dest, ctx) {
       })
       return { ...info, path: dest }
     } catch (error) {
+      ctx.signal?.throwIfAborted()
       errors.push(`${urlLabel(url)}: ${error instanceof Error ? error.message : String(error)}`)
       ctx.onProgress?.({ phase: `${ctx.phase}-download`, message: `mirror failed, trying next: ${errors.at(-1)}` })
     }
@@ -245,7 +244,8 @@ async function downloadArtifact(spec, dest, ctx) {
  * vocoder is downloaded during the environment step but consumed later, during
  * the voicebank step, so its staging file is the only idempotency marker.
  */
-async function ensureStagedArtifact(spec, dest, ctx) {
+export async function ensureStagedArtifact(spec, dest, ctx) {
+  ctx.signal?.throwIfAborted()
   if (existsSync(dest)) {
     try {
       if (await sha256File(dest) === spec.sha256) {
@@ -268,7 +268,8 @@ function urlLabel(url) {
   }
 }
 
-async function runProcess(command, args, { signal, onLine, cwd } = {}) {
+export async function runProcess(command, args, { signal, onLine, cwd, env } = {}) {
+  signal?.throwIfAborted()
   // DSH's sandbox forbids capturing a child's output through pipes (EPERM), and
   // a bare spawn failure used to surface as only "exited with code 1". Redirect
   // stdout/stderr to temp files instead: no pipe, and the full output survives
@@ -280,7 +281,9 @@ async function runProcess(command, args, { signal, onLine, cwd } = {}) {
   const err = await open(errPath, 'w')
   try {
     await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn(command, args, { windowsHide: true, cwd, stdio: ['ignore', out.fd, err.fd] })
+      // An abort during the async setup above won't reach a new listener.
+      signal?.throwIfAborted()
+      const child = spawn(command, args, { windowsHide: true, cwd, env, stdio: ['ignore', out.fd, err.fd] })
       const onAbort = () => child.kill()
       signal?.addEventListener?.('abort', onAbort, { once: true })
       const cleanup = () => signal?.removeEventListener?.('abort', onAbort)
@@ -313,7 +316,7 @@ async function runProcess(command, args, { signal, onLine, cwd } = {}) {
 }
 
 /** Extract an archive using the OS tar (Windows 10+ ships bsdtar, handles zip). */
-async function defaultExtract(archive, destDir, ctx) {
+export async function defaultExtract(archive, destDir, ctx) {
   await mkdir(destDir, { recursive: true })
   await runProcess('tar', ['-xf', archive, '-C', destDir], {
     signal: ctx.signal,
@@ -383,7 +386,21 @@ export async function singingStatus(options = {}) {
   }
 }
 
-/** Voicebanks already installed — for the settings-page dropdown. */
+export function voicebankLabel(name) {
+  return name === DEFAULT_VOICEBANK_DIR ? '绮萱' : name
+}
+
+export async function resolveVoicebankName(value) {
+  if (typeof value !== 'string' || !/^(绮萱|qixuan)$/i.test(value.trim())) return value
+  const {voices} = await listSingingVoices()
+  const matches = voices.filter(v => v.name.toLowerCase() === value.trim().toLowerCase() ||
+    v.name === DEFAULT_VOICEBANK_DIR)
+  if (matches.length > 1) throw Error('声库名称重复，请用 mode:"voices" 查询并指定完整声库目录路径')
+  if (!matches.length) throw Error('未安装绮萱，请在唱歌设置中安装或用 mode:"voices" 查询可用声库')
+  return matches[0].name
+}
+
+/** Voicebanks already installed — shared by settings and the singing tool. */
 export async function listSingingVoices(options = {}) {
   const root = singingRoot(options)
   const base = join(root, 'voicebank')
@@ -393,11 +410,12 @@ export async function listSingingVoices(options = {}) {
       if (!entry.isDirectory()) continue
       const dir = join(base, entry.name)
       if (existsSync(join(dir, 'dsconfig.yaml'))) {
-        voices.push({ name: entry.name, path: dir, installed: true })
+        voices.push({ name: entry.name, path: dir, installed: true,
+          vocoderInstalled: existsSync(join(dir, 'dsvocoder', 'vocoder.yaml')) })
       }
     }
   }
-  return { ok: true, voices }
+  return { ok: true, voices, runtimeInstalled: existsSync(runtimeExe(root)) }
 }
 
 /**

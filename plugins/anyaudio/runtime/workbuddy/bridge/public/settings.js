@@ -14774,6 +14774,171 @@
 
   // src/client/i18n.js
   var EN = {
+    "升降调": "Transpose",
+    "半音。只改变所选演唱的音高，不改变伴奏。": "Semitones. Changes only the selected vocal, leaving the backing track untouched.",
+    "音色检索": "Voice retrieval",
+    "提高后更多参考声线素材，过强可能影响咬字。": "Higher values draw more from the voice samples and can blur articulation.",
+    "辅音保护": "Consonant protection",
+    "数值越低，越保留原唱的辅音和呼吸。": "Lower values retain more of the original consonants and breaths.",
+    "音量动态": "Dynamics",
+    "低值跟随原唱，高值保留换声后的强弱。": "Lower values follow the source. Higher values preserve the converted dynamics.",
+    "自动修音": "Pitch correction",
+    "零为关闭。提高后音高更靠近标准音，可能削弱滑音。": "Zero disables correction. Stronger correction can flatten slides.",
+    "片段已变化，请重新打开换声窗口": "Clip changed. Reopen the voice editor.",
+    "应用歌声转换": "Apply voice conversion",
+    "歌声转换": "Voice conversion",
+    "歌声转换 · ": "Voice conversion · ",
+    "撤销调整": "Undo edit",
+    "处理中…": "Processing…",
+    "应用到此片段": "Apply to clip",
+    "正在转换演唱 · 第 {0} / {1} 段": "Converting · Part {0} of {1}",
+    "请先到「设置 → 唱歌」安装歌声转换环境和声线。": "Install the conversion runtime and a voice in Settings → Singing.",
+    "原声线未安装，请改选其他声线或重新安装。已有转换仍可播放。": "Choose a replacement voice or reinstall the original. Existing audio can still play.",
+    "整份素材": "Entire recording",
+    "拖选波形或输入原素材时间（秒）": "Select on the waveform or enter source times in seconds",
+    "选区起点": "Selection start",
+    "选区终点": "Selection end",
+    "仅调整选区 · ": "Selection only · ",
+    " 秒": " s",
+    "原始人声": "Original vocal",
+    "本次试听": "Preview",
+    "已有转换": "Previous conversion",
+    "生成后显示转换波形": "Generate a preview to see its waveform",
+    "从头听": "Play from start",
+    "连听前后各 1 秒": "Include 1 s on each side",
+    "试听 ": "Preview ",
+    " 秒，调整范围不变": " s, edit range unchanged",
+    "正听原声 · 切换转换": "Original · Hear conversion",
+    "正听转换 · 切换原声": "Converted · Hear original",
+    "循环": "Loop",
+    "带伴奏": "Backing track",
+    "首次换声会先转换整份素材，选区使用单独设置。只有当前片段会被替换。": "First conversion processes the entire recording with separate settings for the selection. Only this clip is replaced.",
+    "选区设置 · 跨区域显示起点值，只改动指定项目": "Selection · Values at the start are shown. Only edited fields change.",
+    "整段设置 · 局部覆盖优先": "Entire recording · Local overrides take priority",
+    "目标声线": "Target voice",
+    "请选择可用声线": "Choose an installed voice",
+    "预选声线，可切换": "Suggested voice, change as needed",
+    "恢复跟随整段": "Use global settings",
+    "恢复推荐值并清除局部调整": "Restore defaults and clear local edits",
+    "跟随整段": "Use global",
+    "局部调整": "Local edits",
+    " 秒 · ": " s · ",
+    "自定义": "Custom",
+    "波形显示当前片段的素材范围。转换使用原始人声，试听不会修改工程。应用后可在剪辑台撤销，保存工程后生效。": "The waveform shows the source range of this clip. Preview uses the original vocal and leaves the project unchanged. You can undo after applying. Save to keep the change.",
+    "CC BY-NC 4.0，署名、非商业，说明改动。展示音频另计。": "CC BY-NC 4.0. Credit the author, indicate changes and use noncommercially. Demos have separate rights.",
+    "按作者声明使用，未授予统一开源或商用许可。搭配同项目 v1 索引。": "Follow the author’s terms. No blanket open-source or commercial license. Uses the v1 index.",
+    "欢迎使用": "Welcome",
+    "跳过引导": "Skip guide",
+    "已取消，已下载的文件会保留。": "Cancelled. Downloaded files are kept.",
+    "后台安装中，可直接进入下一步。": "Installing in the background. You can continue.",
+    "可以只装一种，也可以两种都装。不用等安装完成，随时可以点「下一步」。": "Choose either or both. You can continue without waiting for installation.",
+    "按词曲生成歌声，也能改词重唱。": "Sing a score and lyrics, or sing revised lyrics.",
+    "保留原来的唱法，换个音色。": "Keep the performance and change the voice.",
+    "任选一个来源下载绮萱，无需解压。到「设置 → AnyAudio → 唱歌」安装声库包。": "Download Qixuan from any mirror. Keep the archive intact and install it in Settings → AnyAudio → Singing.",
+    "请到「设置 → AnyAudio → 唱歌」检查默认声库和声码器。": "Check the default voicebank and vocoder in Settings → AnyAudio → Singing.",
+    "换声环境": "Conversion runtime",
+    "CPU 版": "CPU edition",
+    "NVIDIA 显卡版": "NVIDIA GPU edition",
+    "声线文件缺失，请到设置中移除旧记录再安装。": "Voice files are missing. Remove the old entry in settings before installing again.",
+    "搭配声线": "Voice",
+    "暂不安装声线": "No voice for now",
+    "预计下载约 1–5 GB，建议预留 20 GB。": "Download about 1–5 GB. Allow 20 GB of disk space.",
+    "安装声线": "Install voice",
+    "安装环境和声线": "Install runtime and voice",
+    "已有清唱可直接换声。只有完整歌曲时，下一步勾选「人声分离」。": "Isolated vocals are ready to convert. For a full song, choose Vocal separation next.",
+    "人声分离": "Vocal separation",
+    "从歌曲中提取人声和伴奏": "Isolate the voice and backing track",
+    "演唱识谱": "Score extraction",
+    "把演唱转成可编辑的乐谱": "Turn vocals into an editable score",
+    "提取中文歌词或对白": "Extract Chinese lyrics or speech",
+    "提取英文歌词或对白": "Extract English lyrics or speech",
+    "节拍分析": "Beat analysis",
+    "识别速度、拍号和小节": "Find tempo, meter and bars",
+    "请重启一次 DSH 再检查耳朵组件，无需重装。": "Restart DSH to check Ears components. No reinstall is needed.",
+    "已有清唱可以跳过。用完整歌曲换声，只需勾选「人声分离」。": "Skip if you have isolated vocals. For a full song, select only Vocal separation.",
+    "按需选择。翻唱时如果已有清唱，只换音色可以跳过。": "Choose what you need. Skip if you only want to change the voice of isolated vocals.",
+    "需修复": "Repair needed",
+    "基础环境已安装，无需重复下载。": "The base runtime is already installed.",
+    "任选一项会自动安装共用的耳朵基础环境。": "Any selection automatically includes the Ears base runtime.",
+    "让 Agent 帮你写歌、唱歌、编曲、配音、做剧、混音，最后在剪辑台上试听和微调。": "Ask the Agent to write, sing, arrange, narrate, produce audio dramas or mix. Listen and fine-tune in the clip bay.",
+    "插件支持两种音源：SF2 体积小、安装方便；VST3 音色真实、可调性好。": "SF2 is lightweight and easy to install. VST3 offers realistic sounds and more control.",
+    "如需安装更多音源，到「设置 → AnyAudio → 音源」里操作。": "Add more instruments in Settings → AnyAudio → Sound sources.",
+    "真实录音的音效库。基础包 BaseSFX 有 {0} 条：环境、门窗、脚步、碰撞、UI、转场。": "BaseSFX includes {0} recordings of ambience, doors and windows, footsteps, impacts, UI and transitions.",
+    "建议下载基础音效包，音效的真实感会明显提升。": "Download the starter pack for more realistic effects.",
+    "解压后在「设置 → AnyAudio → 音效」里把文件夹装进来即可。": "Unzip it, then install the folder in Settings → AnyAudio → Sound effects.",
+    "也可以直接对 Agent 说「帮我写一首歌」 或 「帮我给这段视频配音」。": "Try asking the Agent to write a song or narrate this video.",
+    "后台安装中：{0}。可在设置页查看进度。": "Installing in the background: {0}. See settings for progress.",
+    "{0}：{1}。请到设置页重试。": "{0}: {1}. Retry in settings.",
+    "查看全部": "Show all",
+    "导入音色文件，或扫描本机的虚拟乐器。": "Import a soundfont or scan this computer for virtual instruments.",
+    "VST3 运行环境": "VST3 runtime",
+    "依赖检查": "Check dependencies",
+    "更多设置": "More settings",
+    "安装包已备好": "Package ready",
+    "检测失败": "Check failed",
+    "已就绪": "Ready",
+    "待装声库": "Voicebank needed",
+    "缺少声码器": "Missing vocoder",
+    "待检查": "Check status",
+    "原创路线 · SVS": "Original · SVS",
+    "用歌词和旋律生成歌声，也能改词重唱。": "Sing lyrics to a melody or sing revised lyrics.",
+    "翻唱路线 · SVC": "Cover · SVC",
+    "保留原来的演唱和咬字，换个音色。": "Change the voice while keeping the original performance and diction.",
+    "可以让助手写词谱曲，也可以用「耳朵」从歌曲中提取旋律。": "Ask the assistant to write lyrics and music, or use Ears to extract the melody from a song.",
+    "已有清唱可直接换声。完整歌曲先用「耳朵」分离人声。": "Use isolated vocals directly. For a full song, separate the vocals with Ears first.",
+    "当前声库缺少声码器，无法直接覆盖安装。请检查声库目录或选择其他声库。": "The vocoder is missing. The existing bank cannot be overwritten. Check its folder or choose another bank.",
+    "宿主没有提供该声库的声码器状态。请重新加载宿主后检查，无需重复安装。": "The host did not report the vocoder status for this bank. Reload the host and check again. No reinstall is needed.",
+    "绮萱 · {0}": "Qixuan · {0}",
+    "同时准备声码器，安装期间可以关闭设置。": "Also prepares the vocoder. You can close settings during installation.",
+    "下载绮萱": "Download Qixuan",
+    "绮萱支持中英文。任选一个来源，下载后无需解压。": "Qixuan supports Chinese and English. Choose a mirror and keep the archive intact.",
+    "添加声库": "Add voicebank",
+    "先安装唱歌环境，再粘贴本地声库压缩包的完整路径。": "Install the singing runtime first, then paste the full path to a local voicebank archive.",
+    "默认声库": "Default voicebank",
+    "使用设备": "Device",
+    "环境管理": "Manage runtime",
+    "翻唱需要安装哪些功能？": "What do I need for a cover?",
+    "只换音色用 SVC。改词或改旋律用 SVS，缺少歌谱时可用「耳朵」分离人声、识谱和听写。重编伴奏再安装音源。": "Use SVC to change the voice. Use SVS to change lyrics or melody. Without a score, use Ears to isolate vocals and transcribe melody and lyrics. Add instruments to rearrange the backing track.",
+    "听写与性能": "Transcription and performance",
+    "中文使用 FunASR，英文使用 Whisper Medium。": "Chinese uses FunASR and English uses Whisper Medium.",
+    "音乐与输出": "Music and output",
+    "生成音乐时，助手未单独指定的选项会使用这里的默认值。": "These defaults apply when the assistant does not specify a value.",
+    "优先包中的音效会直接列给助手，其他音效仍可搜索。": "Priority packs are listed for the assistant. Other effects remain searchable.",
+    "安装自定义音效包": "Install a custom sound pack",
+    "粘贴解压后的 BaseSFX 文件夹路径，或添加自己的音效文件夹。": "Paste the extracted BaseSFX folder path or add your own folder of sound effects.",
+    "原始配置": "Raw configuration",
+    "文件缺失": "Missing files",
+    "待装声线": "Voice needed",
+    "重装 CPU 版": "Reinstall CPU edition",
+    "安装 CPU 版": "Install CPU edition",
+    "重装显卡版": "Reinstall GPU edition",
+    "安装显卡版": "Install GPU edition",
+    "卸载环境": "Uninstall runtime",
+    "卸载换声环境和安装包？保留已装声线及工程成品。": "Uninstall the conversion runtime and downloads? Installed voices and project audio will be kept.",
+    "预计下载 1–5 GB，建议预留 20 GB。无独立显卡可选 CPU 版。": "Download about 1–5 GB. Allow 20 GB of disk space. Choose CPU if you have no dedicated GPU.",
+    "原始来源": "Source",
+    "下载安装 · {0}": "Download and install · {0}",
+    "使用清甜原包": "Use the original Sweet archive",
+    "演唱版 v1 原始 zip 完整路径": "Full path to the original v1 singing ZIP",
+    "从本地安装": "Install from disk",
+    "准备中…": "Preparing…",
+    "安装换声环境": "Install voice conversion",
+    "我的声线": "My voices",
+    "含配套索引": "Includes index",
+    "无索引": "No index",
+    "文件缺失，请先移除记录再安装。": "Missing files. Remove this entry before installing again.",
+    "移除「{0}」的本地副本？外部原文件和已有成品不受影响。": "Remove the local copy of “{0}”? External originals and rendered audio will be kept.",
+    "在剪辑台的主唱轨道头点击「换声」即可试听。": "Click Convert in the lead vocal track header to preview.",
+    "添加推荐声线": "Add recommended voices",
+    "选择声线": "Choose a voice",
+    "导入自定义声线": "Import a custom voice",
+    "先安装换声环境。仅支持带音高的 RVC v2 成品，索引需与声线配套。": "Install the conversion runtime first. Use a finished RVC v2 model with pitch and a matching index.",
+    "显示名称": "Display name",
+    "模型 .pth 完整路径": "Full path to the .pth model",
+    "配套 .index 完整路径（可选）": "Full path to the matching .index (optional)",
+    "我确认模型与索引来源可信": "I trust the source of the model and index",
+    "导入副本": "Import a copy",
+    "换声设备": "Conversion device",
     "界面语言": "Language",
     "跟随系统": "Follow system",
     "中文": "中文",
@@ -15237,6 +15402,8 @@
     "乒乓": "Ping-pong",
     "侧链来源": "Side-chain source",
     "选择轨道": "Choose a track",
+    "保持速度": "Keep tempo",
+    "只升降音高，速度和时长不变": "Shift pitch without changing tempo or duration",
     "保持音高": "Keep pitch",
     "打开：只改变长度，音高不变": "On: changes length only, pitch stays",
     "总线效果": "Bus effects",
@@ -15551,6 +15718,194 @@
     return data;
   }
 
+  // src/client/svc-settings.js
+  function SvcSettings({ onStatus }) {
+    const [state, setState] = (0, import_react2.useState)(null);
+    const [job, setJob] = (0, import_react2.useState)(null);
+    const [error, setError] = (0, import_react2.useState)("");
+    const [zip, setZip] = (0, import_react2.useState)("");
+    const [custom, setCustom] = (0, import_react2.useState)({ name: "", file: "", index: "", trusted: false });
+    const [waiting, setWaiting] = (0, import_react2.useState)(false);
+    const busy = waiting || job?.status === "running";
+    const fail = (e) => setError(e.message);
+    const refresh = () => api("/svc/status").then(setState).catch(fail);
+    (0, import_react2.useEffect)(() => {
+      void refresh();
+      api("/jobs/active?kind=svc-install").then((r) => {
+        if (r.job) setJob(r.job);
+      }).catch(fail);
+    }, []);
+    (0, import_react2.useEffect)(() => {
+      if (job?.status !== "running") return;
+      const timer = setTimeout(async () => {
+        try {
+          const { job: next } = await api("/jobs?id=" + encodeURIComponent(job.id));
+          setJob(next);
+          if (next.status !== "running") {
+            if (next.status === "error") setError(next.error || "操作失败，请重试");
+            await refresh();
+          }
+        } catch (e) {
+          setJob(null);
+          fail(e);
+        }
+      }, 900);
+      return () => clearTimeout(timer);
+    }, [job]);
+    async function run(body) {
+      setWaiting(true);
+      setError("");
+      try {
+        setJob((await api("/svc/manage", { method: "POST", body })).job);
+      } catch (e) {
+        if (e.status === 409) {
+          const active = await api("/jobs/active?kind=svc-install").catch(() => null);
+          if (active?.job) {
+            setJob(active.job);
+            return;
+          }
+        }
+        fail(e);
+      } finally {
+        setWaiting(false);
+      }
+    }
+    const button = (text, body, confirmText) => h(Btn, { disabled: busy, onClick: () => {
+      if (!confirmText || window.confirm(confirmText)) void run(body);
+    } }, text);
+    const field = (key, placeholder) => h(TextInput, { value: custom[key], placeholder, onChange: (value) => setCustom({ ...custom, [key]: value }) });
+    const installed = state?.installed;
+    const voices = state?.voices ?? [];
+    const label = busy ? t("安装中") : !state ? error ? t("检测失败") : t("正在检测…") : !installed ? t("未安装") : voices.some((v) => v.available) ? t("已就绪") : voices.length ? t("文件缺失") : t("待装声线");
+    (0, import_react2.useEffect)(() => {
+      onStatus(label);
+    }, [label, onStatus]);
+    const versions = h(
+      "div",
+      { style: S.row },
+      button(installed ? t("重装 CPU 版") : t("安装 CPU 版"), { action: "install", accelerator: "cpu" }),
+      button(installed ? t("重装显卡版") : t("安装显卡版"), { action: "install", accelerator: "cuda" }),
+      installed && button(t("卸载环境"), { action: "uninstall" }, t("卸载换声环境和安装包？保留已装声线及工程成品。"))
+    );
+    const sizeHint = h("p", { style: S.desc }, t("预计下载 1–5 GB，建议预留 20 GB。无独立显卡可选 CPU 版。"));
+    const recommended = (state?.recommended ?? []).map((v) => {
+      const local = voices.find((x) => x.id === v.model);
+      return h(
+        "div",
+        { key: v.id, style: S.item },
+        h(
+          "div",
+          { style: S.row },
+          h("strong", { style: { flex: "1 1 120px" } }, v.name),
+          h("a", { href: v.url, target: "_blank", rel: "noreferrer", style: { color: C.accent } }, t("原始来源")),
+          local ? h(
+            "span",
+            { style: { ...S.chip, color: local.available ? C.good : C.warn } },
+            local.available ? t("已安装") : t("文件缺失")
+          ) : button(t("下载安装 · {0}", v.size), { action: "voice", voice: v.id })
+        ),
+        h("small", { style: S.desc }, v.description),
+        v.id === "sweet" && !local && h(
+          "details",
+          null,
+          h("summary", { style: { cursor: "pointer" } }, t("使用清甜原包")),
+          h(
+            "div",
+            { style: S.row },
+            h(TextInput, { value: zip, onChange: setZip, placeholder: t("演唱版 v1 原始 zip 完整路径") }),
+            zip.trim() && button(t("从本地安装"), { action: "voice", voice: v.id, file: zip.trim() })
+          )
+        )
+      );
+    });
+    return h(
+      import_react2.Fragment,
+      null,
+      error && h(Notice, { tone: "error" }, error),
+      job?.status === "running" && job.cancellable && h(Btn, { onClick: () => api("/svc/cancel", { method: "POST", body: { jobId: job.id } }).catch(fail) }, t("取消安装")),
+      job?.status === "cancelled" && h(Notice, null, t("已取消，已下载的文件会保留。")),
+      busy && h(
+        "div",
+        { role: "status" },
+        job?.message || t("准备中…"),
+        job?.total ? " · " + bytes(job.received) + " / " + bytes(job.total) : ""
+      ),
+      !state && !error && h("p", { style: S.desc }, t("正在检测…")),
+      state && !installed && h(Card, { title: t("安装换声环境") }, versions, sizeHint),
+      voices.length > 0 && h(
+        Card,
+        { title: t("我的声线") },
+        ...voices.map((v) => h(
+          "div",
+          { key: v.id, style: S.row },
+          h(
+            "div",
+            { style: { flex: "1 1 140px", overflowWrap: "anywhere" } },
+            h("strong", null, v.name),
+            h("p", { style: S.desc }, v.available ? v.index ? t("含配套索引") : t("无索引") : t("文件缺失，请先移除记录再安装。"))
+          ),
+          button(t("移除"), { action: "remove", id: v.id }, t("移除「{0}」的本地副本？外部原文件和已有成品不受影响。", v.name))
+        )),
+        installed && voices.some((v) => v.available) && h("p", { style: S.desc }, t("在剪辑台的主唱轨道头点击「换声」即可试听。"))
+      ),
+      state && h(
+        "div",
+        { style: S.card },
+        voices.length ? h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("添加推荐声线")),
+          h("div", { style: { ...S.list, marginTop: 8 } }, recommended)
+        ) : h(import_react2.Fragment, null, h("strong", { style: S.cardTitle }, t("选择声线")), recommended),
+        h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("导入自定义声线")),
+          h(
+            "div",
+            { style: { ...S.list, marginTop: 8 } },
+            h("p", { style: S.desc }, t("先安装换声环境。仅支持带音高的 RVC v2 成品，索引需与声线配套。")),
+            field("name", t("显示名称")),
+            field("file", t("模型 .pth 完整路径")),
+            field("index", t("配套 .index 完整路径（可选）")),
+            h(Switch, { checked: custom.trusted, label: t("我确认模型与索引来源可信"), onChange: (trusted) => setCustom({ ...custom, trusted }) }),
+            custom.trusted && button(t("导入副本"), { action: "voice", voice: "custom", ...custom })
+          )
+        )
+      ),
+      state && h(
+        "div",
+        { style: S.card },
+        installed && h(
+          "div",
+          { style: S.row },
+          h("strong", null, t("使用设备")),
+          h(Select, {
+            value: state.device,
+            title: t("换声设备"),
+            disabled: busy,
+            style: { width: "auto" },
+            options: [{ value: "auto", label: t("自动") }, { value: "cpu", label: "CPU" }, ...state.accelerator === "cuda" ? [{ value: "cuda", label: "NVIDIA CUDA" }] : []],
+            onChange: (device) => run({ action: "device", device })
+          })
+        ),
+        h(
+          "details",
+          null,
+          h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, t("环境管理")),
+          h(
+            "div",
+            { style: { ...S.list, marginTop: 8 } },
+            installed && h("strong", null, t("已安装") + " · " + state.accelerator.toUpperCase()),
+            installed && versions,
+            installed && sizeHint,
+            h("div", { style: S.mono }, state.downloads)
+          )
+        )
+      )
+    );
+  }
+
   // src/client/base-pack.js
   var BASE_PACK = {
     id: "BaseSFX",
@@ -15692,6 +16047,19 @@
     "ample-bass-p-lite": "低音区音色有限",
     "ample-guitar-m-lite": "低音 E 弦不发声；效果音需按演奏法触发"
   };
+  function Fold({ title, desc, children }) {
+    return h(
+      "details",
+      { style: { ...S.card, display: "block" } },
+      h("summary", { style: { ...S.cardTitle, cursor: "pointer" } }, title),
+      h(
+        "div",
+        { style: { ...S.list, marginTop: 10 } },
+        desc && h("p", { style: S.desc }, desc),
+        children
+      )
+    );
+  }
   function FontsTab({ state, reload, notify }) {
     const [job, setJob] = (0, import_react2.useState)(null);
     const [busy, setBusy] = (0, import_react2.useState)("");
@@ -16104,8 +16472,8 @@
       import_react2.Fragment,
       null,
       h(
-        Card,
-        { inline: true, title: t("音源介绍"), desc: t("音源分两类，按需选择，也可以都装。") },
+        "div",
+        { "aria-label": t("音源介绍") },
         h(
           "div",
           { style: S.grid2 },
@@ -16138,8 +16506,12 @@
         {
           inline: true,
           title: t("推荐音源"),
-          desc: t("作者精选。既有通用音源，也有专攻一种乐器的特色音源。"),
-          right: h(Btn, { onClick: reload }, t("刷新"))
+          right: h(
+            "div",
+            { style: S.row },
+            !allRecommendedInstalled || showRecommended ? h(Btn, { onClick: () => setShowRecommended(!showRecommended) }, showRecommended ? t("收起") : t("查看全部")) : null,
+            h(Btn, { onClick: reload }, t("刷新"))
+          )
         },
         job ? h(
           "div",
@@ -16190,12 +16562,12 @@
         fonts.rows.length === 0 && installedVst3.length === 0 ? h("p", { style: S.desc }, t("还没有安装任何音源。从上面的推荐里挑一套，或在下面按文件安装。")) : h("div", { style: S.list }, [...fonts.rows.map(renderFontRow), ...installedVst3.map(renderVst3Row)])
       ),
       h(
-        Card,
-        { inline: true, title: t("安装自定义音源"), desc: t("装 SF2 或 VST3 音源，按下面的方式操作。") },
+        Fold,
+        { title: t("安装自定义音源"), desc: t("导入音色文件，或扫描本机的虚拟乐器。") },
         h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("① 安装 SF2 音源")),
+          h("span", { style: S.cardTitle }, "SF2 / SF3 / DLS"),
           h(
             "div",
             { style: S.row },
@@ -16210,7 +16582,7 @@
         h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("② 安装 VST3 音源")),
+          h("span", { style: S.cardTitle }, t("VST3 插件")),
           h(
             "div",
             { style: S.row },
@@ -16268,11 +16640,14 @@
               );
             })
           ) : null
-        ),
+        )
+      ),
+      h(
+        Card,
+        { title: t("VST3 运行环境") },
         h(
           "div",
-          { style: { display: "flex", flexDirection: "column", gap: 6 } },
-          h("span", { style: S.label }, t("③ VST3 运行时（VST3 音源渲染需要）")),
+          { style: S.list },
           runtime === null ? h("p", { style: S.desc }, t("正在检测…")) : runtime.ok === false ? h(Notice, { tone: "error" }, t("状态检测失败：{0}", runtime.error)) : h(
             import_react2.Fragment,
             null,
@@ -16292,17 +16667,22 @@
               }, t("安装运行时"))
             ),
             h(
-              "div",
-              { style: S.row },
-              h("span", { style: S.label }, t("依赖")),
-              ...["pedalboard", "numpy", "mido"].map((name) => h("span", {
-                key: name,
-                style: {
-                  ...S.chip,
-                  borderColor: runtimeDeps[name] ? C.good : C.border,
-                  color: runtimeDeps[name] ? C.good : C.muted
-                }
-              }, name))
+              "details",
+              null,
+              h("summary", { style: { ...S.desc, cursor: "pointer" } }, t("依赖检查")),
+              h(
+                "div",
+                { style: S.row },
+                h("span", { style: S.label }, t("依赖")),
+                ...["pedalboard", "numpy", "mido"].map((name) => h("span", {
+                  key: name,
+                  style: {
+                    ...S.chip,
+                    borderColor: runtimeDeps[name] ? C.good : C.border,
+                    color: runtimeDeps[name] ? C.good : C.muted
+                  }
+                }, name))
+              )
             ),
             runtimeInstalled && !runtimeReady && !runtimeInstalling ? h("div", { style: S.desc }, t("运行时已装好，但依赖不全；点「安装运行时」补齐。")) : null,
             runtimeJob && runtimeJob.status !== "error" ? h(
@@ -16321,8 +16701,8 @@
         )
       ),
       h(
-        Card,
-        { inline: true, title: t("音源目录"), desc: t("SF2 与 VST3 的存放位置。") },
+        Fold,
+        { title: t("音源目录") },
         h(
           "div",
           { style: S.item },
@@ -16332,8 +16712,7 @@
             kindBadge("sf2"),
             h("span", { style: { fontWeight: 600 } }, t("SF2 音源库"))
           ),
-          h("div", { style: S.mono }, fonts.directories.join("\n")),
-          h("div", { style: S.desc }, t("整台机器共用这一个音源库；环境变量 ANYAUDIO_FONTS 可以追加目录。")),
+          h("div", { style: { ...S.mono, whiteSpace: "pre-wrap" } }, fonts.directories.join("\n")),
           // "默认音源" used to show the path a render would land on, which is the
           // fallback when nothing was chosen. Naming both makes "did I set one?"
           // answerable from this page (improvement plan 04).
@@ -16439,10 +16818,10 @@
     };
     return h(
       Card,
-      { title: t("配音（TTS）"), desc: t("给视频配旁白。") },
+      { title: t("配音（TTS）") },
       h(
         "div",
-        { style: S.row },
+        { style: S.grid2 },
         h(
           Field,
           { label: t("引擎") },
@@ -16451,11 +16830,7 @@
             onChange: (value) => set("provider", value),
             options: engines.map((item) => ({ value: item.id, label: item.label }))
           })
-        )
-      ),
-      h(
-        "div",
-        { style: S.row },
+        ),
         h(
           Field,
           { label: t("音色") },
@@ -16483,14 +16858,11 @@
         state.tts.mimoConfigured ? h(Btn, { disabled: busy === "key", onClick: clearKey }, t("删除")) : null
       ) : null,
       h(
-        "div",
-        { style: S.grid2 },
+        Fold,
+        { title: t("更多设置") },
         provider === "edge" ? h(
           import_react2.Fragment,
           null,
-          h(Field, { label: t("语速"), hint: t("例如 -12%（负数更慢）") }, h(TextInput, { value: form.edge.rate, onChange: (value) => set("edge.rate", value) })),
-          h(Field, { label: t("音高"), hint: t("例如 -3Hz") }, h(TextInput, { value: form.edge.pitch, onChange: (value) => set("edge.pitch", value) })),
-          h(Field, { label: t("音量"), hint: t("通常保持 +0%") }, h(TextInput, { value: form.edge.volume, onChange: (value) => set("edge.volume", value) })),
           h(Field, { label: t("代理（可选）"), hint: t("国内网络必要时填 http://127.0.0.1:7890") }, h(TextInput, { value: form.edge.proxy, onChange: (value) => set("edge.proxy", value) }))
         ) : provider === "deepseek" ? h(
           import_react2.Fragment,
@@ -16537,9 +16909,12 @@
     );
   }
   function SingingTab({ state, reload, notify }) {
+    const [route, setRoute] = (0, import_react2.useState)("svs");
+    const [conversion, setConversion] = (0, import_react2.useState)(null);
     const [form, setForm] = (0, import_react2.useState)(() => state?.config?.singing ? JSON.parse(JSON.stringify(state.config.singing)) : null);
     const [status, setStatus] = (0, import_react2.useState)(null);
     const [voices, setVoices] = (0, import_react2.useState)([]);
+    const [voiceError, setVoiceError] = (0, import_react2.useState)("");
     const [job, setJob] = (0, import_react2.useState)(null);
     const [gpuStatus, setGpuStatus] = (0, import_react2.useState)(null);
     const [gpuJob, setGpuJob] = (0, import_react2.useState)(null);
@@ -16557,8 +16932,9 @@
       try {
         const data = await api("/singing/voices");
         setVoices(data.voices ?? []);
-      } catch {
-        setVoices([]);
+        setVoiceError("");
+      } catch (error) {
+        setVoiceError(error.message);
       }
     }, []);
     const loadGpuStatus = (0, import_react2.useCallback)(async () => {
@@ -16683,12 +17059,10 @@
       if (!path) return;
       setBusy("zip");
       try {
-        const result = await installVoicebankZip(path);
+        await installVoicebankZip(path);
         notify(t("声库已安装，刷新后即可选用"));
         setZipPath("");
-        const fresh = await loadStatus();
-        if (earsStatusStale(fresh)) notify(t("宿主仍在用安装前的耳朵代码：重启一次 DSH 后再看这一页。"), "error");
-        await loadVoices();
+        await Promise.all([loadStatus(), loadVoices()]);
         await reload();
       } catch (error) {
         notify(t("声库 zip 安装失败：{0}", error.message), "error");
@@ -16698,13 +17072,20 @@
     }
     const installing = Boolean(job && job.status === "running");
     const percent = job && job.total ? job.received / job.total * 100 : 0;
-    const ready = Boolean(status?.ready);
     const runtimeInstalled = Boolean(status?.runtime?.installed);
-    const parts = status?.ok ? [
-      { label: t("运行环境"), ok: Boolean(status.runtime?.installed), detail: status.runtime?.version ? t("版本：{0}", status.runtime.version) : "" },
-      { label: t("声库"), ok: Boolean(status.voicebank?.installed), detail: status.voicebank?.name ?? "" },
-      { label: t("声码器"), ok: Boolean(status.vocoder?.installed), detail: "" }
-    ] : [];
+    const selected = voices.find((v) => v.name === form.voicebank);
+    const bundled = status?.voicebank;
+    const bundledInstalled = bundled?.installed || voices.some((v) => v.name === bundled?.name);
+    const usingBundled = !form.voicebank || form.voicebank === bundled?.name;
+    const bankInstalled = usingBundled ? bundledInstalled : Boolean(selected);
+    const vocoder = usingBundled ? status?.vocoder?.installed : selected?.vocoderInstalled;
+    const unknownVocoder = bankInstalled && vocoder == null;
+    const ready = usingBundled ? Boolean(status?.ready) : !voiceError && runtimeInstalled && vocoder === true;
+    const parts = [
+      { label: t("运行环境"), ok: runtimeInstalled, detail: status?.runtime?.version },
+      { label: t("声库"), ok: bankInstalled, detail: form.voicebank },
+      { label: t("声码器"), ok: vocoder, unknown: unknownVocoder, detail: !bankInstalled && status?.vocoder?.staged ? t("安装包已备好") : "" }
+    ];
     const voiceOptions = [...new Set([form.voicebank, ...voices.map((voice) => voice.name)].filter(Boolean))];
     const gpuInstalled = Boolean(gpuStatus?.ok && gpuStatus.installed);
     const gpuInstalling = Boolean(gpuJob && gpuJob.status === "running");
@@ -16714,127 +17095,200 @@
       { value: "cpu", label: "CPU" },
       { value: "cuda", label: t("显卡（CUDA）") }
     ];
+    const singingState = installing || gpuInstalling || busy === "zip" ? t("安装中") : !status ? t("正在检测…") : !status.ok || !usingBundled && voiceError ? t("检测失败") : ready ? t("已就绪") : !runtimeInstalled ? t("未安装") : !bankInstalled ? t("待装声库") : vocoder === false ? t("缺少声码器") : t("待检查");
+    function routeCard(id, title, description, label) {
+      const active = route === id;
+      return h(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": active,
+          onClick: () => setRoute(id),
+          style: {
+            ...S.card,
+            textAlign: "left",
+            minWidth: 0,
+            gap: 5,
+            cursor: "pointer",
+            color: "inherit",
+            background: active ? "rgba(79,124,255,0.11)" : C.softer,
+            borderColor: active ? C.accent : C.border
+          }
+        },
+        h("span", { style: S.cardTitle }, title),
+        h("span", { style: { ...S.desc, flex: 1 } }, description),
+        h("span", { style: {
+          ...S.chip,
+          alignSelf: "flex-start",
+          marginTop: 4,
+          ...label === t("已就绪") ? { color: C.good, borderColor: C.good } : {}
+        } }, label)
+      );
+    }
     return h(
       import_react2.Fragment,
       null,
       h(
-        Card,
-        { title: t("引擎状态"), desc: t("本地歌声合成需要先装好运行环境、声库和声码器。") },
-        status?.ok ? h(
-          import_react2.Fragment,
-          null,
+        "div",
+        { style: { ...S.grid2, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } },
+        routeCard("svs", t("原创路线 · SVS"), t("用歌词和旋律生成歌声，也能改词重唱。"), singingState),
+        routeCard("svc", t("翻唱路线 · SVC"), t("保留原来的演唱和咬字，换个音色。"), conversion || t("正在检测…"))
+      ),
+      h("p", { style: S.desc }, route === "svs" ? t("可以让助手写词谱曲，也可以用「耳朵」从歌曲中提取旋律。") : t("已有清唱可直接换声。完整歌曲先用「耳朵」分离人声。")),
+      // Keep both panels mounted while switching views, including any running jobs.
+      h(
+        "div",
+        { style: { ...S.list, display: route === "svc" ? "flex" : "none" } },
+        h(SvcSettings, { onStatus: setConversion })
+      ),
+      h(
+        "div",
+        { style: { ...S.list, display: route === "svs" ? "flex" : "none" } },
+        status?.error && h(Notice, { tone: "error" }, t("状态检测失败：{0}", status.error)),
+        voiceError && h(
+          Notice,
+          { tone: "error" },
+          t("状态检测失败：{0}", voiceError),
+          h(Btn, { onClick: loadVoices }, t("重试"))
+        ),
+        status?.ok && !voiceError && unknownVocoder && h(
+          Notice,
+          { tone: "warn" },
+          t("宿主没有提供该声库的声码器状态。请重新加载宿主后检查，无需重复安装。")
+        ),
+        status?.ok && !voiceError && bankInstalled && vocoder === false && h(
+          Notice,
+          { tone: "warn" },
+          t("当前声库缺少声码器，无法直接覆盖安装。请检查声库目录或选择其他声库。"),
+          h("div", { style: S.mono }, selected?.path || bundled?.path)
+        ),
+        runtimeInstalled && !bankInstalled && !installing && h("span", {
+          style: { ...S.chip, alignSelf: "flex-start", color: C.good }
+        }, t("运行环境已安装")),
+        (!runtimeInstalled || installing || job?.status === "error") && h(
+          Card,
+          { title: t("第一步：安装唱歌环境"), desc: t("同时准备声码器，安装期间可以关闭设置。") },
           h(
             "div",
             { style: S.row },
-            ...parts.map((part) => h(
-              "span",
-              { key: part.label, style: S.chip },
-              `${part.label}：${part.ok ? t("已安装") : t("未安装")}${part.detail ? ` ${part.detail}` : ""}`
-            ))
+            h(Btn, {
+              kind: "primary",
+              disabled: runtimeInstalled || installing || busy === "install",
+              onClick: install
+            }, runtimeInstalled ? t("运行环境已安装") : t("安装"))
           ),
-          h("div", { style: S.desc }, ready ? t("唱歌环境已就绪") : t("唱歌环境尚未就绪"))
-        ) : h("p", { style: S.desc }, status?.error ? t("状态检测失败：{0}", status.error) : t("正在检测…"))
-      ),
-      h(
-        Card,
-        { title: t("第一步：安装唱歌环境"), desc: t("安装运行环境与依赖；声库请在下一步自行下载并安装。") },
-        h(
-          "div",
-          { style: S.row },
-          h(Btn, {
-            kind: "primary",
-            disabled: runtimeInstalled || installing || busy === "install",
-            onClick: install
-          }, runtimeInstalled ? t("运行环境已安装") : t("安装"))
-        ),
-        job ? h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: 4 } },
-          h(
-            "div",
-            { style: { ...S.row, justifyContent: "space-between" } },
-            h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")}${job.total ? ` ${Math.round(percent)}%` : ""}${job.message ? ` · ${job.message}` : ""}` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job))),
-            job.total ? h("span", { style: S.mono }, `${bytes(job.received)} / ${bytes(job.total)}`) : null
-          ),
-          h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
-        ) : null
-      ),
-      h(
-        Card,
-        { title: t("第二步：下载声库包"), desc: t("国外用 GitHub，国内用百度网盘或夸克网盘。三处都是同一个官方原包：下好后到第三步选本地文件安装。") },
-        h(VoicebankDownloadLinks, { sources: voicebankSources })
-      ),
-      h(
-        Card,
-        { title: t("第三步：安装声库包"), desc: t("填一个下载好的官方 .zip 文件的完整路径（绝对路径）。") },
-        h(
-          "div",
-          { style: S.row },
-          h(TextInput, { value: zipPath, onChange: setZipPath, placeholder: t("粘贴声库 zip 的完整路径") }),
-          h(Btn, {
-            kind: "primary",
-            disabled: !zipPath.trim() || busy === "zip" || installing,
-            onClick: installZip
-          }, busy === "zip" ? t("正在安装声库…") : t("安装 zip"))
-        )
-      ),
-      h(
-        Card,
-        { title: t("选声库"), desc: t("列出这台机器上已装的声库；工具调用里显式写的声库优先。") },
-        h(
-          "div",
-          { style: S.row },
-          h(
-            Field,
-            { label: t("声库") },
-            h(Select, {
-              value: form.voicebank,
-              onChange: (value) => void save({ voicebank: value }),
-              options: voiceOptions.map((name) => ({ value: name, label: name }))
-            })
-          )
-        )
-      ),
-      h(
-        Card,
-        { title: t("选设备"), desc: t("装好显卡组件后，「自动」和「显卡」都走显卡，只有「CPU」走 CPU；设备变更会重启唱歌进程。") },
-        h(
-          "div",
-          { style: S.row },
-          h(
-            Field,
-            { label: t("推理设备") },
-            h(Select, {
-              value: form.device,
-              onChange: (value) => void chooseDevice(value),
-              options: devices
-            })
-          )
-        ),
-        h(
-          "div",
-          { style: S.row },
-          h("span", { style: S.label }, t("显卡组件")),
-          h("span", { style: S.chip }, gpuInstalling ? t("安装中") : gpuInstalled ? t("已安装") : t("未安装")),
-          gpuStatus?.ok && gpuStatus.version ? h("span", { style: S.mono }, t("版本：{0}", gpuStatus.version)) : null
-        ),
-        gpuInstalled ? h("div", { style: S.desc }, t("「自动」和「显卡」都走显卡，「CPU」仍走 CPU。")) : h("div", { style: S.desc }, t("未装显卡组件时，无论选什么，实际都按 CPU 运行。")),
-        gpuInstalling ? h(
-          import_react2.Fragment,
-          null,
-          h("div", { style: S.desc }, t("显卡组件安装中，当前按 CPU 运行。")),
-          h(
+          job ? h(
             "div",
             { style: { display: "flex", flexDirection: "column", gap: 4 } },
             h(
               "div",
               { style: { ...S.row, justifyContent: "space-between" } },
-              h("span", { style: S.label }, `${t("正在安装")}${gpuJob.total ? ` ${Math.round(gpuPercent)}%` : ""}${gpuJob.message ? ` · ${gpuJob.message}` : ""}`),
-              gpuJob.total ? h("span", { style: S.mono }, `${bytes(gpuJob.received)} / ${bytes(gpuJob.total)}`) : null
+              h("span", { style: S.label }, job.status === "running" ? `${t("正在安装")}${job.total ? ` ${Math.round(percent)}%` : ""}${job.message ? ` · ${job.message}` : ""}` : job.status === "done" ? t("完成：{0}", job.message || t("已安装")) : t("失败：{0}", jobFailure(job))),
+              job.total ? h("span", { style: S.mono }, `${bytes(job.received)} / ${bytes(job.total)}`) : null
             ),
-            h("div", { style: S.bar }, h("div", { style: S.barFill(gpuPercent) }))
+            h("div", { style: S.bar }, h("div", { style: S.barFill(percent) }))
+          ) : null
+        ),
+        !bundledInstalled && h(
+          Card,
+          { title: ready ? t("下载绮萱") : t("第二步：下载声库包"), desc: t("绮萱支持中英文。任选一个来源，下载后无需解压。") },
+          h(VoicebankDownloadLinks, { sources: voicebankSources })
+        ),
+        h(
+          ready ? Fold : Card,
+          {
+            title: ready || bundledInstalled ? t("添加声库") : t("第三步：安装声库包"),
+            desc: t("先安装唱歌环境，再粘贴本地声库压缩包的完整路径。")
+          },
+          h(
+            "div",
+            { style: S.row },
+            h(TextInput, { value: zipPath, onChange: setZipPath, placeholder: t("粘贴声库 zip 的完整路径") }),
+            h(Btn, {
+              kind: "primary",
+              disabled: !zipPath.trim() || busy === "zip" || installing,
+              onClick: installZip
+            }, busy === "zip" ? t("正在安装声库…") : t("安装 zip"))
           )
-        ) : null
+        ),
+        h(
+          voices.length ? Card : Fold,
+          { title: t("默认声库") },
+          h(
+            "div",
+            { style: S.row },
+            h(
+              Field,
+              { label: t("声库") },
+              h(Select, {
+                value: form.voicebank,
+                onChange: (value) => void save({ voicebank: value }),
+                options: voiceOptions.map((name) => ({ value: name, label: name === bundled?.name ? t("绮萱 · {0}", name) : name }))
+              })
+            )
+          )
+        ),
+        h(
+          runtimeInstalled || gpuInstalling ? Card : Fold,
+          { title: t("使用设备") },
+          h(
+            "div",
+            { style: S.row },
+            h(
+              Field,
+              { label: t("推理设备") },
+              h(Select, {
+                value: form.device,
+                onChange: (value) => void chooseDevice(value),
+                options: devices
+              })
+            )
+          ),
+          h(
+            "div",
+            { style: S.row },
+            h("span", { style: S.label }, t("显卡组件")),
+            h("span", { style: S.chip }, gpuInstalling ? t("安装中") : gpuInstalled ? t("已安装") : t("未安装")),
+            gpuStatus?.ok && gpuStatus.version ? h("span", { style: S.mono }, t("版本：{0}", gpuStatus.version)) : null
+          ),
+          gpuInstalled ? h("div", { style: S.desc }, t("「自动」和「显卡」都走显卡，「CPU」仍走 CPU。")) : h("div", { style: S.desc }, t("未装显卡组件时，无论选什么，实际都按 CPU 运行。")),
+          gpuInstalling ? h(
+            import_react2.Fragment,
+            null,
+            h("div", { style: S.desc }, t("显卡组件安装中，当前按 CPU 运行。")),
+            h(
+              "div",
+              { style: { display: "flex", flexDirection: "column", gap: 4 } },
+              h(
+                "div",
+                { style: { ...S.row, justifyContent: "space-between" } },
+                h("span", { style: S.label }, `${t("正在安装")}${gpuJob.total ? ` ${Math.round(gpuPercent)}%` : ""}${gpuJob.message ? ` · ${gpuJob.message}` : ""}`),
+                gpuJob.total ? h("span", { style: S.mono }, `${bytes(gpuJob.received)} / ${bytes(gpuJob.total)}`) : null
+              ),
+              h("div", { style: S.bar }, h("div", { style: S.barFill(gpuPercent) }))
+            )
+          ) : null
+        ),
+        h(
+          Fold,
+          { title: t("环境管理") },
+          ...parts.map((part) => h(
+            "div",
+            { key: part.label, style: S.row },
+            h("span", null, part.label),
+            h(
+              "span",
+              { style: { ...S.chip, color: part.ok ? C.good : C.muted } },
+              !status?.ok ? singingState : part.unknown ? t("待检查") : part.ok ? t("已安装") : t("未安装")
+            ),
+            part.detail && h("span", { style: { ...S.desc, overflowWrap: "anywhere" } }, part.detail)
+          ))
+        )
+      ),
+      h(
+        Fold,
+        { title: t("翻唱需要安装哪些功能？") },
+        h("p", { style: S.desc }, t("只换音色用 SVC。改词或改旋律用 SVS，缺少歌谱时可用「耳朵」分离人声、识谱和听写。重编伴奏再安装音源。"))
       )
     );
   }
@@ -17593,11 +18047,8 @@
         job.status !== "cancelled" ? h("div", { style: S.bar }, h("div", { style: S.barFill(percent ?? (job.status === "done" ? 100 : 0)) })) : null
       ) : null,
       h(
-        Card,
-        {
-          title: t("听写与识别"),
-          desc: t("听写按语言各用一个模型：中文走 FunASR，英文走 Whisper Medium（达标配置）。指定语言能减少自动判断的误差；旧的 Whisper small 只会作为兼容兜底，不算达标。认为需要更干净的人声时，可以在工具调用里要求三遍分轨。")
-        },
+        Fold,
+        { title: t("听写与性能"), desc: t("中文使用 FunASR，英文使用 Whisper Medium。") },
         h(
           "div",
           { style: S.row },
@@ -17672,8 +18123,8 @@
       }
     }
     return h(
-      Card,
-      { title: t("混音与输出"), desc: t("这些是工具没写参数时采用的默认值；工具调用里显式写的参数永远优先。") },
+      Fold,
+      { title: t("音乐与输出"), desc: t("生成音乐时，助手未单独指定的选项会使用这里的默认值。") },
       h(
         "div",
         { style: S.grid2 },
@@ -17803,7 +18254,7 @@
       ),
       h(
         Card,
-        { title: t("已安装"), desc: t("打开「优先」的包，名字会直接列在 catalog 里；其余包用 search 检索。") },
+        { title: t("已安装"), desc: t("优先包中的音效会直接列给助手，其他音效仍可搜索。") },
         error ? h(Notice, { tone: "error" }, error) : !packs ? h("p", { style: S.desc }, t("正在读取音效包…")) : packs.length === 0 ? h("p", { style: S.desc }, t("还没有安装任何音效包。把包目录的路径填在下面安装。")) : h("div", { style: S.list }, packs.map((pack) => {
           const open = Boolean(openDetails[pack.id]);
           return h(
@@ -17838,8 +18289,8 @@
       h(
         Card,
         {
-          title: t("安装音效包"),
-          desc: t("填一个音效包文件夹的路径。"),
+          title: t("安装自定义音效包"),
+          desc: t("粘贴解压后的 BaseSFX 文件夹路径，或添加自己的音效文件夹。"),
           right: h(HelpTip, { text: t("文件夹里按 FOL（动效）/ AMB（环境音）/ DSN（设计音效）分三个子目录，音频文件直接放进去就行。\n\n三个子目录可以只有一部分。如果一个都没有，文件夹里的音频会全部当作动效。\n\n不需要准备任何清单文件，安装时会自动识别。") })
         },
         h(
@@ -17861,8 +18312,8 @@
         ) : null
       ),
       h(
-        Card,
-        { title: t("音效包目录"), desc: t("整台机器共用这一个音效库；装一次，所有工程共用。") },
+        Fold,
+        { title: t("音效包目录") },
         h("div", { style: S.mono }, root || t("正在读取…"))
       )
     );
@@ -17945,9 +18396,10 @@
       import_react2.Fragment,
       null,
       h(ToolSwitches, { state, reload, notify }),
+      h(MixTab, { key: JSON.stringify([state.config.music, state.config.output]), state, reload, notify }),
       h(
-        Card,
-        { title: t("高级：原始配置"), desc: t("整个配置文件就是这一份 JSON，机器上所有 profile 共用。未知字段会在保存时被丢弃。") },
+        Fold,
+        { title: t("原始配置"), desc: t("整个配置文件就是这一份 JSON，机器上所有 profile 共用。未知字段会在保存时被丢弃。") },
         h("textarea", { value: text, onChange: (event) => setText(event.target.value), rows: 18, style: { ...S.input, resize: "vertical", fontFamily: "ui-monospace, Consolas, monospace", fontSize: 12 } }),
         h(
           "div",
@@ -17955,11 +18407,6 @@
           h(Btn, { kind: "primary", disabled: busy === "save", onClick: save }, t("保存")),
           h(Btn, { onClick: () => setText(JSON.stringify(state.config, null, 2)) }, t("重新载入"))
         )
-      ),
-      h(
-        Card,
-        { title: t("音源搜索目录") },
-        h("div", { style: S.mono }, state.fonts.directories.join("\n"))
       ),
       h(
         Card,
@@ -18004,15 +18451,6 @@
     (0, import_react2.useEffect)(() => {
       reload();
     }, [reload]);
-    const tabs = (0, import_react2.useMemo)(() => [
-      { id: "sources", label: t("音源"), render: () => h(FontsTab, { state, reload, notify }) },
-      { id: "fxlib", label: t("音效"), render: () => h(FxLibTab, { state, reload, notify }) },
-      { id: "tts", label: t("配音"), render: () => h(TtsTab, { state, reload, notify }) },
-      { id: "singing", label: t("唱歌"), render: () => h(SingingTab, { state, reload, notify }) },
-      { id: "ears", label: t("耳朵"), render: () => h(EarsTab, { state, reload, notify }) },
-      { id: "mix", label: t("混音"), render: () => h(MixTab, { state, reload, notify }) },
-      { id: "advanced", label: t("高级"), render: () => h(AdvancedTab, { state, reload, notify }) }
-    ], [state, reload, notify]);
     if (error) {
       return h(
         "div",
@@ -18026,6 +18464,14 @@
     setLanguagePreference(state.config?.ui?.language || "auto");
     setLanguage(detectLanguage(state.config));
     if (language() === "en") document.documentElement.lang = "en";
+    const tabs = [
+      { id: "sources", label: t("音源"), render: () => h(FontsTab, { state, reload, notify }) },
+      { id: "fxlib", label: t("音效"), render: () => h(FxLibTab, { state, reload, notify }) },
+      { id: "tts", label: t("配音"), render: () => h(TtsTab, { state, reload, notify }) },
+      { id: "singing", label: t("唱歌"), render: () => h(SingingTab, { state, reload, notify }) },
+      { id: "ears", label: t("耳朵"), render: () => h(EarsTab, { state, reload, notify }) },
+      { id: "advanced", label: t("高级"), render: () => h(AdvancedTab, { state, reload, notify }) }
+    ];
     async function saveLanguage(value) {
       try {
         await api("/config", { method: "POST", body: { patch: { ui: { language: value } } } });
@@ -18065,7 +18511,22 @@
         h("span", { style: { flex: 1 } }),
         h(SponsorStrip)
       ),
-      h("div", { style: S.tabs }, tabs.map((item) => h("button", { key: item.id, type: "button", onClick: () => setTab(item.id), style: S.tab(item.id === tab) }, item.label))),
+      h("div", { style: S.tabs }, tabs.map((item) => h("button", {
+        key: item.id,
+        type: "button",
+        onClick: () => setTab(item.id),
+        "aria-pressed": item === active,
+        style: {
+          ...S.tab(item === active),
+          flex: "1 0 auto",
+          padding: "8px 5px",
+          fontSize: 14,
+          border: 0,
+          borderRadius: 0,
+          background: "transparent",
+          borderBottom: "2px solid " + (item === active ? C.accent : "transparent")
+        }
+      }, item.label))),
       active.render(),
       toast ? h("div", { style: { position: "sticky", bottom: 8, zIndex: 5 } }, h(Notice, { tone: toast.tone === "error" ? "error" : "info" }, toast.message)) : null
     );

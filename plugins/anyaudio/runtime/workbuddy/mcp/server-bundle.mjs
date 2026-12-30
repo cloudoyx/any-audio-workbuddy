@@ -84,9 +84,9 @@ function configPath() {
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function merge(base, patch) {
-  if (!isPlainObject(patch)) return base;
-  const result = Array.isArray(base) ? [...base] : { ...base };
+function merge(base2, patch) {
+  if (!isPlainObject(patch)) return base2;
+  const result = Array.isArray(base2) ? [...base2] : { ...base2 };
   for (const [key, value] of Object.entries(patch)) {
     if (value === void 0) continue;
     if (isPlainObject(value) && isPlainObject(result[key])) result[key] = merge(result[key], value);
@@ -412,8 +412,8 @@ async function writeConfigFile(path6, config) {
   await rename(temporary, path6);
 }
 async function updateConfig(patch) {
-  const current = await readConfig();
-  const merged = merge(current.config, patch);
+  const current2 = await readConfig();
+  const merged = merge(current2.config, patch);
   const normalized = normalizeConfig(merged);
   const path6 = configPath();
   await writeConfigFile(path6, normalized.config);
@@ -521,9 +521,9 @@ function findRecommended(id) {
   return RECOMMENDED_FONTS.find((font) => font.id === id) ?? null;
 }
 function findRecommendedByFile(fileName) {
-  const base = basename2(String(fileName ?? "")).toLowerCase();
+  const base2 = basename2(String(fileName ?? "")).toLowerCase();
   const normalize3 = (name) => name.replace(/[\s_-]+/g, "-");
-  return RECOMMENDED_FONTS.find((font) => normalize3(font.file.toLowerCase()) === normalize3(base)) ?? null;
+  return RECOMMENDED_FONTS.find((font) => normalize3(font.file.toLowerCase()) === normalize3(base2)) ?? null;
 }
 function userFontDir() {
   const override = process.env.ANYAUDIO_FONT_DIR;
@@ -781,7 +781,9 @@ var init_fonts = __esm({
 
 // src/audio/singing-install.js
 import { createReadStream, createWriteStream, existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
+import { createHash as createHash3 } from "node:crypto";
 import { spawn as spawn2 } from "node:child_process";
+import { mkdir as mkdir3, mkdtemp, open, readdir as readdir3, rename as rename3, rm, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir2, platform, tmpdir } from "node:os";
 import { basename as basename3, dirname as dirname2, join as join5, resolve as resolve3 } from "node:path";
 function defaultManifest() {
@@ -819,6 +821,11 @@ function runtimeExe(root2) {
 function voicebankDir(root2, name = DEFAULT_VOICEBANK_DIR) {
   return join5(root2, "voicebank", name);
 }
+async function sha256File2(path6) {
+  const hash2 = createHash3("sha256");
+  for await (const chunk2 of createReadStream(path6)) hash2.update(chunk2);
+  return hash2.digest("hex");
+}
 async function singingStatus(options = {}) {
   const root2 = singingRoot(options);
   const py = runtimeExe(root2);
@@ -852,6 +859,37 @@ async function singingStatus(options = {}) {
     ready: runtime.installed && voicebank.installed && voc.installed
   };
 }
+function voicebankLabel(name) {
+  return name === DEFAULT_VOICEBANK_DIR ? "\u7EEE\u8431" : name;
+}
+async function resolveVoicebankName(value) {
+  if (typeof value !== "string" || !/^(绮萱|qixuan)$/i.test(value.trim())) return value;
+  const { voices } = await listSingingVoices();
+  const matches = voices.filter((v) => v.name.toLowerCase() === value.trim().toLowerCase() || v.name === DEFAULT_VOICEBANK_DIR);
+  if (matches.length > 1) throw Error('\u58F0\u5E93\u540D\u79F0\u91CD\u590D\uFF0C\u8BF7\u7528 mode:"voices" \u67E5\u8BE2\u5E76\u6307\u5B9A\u5B8C\u6574\u58F0\u5E93\u76EE\u5F55\u8DEF\u5F84');
+  if (!matches.length) throw Error('\u672A\u5B89\u88C5\u7EEE\u8431\uFF0C\u8BF7\u5728\u5531\u6B4C\u8BBE\u7F6E\u4E2D\u5B89\u88C5\u6216\u7528 mode:"voices" \u67E5\u8BE2\u53EF\u7528\u58F0\u5E93');
+  return matches[0].name;
+}
+async function listSingingVoices(options = {}) {
+  const root2 = singingRoot(options);
+  const base2 = join5(root2, "voicebank");
+  const voices = [];
+  if (existsSync2(base2)) {
+    for (const entry of await readdir3(base2, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = join5(base2, entry.name);
+      if (existsSync2(join5(dir, "dsconfig.yaml"))) {
+        voices.push({
+          name: entry.name,
+          path: dir,
+          installed: true,
+          vocoderInstalled: existsSync2(join5(dir, "dsvocoder", "vocoder.yaml"))
+        });
+      }
+    }
+  }
+  return { ok: true, voices, runtimeInstalled: existsSync2(runtimeExe(root2)) };
+}
 var GITHUB, PROXIES, PIP_INDEX, TORCH_INDEX, REQUIRED_PIP, DEFAULT_VOICEBANK_DIR, PIP_GROUPS;
 var init_singing_install = __esm({
   "src/audio/singing-install.js"() {
@@ -883,119 +921,6 @@ var init_singing_install = __esm({
         ]
       }
     ];
-  }
-});
-
-// src/audio/vst3-install.js
-import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync3, readFileSync as readFileSync5 } from "node:fs";
-import { spawn as spawn3 } from "node:child_process";
-import { mkdir as mkdir3, mkdtemp, open, readdir as readdir3, rename as rename3, rm, stat as stat4 } from "node:fs/promises";
-import { homedir as homedir3, platform as platform2, tmpdir as tmpdir2 } from "node:os";
-import { basename as basename4, dirname as dirname3, join as join6, resolve as resolve4 } from "node:path";
-function vst3Root(options = {}) {
-  const fromEnv = process.env.ANYAUDIO_VST3_DIR;
-  const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("vst3");
-  return resolve4(root2);
-}
-function vst3RuntimeExe(root2) {
-  return join6(root2, "runtime", platform2() === "win32" ? "python.exe" : "python");
-}
-async function runProcess(command, args, { signal, onLine, cwd } = {}) {
-  const scratch = await mkdtemp(join6(tmpdir2(), "anyaudio-vst3-proc-"));
-  const outPath = join6(scratch, "stdout");
-  const errPath = join6(scratch, "stderr");
-  const out = await open(outPath, "w");
-  const err = await open(errPath, "w");
-  try {
-    const code = await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn3(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
-      const onAbort = () => child.kill();
-      signal?.addEventListener?.("abort", onAbort, { once: true });
-      const cleanup = () => signal?.removeEventListener?.("abort", onAbort);
-      child.on("error", (error) => {
-        cleanup();
-        rejectPromise(error);
-      });
-      child.on("close", (exitCode) => {
-        cleanup();
-        resolvePromise(exitCode ?? 1);
-      });
-    });
-    let stdout = "";
-    let stderr = "";
-    try {
-      stdout = readFileSync5(outPath, "utf8");
-    } catch {
-    }
-    try {
-      stderr = readFileSync5(errPath, "utf8");
-    } catch {
-    }
-    for (const line of `${stdout}${stderr}`.split(/\r?\n/)) {
-      if (line.trim()) onLine?.(line.trim());
-    }
-    return { code, stdout, stderr };
-  } finally {
-    await out.close().catch(() => {
-    });
-    await err.close().catch(() => {
-    });
-    await rm(scratch, { recursive: true, force: true });
-  }
-}
-async function defaultProbe(python, ctx) {
-  const probeSignal = () => {
-    const timeout = AbortSignal.timeout(8e3);
-    return ctx?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([ctx.signal, timeout]) : timeout;
-  };
-  const versionRun = await runProcess(python, ["--version"], { signal: probeSignal() }).catch(() => null);
-  const version = versionRun && versionRun.code === 0 ? `${versionRun.stdout}${versionRun.stderr}`.trim().split(/\r?\n/)[0] || null : null;
-  const script = [
-    "import json",
-    "out = {}",
-    'for name in ("pedalboard", "numpy", "mido"):',
-    "    try:",
-    "        __import__(name)",
-    "        out[name] = True",
-    "    except Exception:",
-    "        out[name] = False",
-    "print(json.dumps(out))"
-  ].join("\n");
-  const depsRun = await runProcess(python, ["-c", script], { signal: probeSignal() }).catch(() => null);
-  const deps = { pedalboard: false, numpy: false, mido: false };
-  if (depsRun && depsRun.code === 0) {
-    try {
-      const parsed = JSON.parse(depsRun.stdout.trim().split(/\r?\n/).pop() ?? "{}");
-      for (const name of Object.keys(deps)) deps[name] = parsed[name] === true;
-    } catch {
-    }
-  }
-  return { version, deps };
-}
-async function vst3Status(options = {}) {
-  const root2 = vst3Root(options);
-  const python = vst3RuntimeExe(root2);
-  const installed = existsSync3(python);
-  const probe2 = options.probeImpl ?? defaultProbe;
-  const probed = installed ? await probe2(python, { signal: options.signal }).catch(() => ({ version: null, deps: {} })) : { version: null, deps: {} };
-  const deps = {
-    pedalboard: probed?.deps?.pedalboard === true,
-    numpy: probed?.deps?.numpy === true,
-    mido: probed?.deps?.mido === true
-  };
-  return {
-    ok: true,
-    root: root2,
-    runtime: { installed, python, version: probed?.version ?? null },
-    deps,
-    ready: installed && deps.pedalboard && deps.numpy && deps.mido
-  };
-}
-var init_vst3_install = __esm({
-  "src/audio/vst3-install.js"() {
-    init_storage();
-    init_fonts();
-    init_singing_install();
   }
 });
 
@@ -1707,8 +1632,8 @@ var require_helpers = __commonJS({
     function req(url, opts = {}) {
       const href = typeof url === "string" ? url : url.href;
       const req2 = (href.startsWith("https:") ? https2 : http2).request(url, opts);
-      const promise = new Promise((resolve21, reject) => {
-        req2.once("response", resolve21).once("error", reject).end();
+      const promise = new Promise((resolve22, reject) => {
+        req2.once("response", resolve22).once("error", reject).end();
       });
       req2.then = promise.then.bind(promise);
       return req2;
@@ -1885,7 +1810,7 @@ var require_parse_proxy_response = __commonJS({
     var debug_1 = __importDefault(require_src());
     var debug = (0, debug_1.default)("https-proxy-agent:parse-proxy-response");
     function parseProxyResponse(socket) {
-      return new Promise((resolve21, reject) => {
+      return new Promise((resolve22, reject) => {
         let buffersLength = 0;
         const buffers = [];
         function read() {
@@ -1940,18 +1865,18 @@ var require_parse_proxy_response = __commonJS({
             }
             const key = header.slice(0, firstColon).toLowerCase();
             const value = header.slice(firstColon + 1).trimStart();
-            const current = headers[key];
-            if (typeof current === "string") {
-              headers[key] = [current, value];
-            } else if (Array.isArray(current)) {
-              current.push(value);
+            const current2 = headers[key];
+            if (typeof current2 === "string") {
+              headers[key] = [current2, value];
+            } else if (Array.isArray(current2)) {
+              current2.push(value);
             } else {
               headers[key] = value;
             }
           }
           debug("got proxy server response: %o %o", firstLine, headers);
           cleanup();
-          resolve21({
+          resolve22({
             connect: {
               statusCode,
               statusText,
@@ -2119,118 +2044,12 @@ var require_dist2 = __commonJS({
   }
 });
 
-// src/project/paths.js
-var paths_exports = {};
-__export(paths_exports, {
-  MATERIALS_DIR: () => MATERIALS_DIR,
-  MATERIAL_INDEX: () => MATERIAL_INDEX,
-  PROJECTS_DIRNAME: () => PROJECTS_DIRNAME,
-  PROJECTS_SUBDIR: () => PROJECTS_SUBDIR,
-  PROJECT_FILE: () => PROJECT_FILE,
-  ProjectPathError: () => ProjectPathError,
-  SOURCES_DIR: () => SOURCES_DIR,
-  VIDEO_DIR: () => VIDEO_DIR,
-  assertId: () => assertId,
-  materialIndexFile: () => materialIndexFile,
-  materialsDir: () => materialsDir,
-  newItemId: () => newItemId,
-  newMaterialId: () => newMaterialId,
-  newProjectId: () => newProjectId,
-  newTrackId: () => newTrackId,
-  projectDir: () => projectDir,
-  projectFile: () => projectFile,
-  projectsRoot: () => projectsRoot,
-  resolveInside: () => resolveInside,
-  safeName: () => safeName,
-  sourcesDir: () => sourcesDir,
-  videoDir: () => videoDir
-});
-import { randomBytes } from "node:crypto";
-import { isAbsolute, join as join8, normalize, resolve as resolve6, sep } from "node:path";
-function projectsRoot(workspaceRoot) {
-  return join8(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
-}
-function projectDir(workspaceRoot, projectId) {
-  return join8(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
-}
-function projectFile(workspaceRoot, projectId) {
-  return join8(projectDir(workspaceRoot, projectId), PROJECT_FILE);
-}
-function materialsDir(workspaceRoot, projectId) {
-  return join8(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
-}
-function materialIndexFile(workspaceRoot, projectId) {
-  return join8(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
-}
-function sourcesDir(workspaceRoot, projectId) {
-  return join8(projectDir(workspaceRoot, projectId), SOURCES_DIR);
-}
-function videoDir(workspaceRoot, projectId) {
-  return join8(projectDir(workspaceRoot, projectId), VIDEO_DIR);
-}
-function assertId(value, what = "id") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
-  }
-  return raw;
-}
-function resolveInside(projectDirPath, relativePath, what = "path") {
-  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
-  if (!raw) throw new ProjectPathError(`${what} is required`);
-  if (isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
-    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
-  }
-  const segments = raw.replace(/\\/g, "/").split("/");
-  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
-  const base = resolve6(projectDirPath);
-  const target = resolve6(base, normalize(raw));
-  if (target !== base && !target.startsWith(base + sep)) {
-    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
-  }
-  return target;
-}
-function token(length) {
-  const bytes = randomBytes(length);
-  let out = "";
-  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
-  return out;
-}
-function newProjectId(prefix = "prj") {
-  return `${prefix}_${token(8)}`;
-}
-function newMaterialId() {
-  return `mat_${token(8)}`;
-}
-function newTrackId() {
-  return `trk_${token(6)}`;
-}
-function newItemId() {
-  return `itm_${token(6)}`;
-}
-function safeName(value, fallback = "project") {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
-  return cleaned ? cleaned.slice(0, 80) : fallback;
-}
-var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
-var init_paths = __esm({
-  "src/project/paths.js"() {
-    PROJECTS_DIRNAME = ".anyaudio";
-    PROJECTS_SUBDIR = "projects";
-    PROJECT_FILE = "project.json";
-    MATERIALS_DIR = "materials";
-    SOURCES_DIR = "sources";
-    VIDEO_DIR = "video";
-    MATERIAL_INDEX = "materials/index.json";
-    ProjectPathError = class extends Error {
-      constructor(message) {
-        super(message);
-        this.name = "ProjectPathError";
-      }
-    };
-    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+// src/audio/ears-net.js
+var import_https_proxy_agent, PROBE_BYTES;
+var init_ears_net = __esm({
+  "src/audio/ears-net.js"() {
+    import_https_proxy_agent = __toESM(require_dist2(), 1);
+    PROBE_BYTES = 256 * 1024;
   }
 });
 
@@ -2441,13 +2260,14 @@ function hasEnvelopePoints(envelopes) {
 }
 function schemaVersionFor(project) {
   if (!isPlainObject2(project)) return BASE_SCHEMA_VERSION;
-  if (isPlainObject2(project.musicGrid)) return SCHEMA_VERSION;
+  let version = isPlainObject2(project.musicGrid) ? 2 : BASE_SCHEMA_VERSION;
   for (const track of Array.isArray(project.tracks) ? project.tracks : []) {
     for (const item of Array.isArray(track?.items) ? track.items : []) {
-      if (hasEnvelopePoints(item?.envelopes)) return SCHEMA_VERSION;
+      if (Array.isArray(item?.fx) && item.fx.some((fx) => fx?.type === "pitch" && fx.preserveTempo === true)) return SCHEMA_VERSION;
+      if (hasEnvelopePoints(item?.envelopes)) version = 2;
     }
   }
-  return BASE_SCHEMA_VERSION;
+  return version;
 }
 function refuseNewerSchema(project) {
   const declared = project?.schemaVersion;
@@ -2521,6 +2341,10 @@ function validateFxChain(chain, path6) {
       if (typeof fx.sourceTrackId !== "string") fail(`${at}.sourceTrackId must be a string (the track whose level drives the ducking)`);
     }
     if (fx.type === "delay" && fx.pingPong !== void 0) flag(fx.pingPong, `${at}.pingPong`);
+    if (fx.type === "pitch" && fx.preserveTempo !== void 0) {
+      flag(fx.preserveTempo, `${at}.preserveTempo`);
+      if (fx.preserveTempo && (fx.preservePitch || fx.rate != null && fx.rate !== 1)) fail("\u4FDD\u6301\u901F\u5EA6\u65F6\u8BF7\u4EC5\u8BBE\u7F6E\u5347\u964D\u534A\u97F3\uFF0C\u5173\u95ED\u4FDD\u6301\u97F3\u9AD8\u5E76\u5C06\u901F\u7387\u8BBE\u4E3A 1");
+    }
     if (fx.type === "pitch" && fx.preservePitch !== void 0) flag(fx.preservePitch, `${at}.preservePitch`);
     for (const [field, [min, max]] of Object.entries(FX_RANGES[fx.type] ?? {})) {
       if (fx[field] === void 0) continue;
@@ -2559,7 +2383,7 @@ function validateProject(project) {
   if (!isPlainObject2(project)) fail("project must be an object");
   const version = project.schemaVersion;
   if (!Number.isInteger(version) || version < BASE_SCHEMA_VERSION || version > SCHEMA_VERSION) {
-    fail(`project.schemaVersion must be ${BASE_SCHEMA_VERSION} or ${SCHEMA_VERSION}, got ${String(version)}`);
+    fail(`project.schemaVersion must be between ${BASE_SCHEMA_VERSION} and ${SCHEMA_VERSION}, got ${String(version)}`);
   }
   const id = text2(project.id, "project.id", { max: 120 });
   if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`project.id may only contain letters, digits, "-" and "_", got "${id}"`);
@@ -2594,18 +2418,18 @@ function validateProject(project) {
   const trackIds = /* @__PURE__ */ new Set();
   const itemIds = /* @__PURE__ */ new Set();
   project.tracks.forEach((track, trackIndex) => {
-    const base = `project.tracks[${trackIndex}]`;
-    if (!isPlainObject2(track)) fail(`${base} must be an object`);
-    const trackId = text2(track.id, `${base}.id`, { max: 120 });
-    if (trackIds.has(trackId)) fail(`${base}.id "${trackId}" is used by another track`);
+    const base2 = `project.tracks[${trackIndex}]`;
+    if (!isPlainObject2(track)) fail(`${base2} must be an object`);
+    const trackId = text2(track.id, `${base2}.id`, { max: 120 });
+    if (trackIds.has(trackId)) fail(`${base2}.id "${trackId}" is used by another track`);
     trackIds.add(trackId);
-    text2(track.name, `${base}.name`);
-    choice(track.category, `${base}.category`, TRACK_CATEGORIES);
-    flag(track.muted, `${base}.muted`);
-    flag(track.solo, `${base}.solo`);
-    if (!Array.isArray(track.items)) fail(`${base}.items must be an array`);
+    text2(track.name, `${base2}.name`);
+    choice(track.category, `${base2}.category`, TRACK_CATEGORIES);
+    flag(track.muted, `${base2}.muted`);
+    flag(track.solo, `${base2}.solo`);
+    if (!Array.isArray(track.items)) fail(`${base2}.items must be an array`);
     track.items.forEach((item, itemIndex) => {
-      const at = `${base}.items[${itemIndex}]`;
+      const at = `${base2}.items[${itemIndex}]`;
       if (!isPlainObject2(item)) fail(`${at} must be an object`);
       const itemId = text2(item.id, `${at}.id`, { max: 120 });
       if (itemIds.has(itemId)) fail(`${at}.id "${itemId}" is used by another item`);
@@ -2647,7 +2471,7 @@ var init_schema = __esm({
   "src/project/schema.js"() {
     init_music_grid();
     init_envelopes();
-    SCHEMA_VERSION = 2;
+    SCHEMA_VERSION = 3;
     BASE_SCHEMA_VERSION = 1;
     LIMITS = { durationSec: 15 * 60, tracks: 20 };
     TRACK_CATEGORIES = ["music", "tts", "ambience", "foley", "other", "video-audio"];
@@ -2682,6 +2506,121 @@ var init_schema = __esm({
   }
 });
 
+// src/project/paths.js
+var paths_exports = {};
+__export(paths_exports, {
+  MATERIALS_DIR: () => MATERIALS_DIR,
+  MATERIAL_INDEX: () => MATERIAL_INDEX,
+  PROJECTS_DIRNAME: () => PROJECTS_DIRNAME,
+  PROJECTS_SUBDIR: () => PROJECTS_SUBDIR,
+  PROJECT_FILE: () => PROJECT_FILE,
+  ProjectPathError: () => ProjectPathError,
+  SOURCES_DIR: () => SOURCES_DIR,
+  VIDEO_DIR: () => VIDEO_DIR,
+  assertId: () => assertId,
+  materialIndexFile: () => materialIndexFile,
+  materialsDir: () => materialsDir,
+  newItemId: () => newItemId,
+  newMaterialId: () => newMaterialId,
+  newProjectId: () => newProjectId,
+  newTrackId: () => newTrackId,
+  projectDir: () => projectDir,
+  projectFile: () => projectFile,
+  projectsRoot: () => projectsRoot,
+  resolveInside: () => resolveInside,
+  safeName: () => safeName,
+  sourcesDir: () => sourcesDir,
+  videoDir: () => videoDir
+});
+import { randomBytes } from "node:crypto";
+import { isAbsolute, join as join6, normalize, resolve as resolve4, sep } from "node:path";
+function projectsRoot(workspaceRoot) {
+  return join6(workspaceRoot, PROJECTS_DIRNAME, PROJECTS_SUBDIR);
+}
+function projectDir(workspaceRoot, projectId) {
+  return join6(projectsRoot(workspaceRoot), assertId(projectId, "project id"));
+}
+function projectFile(workspaceRoot, projectId) {
+  return join6(projectDir(workspaceRoot, projectId), PROJECT_FILE);
+}
+function materialsDir(workspaceRoot, projectId) {
+  return join6(projectDir(workspaceRoot, projectId), MATERIALS_DIR);
+}
+function materialIndexFile(workspaceRoot, projectId) {
+  return join6(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
+}
+function sourcesDir(workspaceRoot, projectId) {
+  return join6(projectDir(workspaceRoot, projectId), SOURCES_DIR);
+}
+function videoDir(workspaceRoot, projectId) {
+  return join6(projectDir(workspaceRoot, projectId), VIDEO_DIR);
+}
+function assertId(value, what = "id") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
+    throw new ProjectPathError(`${what} may only contain letters, digits, "-" and "_", got "${raw}"`);
+  }
+  return raw;
+}
+function resolveInside(projectDirPath, relativePath, what = "path") {
+  const raw = typeof relativePath === "string" ? relativePath.trim() : "";
+  if (!raw) throw new ProjectPathError(`${what} is required`);
+  if (isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
+    throw new ProjectPathError(`${what} must be relative to the project folder, got "${raw}"`);
+  }
+  const segments = raw.replace(/\\/g, "/").split("/");
+  if (segments.includes("..")) throw new ProjectPathError(`${what} must not escape the project folder, got "${raw}"`);
+  const base2 = resolve4(projectDirPath);
+  const target = resolve4(base2, normalize(raw));
+  if (target !== base2 && !target.startsWith(base2 + sep)) {
+    throw new ProjectPathError(`${what} must stay inside the project folder, got "${raw}"`);
+  }
+  return target;
+}
+function token(length) {
+  const bytes = randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
+  return out;
+}
+function newProjectId(prefix = "prj") {
+  return `${prefix}_${token(8)}`;
+}
+function newMaterialId() {
+  return `mat_${token(8)}`;
+}
+function newTrackId() {
+  return `trk_${token(6)}`;
+}
+function newItemId() {
+  return `itm_${token(6)}`;
+}
+function safeName(value, fallback = "project") {
+  const raw = typeof value === "string" ? value.trim() : "";
+  const cleaned = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 80) : fallback;
+}
+var PROJECTS_DIRNAME, PROJECTS_SUBDIR, PROJECT_FILE, MATERIALS_DIR, SOURCES_DIR, VIDEO_DIR, MATERIAL_INDEX, ProjectPathError, ALPHABET;
+var init_paths = __esm({
+  "src/project/paths.js"() {
+    PROJECTS_DIRNAME = ".anyaudio";
+    PROJECTS_SUBDIR = "projects";
+    PROJECT_FILE = "project.json";
+    MATERIALS_DIR = "materials";
+    SOURCES_DIR = "sources";
+    VIDEO_DIR = "video";
+    MATERIAL_INDEX = "materials/index.json";
+    ProjectPathError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectPathError";
+      }
+    };
+    ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  }
+});
+
 // src/project/store.js
 var store_exports = {};
 __export(store_exports, {
@@ -2701,18 +2640,18 @@ __export(store_exports, {
   writeDraft: () => writeDraft,
   writeMaterialIndex: () => writeMaterialIndex
 });
-import { mkdir as mkdir5, readFile as readFile3, readdir as readdir5, rename as rename5, rm as rm3, stat as stat6, writeFile as writeFile4 } from "node:fs/promises";
-import { existsSync as existsSync5 } from "node:fs";
-import { dirname as dirname5, join as join9 } from "node:path";
+import { mkdir as mkdir4, readFile as readFile3, readdir as readdir4, rename as rename4, rm as rm2, stat as stat5, writeFile as writeFile3 } from "node:fs/promises";
+import { existsSync as existsSync3 } from "node:fs";
+import { dirname as dirname3, join as join7 } from "node:path";
 async function atomicWriteJson(path6, value) {
-  await mkdir5(dirname5(path6), { recursive: true });
+  await mkdir4(dirname3(path6), { recursive: true });
   const temporary = `${path6}.tmp-${process.pid}-${Date.now()}`;
   try {
-    await writeFile4(temporary, `${JSON.stringify(value, null, 2)}
+    await writeFile3(temporary, `${JSON.stringify(value, null, 2)}
 `, "utf8");
-    await rename5(temporary, path6);
+    await rename4(temporary, path6);
   } catch (error) {
-    await rm3(temporary, { force: true }).catch(() => {
+    await rm2(temporary, { force: true }).catch(() => {
     });
     throw error;
   }
@@ -2732,17 +2671,17 @@ async function createProject(workspaceRoot, { name, id, musicGrid, sampleRate = 
   if (!workspaceRoot) throw new ProjectStoreError("a workspace root is required to create a project");
   const projectId = id ? safeName(id, "prj") : newProjectId();
   const dir = projectDir(workspaceRoot, projectId);
-  if (existsSync5(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
+  if (existsSync3(dir)) throw new ProjectStoreError(`project "${projectId}" already exists at ${dir}`);
   const title = typeof name === "string" && name.trim() ? name.trim() : projectId;
   const project = emptyProject({ id: projectId, name: title, sampleRate });
   if (musicGrid) project.musicGrid = musicGrid;
   project.history = [{ at: project.createdAt, by, note: note2 }];
   project.schemaVersion = schemaVersionFor(project);
   validateProject(project);
-  await mkdir5(materialsDir(workspaceRoot, projectId), { recursive: true });
-  await mkdir5(sourcesDir(workspaceRoot, projectId), { recursive: true });
+  await mkdir4(materialsDir(workspaceRoot, projectId), { recursive: true });
+  await mkdir4(sourcesDir(workspaceRoot, projectId), { recursive: true });
   await atomicWriteJson(projectFile(workspaceRoot, projectId), project);
-  await atomicWriteJson(join9(dir, MATERIAL_INDEX), emptyMaterialIndex());
+  await atomicWriteJson(join7(dir, MATERIAL_INDEX), emptyMaterialIndex());
   return project;
 }
 async function readProject(workspaceRoot, projectId) {
@@ -2779,7 +2718,7 @@ async function saveProject(workspaceRoot, project, { by = "user", note: note2 = 
   return stamped;
 }
 function draftFile(workspaceRoot, projectId) {
-  return join9(projectDir(workspaceRoot, projectId), "project.draft.json");
+  return join7(projectDir(workspaceRoot, projectId), "project.draft.json");
 }
 async function readDraft(workspaceRoot, projectId) {
   try {
@@ -2795,10 +2734,10 @@ async function writeDraft(workspaceRoot, projectId, project) {
   await atomicWriteJson(draftFile(workspaceRoot, projectId), draft);
 }
 async function deleteDraft(workspaceRoot, projectId) {
-  await rm3(draftFile(workspaceRoot, projectId), { force: true });
+  await rm2(draftFile(workspaceRoot, projectId), { force: true });
 }
 async function readMaterialIndex(workspaceRoot, projectId) {
-  const path6 = join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
+  const path6 = join7(projectDir(workspaceRoot, projectId), MATERIAL_INDEX);
   try {
     const raw = await readJson(path6);
     return Array.isArray(raw?.materials) ? raw : emptyMaterialIndex();
@@ -2810,14 +2749,14 @@ async function readMaterialIndex(workspaceRoot, projectId) {
 }
 async function writeMaterialIndex(workspaceRoot, projectId, index) {
   const value = { materials: Array.isArray(index?.materials) ? index.materials : [] };
-  await atomicWriteJson(join9(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
+  await atomicWriteJson(join7(projectDir(workspaceRoot, projectId), MATERIAL_INDEX), value);
   return value;
 }
 async function listProjects(workspaceRoot) {
   const root2 = projectsRoot(workspaceRoot);
   let entries;
   try {
-    entries = await readdir5(root2, { withFileTypes: true });
+    entries = await readdir4(root2, { withFileTypes: true });
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -2827,7 +2766,7 @@ async function listProjects(workspaceRoot) {
     if (!entry.isDirectory()) continue;
     try {
       const project = await readProject(workspaceRoot, entry.name);
-      const info = await stat6(projectFile(workspaceRoot, entry.name));
+      const info = await stat5(projectFile(workspaceRoot, entry.name));
       let materialCount = 0;
       try {
         const index = await readMaterialIndex(workspaceRoot, entry.name);
@@ -2836,7 +2775,7 @@ async function listProjects(workspaceRoot) {
       }
       let hasDraft = false;
       try {
-        await stat6(draftFile(workspaceRoot, entry.name));
+        await stat5(draftFile(workspaceRoot, entry.name));
         hasDraft = true;
       } catch {
       }
@@ -2858,7 +2797,7 @@ async function listProjects(workspaceRoot) {
 }
 async function projectExists(workspaceRoot, projectId) {
   try {
-    const info = await stat6(projectFile(workspaceRoot, projectId));
+    const info = await stat5(projectFile(workspaceRoot, projectId));
     return info.isFile();
   } catch {
     return false;
@@ -2875,6 +2814,218 @@ var init_store = __esm({
         this.name = "ProjectStoreError";
       }
     };
+  }
+});
+
+// src/audio/svc-install.js
+import { existsSync as existsSync4 } from "node:fs";
+import { mkdir as mkdir5, rename as rename5, rm as rm3, readFile as readFile4, mkdtemp as mkdtemp2, copyFile as copyFile2, readdir as readdir5, stat as stat6 } from "node:fs/promises";
+import { basename as basename4, isAbsolute as isAbsolute2, join as join8, resolve as resolve5 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+function runtimePaths(dir) {
+  return { python: join8(dir, "python", "python.exe"), cwd: join8(dir, "Applio-" + release) };
+}
+function svcEnv(dir) {
+  const cache2 = join8(svcRoot(), "cache");
+  return {
+    ...process.env,
+    PYTHONNOUSERSITE: "1",
+    PYTHONUTF8: "1",
+    HF_HUB_OFFLINE: "1",
+    APPLIO_CONFIG_FILE: join8(dir, "preferences.json"),
+    APPLIO_CONFIG_DIR: dir,
+    APPLIO_LOGS_DIR: join8(dir, "logs"),
+    HF_HOME: join8(cache2, "hf"),
+    TORCH_HOME: join8(cache2, "torch"),
+    MPLCONFIGDIR: join8(cache2, "plot"),
+    NUMBA_CACHE_DIR: join8(cache2, "numba"),
+    PIP_CACHE_DIR: join8(cache2, "pip")
+  };
+}
+async function svcStatus() {
+  const info = existsSync4(active()) ? await readJson2(active()) : {};
+  const runtime = /^runtime-[a-f0-9-]+$/.test(info.dir) ? runtimePaths(join8(svcRoot(), info.dir)) : null;
+  const installed = !!runtime && [
+    runtime.python,
+    join8(runtime.cwd, "rvc/infer/infer.py"),
+    ...resources.map(([path6]) => join8(runtime.cwd, "rvc/models", path6))
+  ].every(existsSync4);
+  const voices = [];
+  for (const id of existsSync4(voicesDir()) ? await readdir5(voicesDir()) : []) {
+    if (!/^[a-f0-9]{64}$/.test(id)) continue;
+    const dir = join8(voicesDir(), id);
+    const meta = await readJson2(join8(dir, "voice.json")).catch(() => null);
+    if (!meta || meta.id !== id) continue;
+    const available = existsSync4(join8(dir, "voice.pth")) && (!meta.index || existsSync4(join8(dir, "voice.index")));
+    voices.push({ ...meta, available });
+  }
+  return {
+    installed,
+    release,
+    voices,
+    recommended: official,
+    device: info.device ?? "auto",
+    accelerator: info.accelerator,
+    runtime: installed ? runtime : null,
+    downloads: join8(svcRoot(), "downloads")
+  };
+}
+var svcRoot, svcWorker, release, softSource, official, resources, active, voicesDir, readJson2;
+var init_svc_install = __esm({
+  "src/audio/svc-install.js"() {
+    init_ears_net();
+    init_storage();
+    init_store();
+    init_singing_install();
+    svcRoot = () => resolve5(storagePath("svc"));
+    svcWorker = fileURLToPath2(new URL("../../engine/svc.py", import.meta.url));
+    release = "3.7.2";
+    softSource = "https://www.modelscope.cn/models/Esmerubphire/FeiyuVoice-RVC";
+    official = [
+      {
+        id: "sweet",
+        name: "\u5927\u80A5\u9C7C\xB7\u6E05\u751C",
+        description: "\u5E74\u8F7B\u6E05\u4EAE \xB7 \u5C39\u7D2B\u9E6D\u5E7B\u60F3\u793E\u6F14\u5531\u7248 v1",
+        terms: "CC BY-NC 4.0\uFF0C\u7F72\u540D\u3001\u975E\u5546\u4E1A\uFF0C\u8BF4\u660E\u6539\u52A8\u3002\u5C55\u793A\u97F3\u9891\u53E6\u8BA1\u3002",
+        url: "https://github.com/HermitST/dafeiyu-rvc",
+        size: "148 MB",
+        defaults: { retrieval: 0.25, dynamics: 0.5 },
+        model: "2233553f3040b07e8f850495bca0c11feaa0cbdf7e874d755786e94a5151b1a1",
+        index: "4b5e4d54b606eaec2575c227b3367398a3c2ea849d4b54cbb482b201b2851741"
+      },
+      {
+        id: "soft",
+        name: "\u5927\u80A5\u9C7C\xB7\u8F6F\u840C",
+        description: "\u8F7B\u67D4\u5C11\u5973\u611F \xB7 Esmerubphire \u80A5\u9C7C v2\uFF0C\u661F\u843D\u843D_oi \u7D20\u6750",
+        terms: "\u6309\u4F5C\u8005\u58F0\u660E\u4F7F\u7528\uFF0C\u672A\u6388\u4E88\u7EDF\u4E00\u5F00\u6E90\u6216\u5546\u7528\u8BB8\u53EF\u3002\u642D\u914D\u540C\u9879\u76EE v1 \u7D22\u5F15\u3002",
+        url: softSource,
+        size: "87 MB",
+        defaults: { retrieval: 0.3, dynamics: 1 },
+        model: "53a0b3aa0482a327e01281a91566a3ffc04ca8dd8c9b1d2d82b4927cfb981445",
+        index: "3821de84cf7ad3e2be40475ee06c261da03be25b0583e571f568da2658a0732a"
+      }
+    ];
+    resources = [
+      ["predictors/rmvpe.pt", "6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193"],
+      ["embedders/contentvec/config.json", "2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b"],
+      ["embedders/contentvec/pytorch_model.bin", "d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e"]
+    ];
+    active = () => join8(svcRoot(), "active.json");
+    voicesDir = () => join8(svcRoot(), "voices");
+    readJson2 = async (path6) => JSON.parse(await readFile4(path6, "utf8"));
+  }
+});
+
+// src/audio/vst3-install.js
+import { createReadStream as createReadStream2, createWriteStream as createWriteStream2, existsSync as existsSync5, readFileSync as readFileSync5 } from "node:fs";
+import { spawn as spawn3 } from "node:child_process";
+import { mkdir as mkdir6, mkdtemp as mkdtemp3, open as open2, readdir as readdir6, rename as rename6, rm as rm4, stat as stat7 } from "node:fs/promises";
+import { homedir as homedir3, platform as platform2, tmpdir as tmpdir2 } from "node:os";
+import { basename as basename5, dirname as dirname4, join as join9, resolve as resolve6 } from "node:path";
+function vst3Root(options = {}) {
+  const fromEnv = process.env.ANYAUDIO_VST3_DIR;
+  const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("vst3");
+  return resolve6(root2);
+}
+function vst3RuntimeExe(root2) {
+  return join9(root2, "runtime", platform2() === "win32" ? "python.exe" : "python");
+}
+async function runProcess2(command, args, { signal, onLine, cwd } = {}) {
+  const scratch = await mkdtemp3(join9(tmpdir2(), "anyaudio-vst3-proc-"));
+  const outPath = join9(scratch, "stdout");
+  const errPath = join9(scratch, "stderr");
+  const out = await open2(outPath, "w");
+  const err = await open2(errPath, "w");
+  try {
+    const code = await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn3(command, args, { windowsHide: true, cwd, stdio: ["ignore", out.fd, err.fd] });
+      const onAbort = () => child.kill();
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      const cleanup = () => signal?.removeEventListener?.("abort", onAbort);
+      child.on("error", (error) => {
+        cleanup();
+        rejectPromise(error);
+      });
+      child.on("close", (exitCode) => {
+        cleanup();
+        resolvePromise(exitCode ?? 1);
+      });
+    });
+    let stdout = "";
+    let stderr = "";
+    try {
+      stdout = readFileSync5(outPath, "utf8");
+    } catch {
+    }
+    try {
+      stderr = readFileSync5(errPath, "utf8");
+    } catch {
+    }
+    for (const line of `${stdout}${stderr}`.split(/\r?\n/)) {
+      if (line.trim()) onLine?.(line.trim());
+    }
+    return { code, stdout, stderr };
+  } finally {
+    await out.close().catch(() => {
+    });
+    await err.close().catch(() => {
+    });
+    await rm4(scratch, { recursive: true, force: true });
+  }
+}
+async function defaultProbe(python, ctx) {
+  const probeSignal = () => {
+    const timeout = AbortSignal.timeout(8e3);
+    return ctx?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([ctx.signal, timeout]) : timeout;
+  };
+  const versionRun = await runProcess2(python, ["--version"], { signal: probeSignal() }).catch(() => null);
+  const version = versionRun && versionRun.code === 0 ? `${versionRun.stdout}${versionRun.stderr}`.trim().split(/\r?\n/)[0] || null : null;
+  const script = [
+    "import json",
+    "out = {}",
+    'for name in ("pedalboard", "numpy", "mido"):',
+    "    try:",
+    "        __import__(name)",
+    "        out[name] = True",
+    "    except Exception:",
+    "        out[name] = False",
+    "print(json.dumps(out))"
+  ].join("\n");
+  const depsRun = await runProcess2(python, ["-c", script], { signal: probeSignal() }).catch(() => null);
+  const deps = { pedalboard: false, numpy: false, mido: false };
+  if (depsRun && depsRun.code === 0) {
+    try {
+      const parsed = JSON.parse(depsRun.stdout.trim().split(/\r?\n/).pop() ?? "{}");
+      for (const name of Object.keys(deps)) deps[name] = parsed[name] === true;
+    } catch {
+    }
+  }
+  return { version, deps };
+}
+async function vst3Status(options = {}) {
+  const root2 = vst3Root(options);
+  const python = vst3RuntimeExe(root2);
+  const installed = existsSync5(python);
+  const probe2 = options.probeImpl ?? defaultProbe;
+  const probed = installed ? await probe2(python, { signal: options.signal }).catch(() => ({ version: null, deps: {} })) : { version: null, deps: {} };
+  const deps = {
+    pedalboard: probed?.deps?.pedalboard === true,
+    numpy: probed?.deps?.numpy === true,
+    mido: probed?.deps?.mido === true
+  };
+  return {
+    ok: true,
+    root: root2,
+    runtime: { installed, python, version: probed?.version ?? null },
+    deps,
+    ready: installed && deps.pedalboard && deps.numpy && deps.mido
+  };
+}
+var init_vst3_install = __esm({
+  "src/audio/vst3-install.js"() {
+    init_storage();
+    init_fonts();
+    init_singing_install();
   }
 });
 
@@ -2982,9 +3133,9 @@ function parseWav(buffer) {
   const frames = Math.floor(data.size / frameSize);
   const channels = Array.from({ length: fmt.channels }, () => new Float32Array(frames));
   for (let i = 0; i < frames; i++) {
-    const base = data.offset + i * frameSize;
+    const base2 = data.offset + i * frameSize;
     for (let ch = 0; ch < fmt.channels; ch++) {
-      const p = base + ch * bytesPerSample;
+      const p = base2 + ch * bytesPerSample;
       channels[ch][i] = readSample(buffer, p, fmt);
     }
   }
@@ -3228,15 +3379,15 @@ var init_mix = __esm({
 
 // src/tools/shared.js
 import { spawn as spawn5, spawnSync } from "node:child_process";
-import { existsSync as existsSync6 } from "node:fs";
-import { copyFile as copyFile3, mkdir as mkdir6, readFile as readFile4, stat as stat7, writeFile as writeFile5 } from "node:fs/promises";
-import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute2, join as join10, relative, resolve as resolve7 } from "node:path";
+import { existsSync as existsSync7 } from "node:fs";
+import { copyFile as copyFile4, mkdir as mkdir8, readFile as readFile5, stat as stat9, writeFile as writeFile5 } from "node:fs/promises";
+import { basename as basename7, dirname as dirname6, isAbsolute as isAbsolute3, join as join11, relative, resolve as resolve8 } from "node:path";
 async function workspaceRootOf(exec) {
   const agent = exec?.agent;
   if (workingDirectoryService && agent) {
     try {
       const cwd = await workingDirectoryService.ensure(agent, exec.signal);
-      if (typeof cwd === "string" && cwd.trim()) return resolve7(cwd);
+      if (typeof cwd === "string" && cwd.trim()) return resolve8(cwd);
     } catch {
     }
   }
@@ -3250,32 +3401,32 @@ async function workspaceRootOf(exec) {
     process.env.DSH_WORKSPACE_ROOT
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.trim()) return resolve7(candidate);
+    if (typeof candidate === "string" && candidate.trim()) return resolve8(candidate);
   }
   return null;
 }
 function outputDir(workspaceRoot) {
-  return join10(workspaceRoot, ".anyaudio", "out");
+  return join11(workspaceRoot, ".anyaudio", "out");
 }
 function scratchDir(workspaceRoot) {
-  return join10(workspaceRoot, ".anyaudio", "tmp");
+  return join11(workspaceRoot, ".anyaudio", "tmp");
 }
 function scratchPath(workspaceRoot, defaultName) {
-  return join10(scratchDir(workspaceRoot), defaultName);
+  return join11(scratchDir(workspaceRoot), defaultName);
 }
 function deliveryPath({ workspaceRoot, outputDir: configuredDir, requested, stagedPath }) {
   if (typeof requested === "string" && requested.trim()) {
-    return isAbsolute2(requested) ? requested : resolve7(workspaceRoot, requested);
+    return isAbsolute3(requested) ? requested : resolve8(workspaceRoot, requested);
   }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute2(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve7(workspaceRoot, String(configuredDir).trim()) : null;
-  if (!base) return null;
-  return join10(base, basename6(stagedPath));
+  const base2 = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve8(workspaceRoot, String(configuredDir).trim()) : null;
+  if (!base2) return null;
+  return join11(base2, basename7(stagedPath));
 }
 async function deliverCopy(from, to) {
   if (!to) return null;
-  if (resolve7(from) === resolve7(to)) return to;
-  await mkdir6(dirname6(to), { recursive: true });
-  await copyFile3(from, to);
+  if (resolve8(from) === resolve8(to)) return to;
+  await mkdir8(dirname6(to), { recursive: true });
+  await copyFile4(from, to);
   return to;
 }
 function requireProjectId(args, toolName) {
@@ -3292,23 +3443,23 @@ function relativeToWorkspace(workspaceRoot, path6) {
 }
 function resolveOutputPath({ workspaceRoot, outputDir: configuredDir, requested, defaultName }) {
   if (typeof requested === "string" && requested.trim()) {
-    if (isAbsolute2(requested)) return requested;
+    if (isAbsolute3(requested)) return requested;
     if (!workspaceRoot) {
       throw new Error(`cannot resolve relative output "${requested}" without a workspace folder; pass an absolute path`);
     }
-    return resolve7(workspaceRoot, requested);
+    return resolve8(workspaceRoot, requested);
   }
   if (!workspaceRoot) {
     throw new Error(`cannot determine this session's workspace folder; pass "output" as an absolute path (for example <project>/.anyaudio/out/${defaultName})`);
   }
-  const base = configuredDir && String(configuredDir).trim() ? isAbsolute2(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve7(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
-  return join10(base, defaultName);
+  const base2 = configuredDir && String(configuredDir).trim() ? isAbsolute3(String(configuredDir).trim()) ? String(configuredDir).trim() : resolve8(workspaceRoot, String(configuredDir).trim()) : outputDir(workspaceRoot);
+  return join11(base2, defaultName);
 }
 async function writeWavFile(path6, channels, sampleRate, bitDepth = 16) {
-  await mkdir6(dirname6(path6), { recursive: true });
+  await mkdir8(dirname6(path6), { recursive: true });
   const buffer = encodeWav({ sampleRate, channels, bitDepth });
   await writeFile5(path6, buffer);
-  const info = await stat7(path6);
+  const info = await stat9(path6);
   return { path: path6, bytes: info.size };
 }
 async function readJsonParam(value, what, { workspaceRoot } = {}) {
@@ -3321,10 +3472,10 @@ async function readJsonParam(value, what, { workspaceRoot } = {}) {
         throw new Error(`${what} is not parseable JSON: ${error.message}`);
       }
     }
-    const file = isAbsolute2(value) ? value : resolve7(workspaceRoot ?? process.cwd(), value);
+    const file = isAbsolute3(value) ? value : resolve8(workspaceRoot ?? process.cwd(), value);
     let text4;
     try {
-      text4 = await readFile4(file, "utf8");
+      text4 = await readFile5(file, "utf8");
     } catch (error) {
       throw new Error(`${what} must be a JSON object or a readable .json file; could not read ${file}: ${error.message}`);
     }
@@ -3363,7 +3514,7 @@ function probePythonFfmpeg() {
       const result = spawnSync(python, ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8", timeout: 15e3, windowsHide: true });
       if (result.status !== 0) continue;
       const candidate = String(result.stdout ?? "").trim().split("\n")[0];
-      if (candidate && existsSync6(candidate)) {
+      if (candidate && existsSync7(candidate)) {
         const probe2 = probeBinary(candidate);
         if (probe2) return probe2;
       }
@@ -3481,7 +3632,7 @@ var init_shared = __esm({
 });
 
 // src/audio/peaks.js
-import { readFile as readFile5, writeFile as writeFile6 } from "node:fs/promises";
+import { readFile as readFile6, writeFile as writeFile6 } from "node:fs/promises";
 function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER_SECOND } = {}) {
   const frames = channels?.[0]?.length ?? 0;
   if (!frames) throw new Error("computePeaks needs at least one non-empty channel");
@@ -3518,6 +3669,9 @@ function analyzeChannels(channels, durationSec, { bucketsPerSecond = BUCKETS_PER
     rmsDb: rms > 0 ? Number((20 * Math.log10(rms)).toFixed(3)) : null
   };
 }
+function computePeaks(channels, durationSec, options) {
+  return analyzeChannels(channels, durationSec, options).peaks;
+}
 async function writePeaks(path6, series) {
   await writeFile6(path6, `${JSON.stringify(series)}
 `, "utf8");
@@ -3547,8 +3701,8 @@ __export(materials_exports, {
   updateMaterial: () => updateMaterial,
   validateMaterial: () => validateMaterial
 });
-import { existsSync as existsSync7 } from "node:fs";
-import { readFile as readFile6, readdir as readdir6, rm as rm4, stat as stat8 } from "node:fs/promises";
+import { existsSync as existsSync8 } from "node:fs";
+import { readFile as readFile7, readdir as readdir8, rm as rm6, stat as stat10 } from "node:fs/promises";
 function findMaterial(index, materialId) {
   return (index?.materials ?? []).find((entry) => entry.id === materialId) ?? null;
 }
@@ -3636,16 +3790,19 @@ async function deleteMaterial(workspaceRoot, projectId, materialId, { deleteFile
   const project = await readProject(workspaceRoot, projectId);
   assertMaterialUnused(project, materialId);
   const index = await readMaterialIndex(workspaceRoot, projectId);
+  if (index.materials.some((m) => m.source?.svc?.original === materialId)) {
+    throw new MaterialError("\u4ECD\u6709\u6362\u58F0\u7D20\u6750\u4F9D\u8D56\u8FD9\u4EFD\u539F\u58F0\uFF0C\u8BF7\u5148\u79FB\u9664\u76F8\u5173\u6362\u58F0\u7D20\u6750");
+  }
   const entry = findMaterial(index, materialId);
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   if (deleteFiles) {
     const dir = projectDir(workspaceRoot, projectId);
-    await rm4(resolveInside(dir, entry.file), { force: true });
-    await rm4(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
+    await rm6(resolveInside(dir, entry.file), { force: true });
+    await rm6(resolveInside(dir, `${MATERIALS_DIR}/${materialId}.peaks.json`), { force: true });
     const sources = resolveInside(dir, SOURCES_DIR);
-    if (existsSync7(sources)) {
-      for (const name of await readdir6(sources)) {
-        if (name.startsWith(`${materialId}.`)) await rm4(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
+    if (existsSync8(sources)) {
+      for (const name of await readdir8(sources)) {
+        if (name.startsWith(`${materialId}.`)) await rm6(resolveInside(dir, `${SOURCES_DIR}/${name}`), { force: true });
       }
     }
   }
@@ -3662,7 +3819,7 @@ async function ensureMaterialLevels(workspaceRoot, projectId, index) {
     let channels;
     let durationSec;
     try {
-      const wav = parseWav(await readFile6(resolveInside(dir, material.file)));
+      const wav = parseWav(await readFile7(resolveInside(dir, material.file)));
       channels = conformChannels(wav.channels, 2);
       durationSec = channels[0].length / wav.sampleRate;
     } catch {
@@ -3681,7 +3838,7 @@ async function materialPath(workspaceRoot, projectId, materialId) {
   const entry = findMaterial(index, materialId);
   if (!entry) throw new MaterialError(`material "${materialId}" is not in project "${projectId}"`);
   const path6 = resolveInside(projectDir(workspaceRoot, projectId), entry.file);
-  await stat8(path6);
+  await stat10(path6);
   return path6;
 }
 var MaterialError;
@@ -3858,8 +4015,8 @@ var init_vst3_techniques = __esm({
 });
 
 // src/audio/vst3-catalog.js
-import { createHash as createHash5 } from "node:crypto";
-import { basename as basename8, dirname as dirname10 } from "node:path";
+import { createHash as createHash6 } from "node:crypto";
+import { basename as basename9, dirname as dirname10 } from "node:path";
 function copyArticulations() {
   return ARTICULATIONS.map((item) => ({ ...item }));
 }
@@ -3940,7 +4097,7 @@ function builtInCatalog() {
   };
 }
 function scannedId(path6) {
-  return `scanned-${createHash5("sha1").update(String(path6).toLowerCase()).digest("hex").slice(0, 10)}`;
+  return `scanned-${createHash6("sha1").update(String(path6).toLowerCase()).digest("hex").slice(0, 10)}`;
 }
 function timbresByPath(config) {
   const map = /* @__PURE__ */ new Map();
@@ -3960,7 +4117,7 @@ async function mergedCatalog() {
     const path6 = String(plugin.path ?? "").trim();
     if (!path6 || seen.has(path6.toLowerCase()) || hidden.has(path6.toLowerCase())) continue;
     seen.add(path6.toLowerCase());
-    const name = plugin.name || basename8(path6).replace(/\.vst3$/i, "") || path6;
+    const name = plugin.name || basename9(path6).replace(/\.vst3$/i, "") || path6;
     scanned.push({
       id: scannedId(path6),
       name,
@@ -4030,15 +4187,15 @@ function suggestInstruments(key, limit = 4) {
     const cols = b.length + 1;
     let previous = Array.from({ length: cols }, (_, index) => index);
     for (let i = 1; i < rows; i++) {
-      const current = [i];
+      const current2 = [i];
       for (let j = 1; j < cols; j++) {
-        current[j] = Math.min(
+        current2[j] = Math.min(
           previous[j] + 1,
-          current[j - 1] + 1,
+          current2[j - 1] + 1,
           previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
         );
       }
-      previous = current;
+      previous = current2;
     }
     return previous[cols - 1];
   };
@@ -4082,8 +4239,8 @@ function resolveInstrument(spec) {
     );
   }
   if (typeof spec === "object") {
-    const base = resolveInstrument(spec.program ?? spec.presetName ?? 0);
-    return { program: base.program, bank: Number.isFinite(spec.bank) ? spec.bank : 0, label: spec.name ?? base.label };
+    const base2 = resolveInstrument(spec.program ?? spec.presetName ?? 0);
+    return { program: base2.program, bank: Number.isFinite(spec.bank) ? spec.bank : 0, label: spec.name ?? base2.label };
   }
   throw new Error(`invalid instrument: ${String(spec)}`);
 }
@@ -4187,15 +4344,15 @@ function sampleCurve(points, controller) {
   const events = [];
   const step = 1 / 20;
   for (let i = 0; i < points.length; i++) {
-    const current = points[i];
-    events.push({ t: current.t, type: "cc", controller, value: Math.round(current.value) });
+    const current2 = points[i];
+    events.push({ t: current2.t, type: "cc", controller, value: Math.round(current2.value) });
     const next = points[i + 1];
     if (!next) continue;
-    const span = next.t - current.t;
+    const span = next.t - current2.t;
     if (span <= step) continue;
-    for (let t = current.t + step; t < next.t - 1e-6; t += step) {
-      const ratio = (t - current.t) / span;
-      events.push({ t, type: "cc", controller, value: Math.round(current.value + (next.value - current.value) * ratio) });
+    for (let t = current2.t + step; t < next.t - 1e-6; t += step) {
+      const ratio = (t - current2.t) / span;
+      events.push({ t, type: "cc", controller, value: Math.round(current2.value + (next.value - current2.value) * ratio) });
     }
   }
   return events;
@@ -4567,11 +4724,11 @@ var init_score = __esm({
 });
 
 // src/audio/ears-score-ref.js
-import { existsSync as existsSync14, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
-import { readFile as readFile11 } from "node:fs/promises";
-import { basename as basename11, isAbsolute as isAbsolute7, join as join17, relative as relative4, resolve as resolve12, sep as sep3 } from "node:path";
+import { existsSync as existsSync15, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
+import { readFile as readFile12 } from "node:fs/promises";
+import { basename as basename12, isAbsolute as isAbsolute8, join as join18, relative as relative4, resolve as resolve13, sep as sep3 } from "node:path";
 function earsJobsRoot(workspaceRoot) {
-  return join17(resolve12(workspaceRoot), EARS_JOB_DIR);
+  return join18(resolve13(workspaceRoot), EARS_JOB_DIR);
 }
 function realPath(path6) {
   try {
@@ -4582,7 +4739,7 @@ function realPath(path6) {
 }
 function inside(parent, child) {
   const rel = relative4(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute7(rel) && !rel.includes(`..${sep3}`);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute8(rel) && !rel.includes(`..${sep3}`);
 }
 function normalizeEarsJobName(value) {
   let name = String(value ?? "").trim();
@@ -4590,7 +4747,7 @@ function normalizeEarsJobName(value) {
   if (name.length > MAX_JOB_NAME) throw new Error(`earsJob \u540D\u79F0\u592A\u957F\uFF08\u4E0A\u9650 ${MAX_JOB_NAME} \u5B57\u7B26\uFF09`);
   if (name.endsWith("/score.json")) name = name.slice(0, -"/score.json".length);
   if (name === "." || name === ".." || name.split("/").includes("..")) throw new Error("earsJob \u4E0D\u80FD\u5305\u542B ..");
-  if (name.includes("\\") || isAbsolute7(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("/")) {
+  if (name.includes("\\") || isAbsolute8(name) || /^[a-zA-Z]:/.test(name) || name.startsWith("/")) {
     throw new Error("earsJob \u53EA\u80FD\u662F .anyaudio/ears/ \u5185\u7684\u76F8\u5BF9\u76EE\u5F55\u8DEF\u5F84\uFF08\u7528 / \u5206\u9694\uFF09\uFF0C\u4E0D\u80FD\u662F\u7EDD\u5BF9\u8DEF\u5F84\u6216\u53CD\u659C\u6760\u8DEF\u5F84");
   }
   if (/[\u0000-\u001f<>:"|?*]/.test(name)) throw new Error("earsJob \u542B\u6709\u4E0D\u80FD\u7528\u4E8E\u6587\u4EF6\u540D\u7684\u5B57\u7B26");
@@ -4603,15 +4760,15 @@ function normalizeEarsJobName(value) {
 function resolveEarsJobDir(workspaceRoot, value) {
   const name = normalizeEarsJobName(value);
   const root2 = earsJobsRoot(workspaceRoot);
-  if (!existsSync14(root2)) throw new Error(`\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\uFF1A${root2}`);
-  const dir = resolve12(root2, name);
-  if (!existsSync14(dir)) throw new Error(`\u6CA1\u6709\u8FD9\u4E2A\u8033\u6735\u4EFB\u52A1\uFF1A.anyaudio/ears/${name}`);
+  if (!existsSync15(root2)) throw new Error(`\u8FD9\u4E2A\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\uFF1A${root2}`);
+  const dir = resolve13(root2, name);
+  if (!existsSync15(dir)) throw new Error(`\u6CA1\u6709\u8FD9\u4E2A\u8033\u6735\u4EFB\u52A1\uFF1A.anyaudio/ears/${name}`);
   if (!statSync4(dir).isDirectory()) throw new Error(`.anyaudio/ears/${name} \u4E0D\u662F\u4EFB\u52A1\u76EE\u5F55`);
   const realRoot = realPath(root2);
   const realDir = realPath(dir);
   if (!inside(realRoot, realDir)) throw new Error(`\u8033\u6735\u4EFB\u52A1\u76EE\u5F55\u4E0D\u5728\u5DE5\u4F5C\u533A\u7684 .anyaudio/ears \u91CC\uFF1A${realDir}`);
-  const scorePath = join17(realDir, "score.json");
-  if (!existsSync14(scorePath)) throw new Error(`\u4EFB\u52A1 ${name} \u6CA1\u6709 score.json\uFF1A\u5148\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1`);
+  const scorePath = join18(realDir, "score.json");
+  if (!existsSync15(scorePath)) throw new Error(`\u4EFB\u52A1 ${name} \u6CA1\u6709 score.json\uFF1A\u5148\u8DD1\u8033\u6735\u7684 score \u4EFB\u52A1`);
   const realScore = realPath(scorePath);
   if (!inside(realRoot, realScore)) throw new Error(`\u8033\u6735\u8C31\u9762\u6587\u4EF6\u4E0D\u5728\u5DE5\u4F5C\u533A\u7684 .anyaudio/ears \u91CC\uFF1A${realScore}`);
   return { name, dir: realDir, root: realRoot, scorePath: realScore };
@@ -4619,7 +4776,7 @@ function resolveEarsJobDir(workspaceRoot, value) {
 function earsJobNameOfDir(workspaceRoot, dir) {
   try {
     const root2 = realPath(earsJobsRoot(workspaceRoot));
-    const real = realPath(resolve12(dir));
+    const real = realPath(resolve13(dir));
     if (!inside(root2, real)) return null;
     const rel = relative4(root2, real).split(sep3).join("/");
     normalizeEarsJobName(rel);
@@ -4628,7 +4785,7 @@ function earsJobNameOfDir(workspaceRoot, dir) {
     return null;
   }
 }
-async function readJson2(path6, label) {
+async function readJson3(path6, label) {
   let size = 0;
   try {
     size = statSync4(path6).size;
@@ -4638,7 +4795,7 @@ async function readJson2(path6, label) {
   if (size > MAX_SCORE_BYTES) throw new Error(`${label} \u592A\u5927\uFF08${size} \u5B57\u8282\uFF09`);
   let text4;
   try {
-    text4 = await readFile11(path6, "utf8");
+    text4 = await readFile12(path6, "utf8");
   } catch (error) {
     throw new Error(`${label} \u8BFB\u4E0D\u5230\uFF1A${error.message}`);
   }
@@ -4692,7 +4849,7 @@ function readPhrase(raw, index) {
 }
 async function loadEarsScore(workspaceRoot, earsJobValue) {
   const job = resolveEarsJobDir(workspaceRoot, earsJobValue);
-  const document2 = await readJson2(job.scorePath, "score.json");
+  const document2 = await readJson3(job.scorePath, "score.json");
   if (!document2 || typeof document2 !== "object" || Array.isArray(document2)) {
     throw new Error("score.json \u4E0D\u662F\u8C31\u9762\u5BF9\u8C61");
   }
@@ -4709,8 +4866,8 @@ async function loadEarsScore(workspaceRoot, earsJobValue) {
       throw new Error("score.json \u7684\u97F3\u7B26\u6CA1\u6709\u6309\u65F6\u95F4\u6392\u5E8F\uFF0C\u4E0D\u80FD\u6309\u7D22\u5F15\u6539\u8BCD");
     }
   }
-  const reportPath = join17(job.dir, "report.json");
-  const report = existsSync14(reportPath) ? await readJson2(reportPath, "report.json") : null;
+  const reportPath = join18(job.dir, "report.json");
+  const report = existsSync15(reportPath) ? await readJson3(reportPath, "report.json") : null;
   const phraseSource = Array.isArray(document2.review) && document2.review.length ? document2.review : Array.isArray(report?.phrases_detail) && report.phrases_detail.length ? report.phrases_detail : null;
   if (!phraseSource) {
     throw new Error(
@@ -4936,7 +5093,7 @@ function round42(value) {
 var EARS_JOB_DIR, MAX_JOB_NAME, MAX_SCORE_BYTES, MAX_NOTES, MAX_LYRIC_LENGTH, EPS3, SPLIT_MARKER_SEC;
 var init_ears_score_ref = __esm({
   "src/audio/ears-score-ref.js"() {
-    EARS_JOB_DIR = join17(".anyaudio", "ears");
+    EARS_JOB_DIR = join18(".anyaudio", "ears");
     MAX_JOB_NAME = 240;
     MAX_SCORE_BYTES = 32 * 1024 * 1024;
     MAX_NOTES = 2e4;
@@ -19617,8 +19774,8 @@ Destination: ${this.destinationName}`;
           const lfo = 2 * Math.abs(phase - 0.5) * depth;
           if ((phase += rateInc) >= 1) phase -= 1;
           const lfoMul = lfo >= LFO_SMOOTH_FRAC || pol < 0 ? 1 : Math.sin(lfo * Math.PI / (2 * LFO_SMOOTH_FRAC));
-          const base = manual * (1 + sens * envelope2 * SENS_COEFF);
-          const fc = Math.max(20, base * (1 + lfoMul * lfo));
+          const base2 = manual * (1 + sens * envelope2 * SENS_COEFF);
+          const fc = Math.max(20, base2 * (1 + lfoMul * lfo));
           lastFc += (Math.max(10, fc) - lastFc) * FC_SMOOTH;
           computeLowpassCoeffs(coeffs, lastFc, peak, sampleRate);
           let processedSample = s;
@@ -21678,13 +21835,13 @@ Destination: ${this.destinationName}`;
 });
 
 // src/audio/synth.js
-import { readFile as readFile15, stat as stat10 } from "node:fs/promises";
+import { readFile as readFile16, stat as stat12 } from "node:fs/promises";
 async function loadSoundBank(path6) {
-  const info = await stat10(path6);
+  const info = await stat12(path6);
   const key = `${path6}:${info.size}:${info.mtimeMs}`;
   const cached = bankCache.get(key);
   if (cached) return cached;
-  const raw = await readFile15(path6);
+  const raw = await readFile16(path6);
   const buffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
   let bank;
   try {
@@ -21850,7 +22007,7 @@ var init_synth = __esm({
 });
 
 // src/audio/banks.js
-import { basename as basename13, extname as extname5 } from "node:path";
+import { basename as basename14, extname as extname5 } from "node:path";
 function melodicPresets(bank) {
   return (bank.presets ?? []).filter((preset) => preset.isGMGSDrum !== true && (preset.bankMSB ?? 0) !== 120);
 }
@@ -21944,8 +22101,8 @@ async function resolveConfiguredDefault(fontPath, { workspaceRoot } = {}) {
 async function resolveSource(value, catalog, workspaceRoot) {
   if (looksLikePath2(value)) {
     const path6 = await resolveFont({ path: value, workspaceRoot });
-    const recommended2 = findRecommendedByFile(basename13(path6)) ?? null;
-    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename13(path6), path: path6, recommended: recommended2 };
+    const recommended2 = findRecommendedByFile(basename14(path6)) ?? null;
+    return { id: recommended2?.id ?? sanitizeId(path6), name: recommended2?.name ?? basename14(path6), path: path6, recommended: recommended2 };
   }
   const known = catalog.find((entry) => entry.id === value) ?? catalog.find((entry) => entry.name === value);
   if (known) return known;
@@ -21968,10 +22125,10 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
   if (compiled.tracks.length > 16) throw new Error("a score can use at most 16 tracks");
   const catalog = await loadCatalog();
   const defaultPath = await resolveDefaultFont(fontPath, catalog, workspaceRoot);
-  const defaultRecommended = findRecommendedByFile(basename13(defaultPath));
+  const defaultRecommended = findRecommendedByFile(basename14(defaultPath));
   const defaultEntry = {
-    id: defaultRecommended?.id ?? sanitizeId(basename13(defaultPath)),
-    name: defaultRecommended?.name ?? basename13(defaultPath),
+    id: defaultRecommended?.id ?? sanitizeId(basename14(defaultPath)),
+    name: defaultRecommended?.name ?? basename14(defaultPath),
     path: defaultPath,
     recommended: defaultRecommended ?? null
   };
@@ -22084,7 +22241,7 @@ async function planFonts(compiled, { workspaceRoot, fontPath } = {}) {
     banks,
     layout,
     warnings,
-    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename13(record.path), offset: record.offset }))
+    fonts: banks.map((record) => ({ id: record.id, name: record.name, file: basename14(record.path), offset: record.offset }))
   };
 }
 var init_banks = __esm({
@@ -22097,18 +22254,18 @@ var init_banks = __esm({
 
 // src/audio/vst3-process.js
 import { spawn as spawn8 } from "node:child_process";
-import { existsSync as existsSync16 } from "node:fs";
-import { dirname as dirname15, resolve as resolve14 } from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { existsSync as existsSync17 } from "node:fs";
+import { dirname as dirname15, resolve as resolve15 } from "node:path";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 function envPath(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve14(value.trim()) : null;
+  return value && value.trim() ? resolve15(value.trim()) : null;
 }
 function resolveVst3Python(options = {}) {
   const explicit = options.python ?? envPath("ANYAUDIO_VST3_PYTHON");
   if (explicit) return explicit;
   const installed = vst3RuntimeExe(vst3Root());
-  if (existsSync16(installed)) return installed;
+  if (existsSync17(installed)) return installed;
   return REPO_VENV_PYTHON;
 }
 function resolveVst3Config(options = {}) {
@@ -22125,13 +22282,13 @@ function resolveVst3Config(options = {}) {
 }
 function validateConfig(config) {
   if (config.injected) return;
-  if (!existsSync16(config.command)) {
+  if (!existsSync17(config.command)) {
     throw new Vst3ProcessError(
       `VST3 \u8FD0\u884C\u65F6\u672A\u5B89\u88C5\uFF0C\u8BF7\u5230 \u8BBE\u7F6E \u2192 AnyAudio \u2192 \u97F3\u6E90 \u5B89\u88C5\uFF08\u627E\u4E0D\u5230 ${config.command}\uFF09`,
       { code: "ENV_MISSING", kind: "load" }
     );
   }
-  if (!existsSync16(config.worker)) {
+  if (!existsSync17(config.worker)) {
     throw new Vst3ProcessError(`VST3 worker script not found: ${config.worker}`, {
       code: "WORKER_MISSING",
       kind: "load"
@@ -22260,10 +22417,10 @@ var init_vst3_process = __esm({
     DEFAULT_RENDER_TIMEOUT_MS = 12e4;
     READY_TIMEOUT_MS = 6e4;
     STDIO = ["pipe", "pipe", "inherit"];
-    here2 = dirname15(fileURLToPath3(import.meta.url));
-    REPO_ROOT = resolve14(here2, "..", "..");
-    DEFAULT_WORKER2 = resolve14(REPO_ROOT, "engine", "vst3_worker.py");
-    REPO_VENV_PYTHON = process.platform === "win32" ? resolve14(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve14(REPO_ROOT, ".venv", "bin", "python");
+    here2 = dirname15(fileURLToPath4(import.meta.url));
+    REPO_ROOT = resolve15(here2, "..", "..");
+    DEFAULT_WORKER2 = resolve15(REPO_ROOT, "engine", "vst3_worker.py");
+    REPO_VENV_PYTHON = process.platform === "win32" ? resolve15(REPO_ROOT, ".venv", "Scripts", "python.exe") : resolve15(REPO_ROOT, ".venv", "bin", "python");
     Vst3ProcessError = class extends Error {
       constructor(message, { code = "VST3_ERROR", kind = "render" } = {}) {
         super(message);
@@ -22458,20 +22615,20 @@ var init_vst3_process = __esm({
               `Cannot start VST3 worker (${config.command}): ${err.message}`,
               { code: "SPAWN_FAILED", kind: "load" }
             );
-            const current = this.child === child;
-            if (current) this._resetChild();
-            if (current) this._failAll(wrapped);
+            const current2 = this.child === child;
+            if (current2) this._resetChild();
+            if (current2) this._failAll(wrapped);
             settleFail(wrapped);
           });
           child.on("exit", () => {
-            const current = this.child === child;
-            if (current) this._resetChild();
+            const current2 = this.child === child;
+            if (current2) this._resetChild();
             if (!settled) {
               settleFail(new Vst3ProcessError("VST3 worker exited before it was ready.", {
                 code: "WORKER_EXITED",
                 kind: "load"
               }));
-            } else if (current) {
+            } else if (current2) {
               this._failAll(new Vst3ProcessError("VST3 worker exited unexpectedly.", {
                 code: "WORKER_EXITED",
                 kind: "render"
@@ -22614,25 +22771,25 @@ var init_vst3_process = __esm({
 });
 
 // src/audio/vst3-preset-adapters/ample-sound.js
-import { createHash as createHash8 } from "node:crypto";
-import { open as open4, readdir as readdir8, stat as stat11 } from "node:fs/promises";
+import { createHash as createHash9 } from "node:crypto";
+import { open as open5, readdir as readdir10, stat as stat13 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { basename as basename14, extname as extname6, join as join19 } from "node:path";
+import { basename as basename15, extname as extname6, join as join20 } from "node:path";
 function documentsDirs() {
-  const dirs = [join19(homedir4(), "Documents")];
-  if (process.env.OneDrive) dirs.push(join19(process.env.OneDrive, "Documents"));
+  const dirs = [join20(homedir4(), "Documents")];
+  if (process.env.OneDrive) dirs.push(join20(process.env.OneDrive, "Documents"));
   return dirs;
 }
 function pluginStem(pluginPath) {
-  return basename14(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
+  return basename15(String(pluginPath ?? "")).replace(/\.vst3$/i, "");
 }
 async function presetDirFor(pluginPath) {
   const stem = pluginStem(pluginPath);
   if (!stem) return null;
   for (const documents of documentsDirs()) {
-    const dir = join19(documents, VENDOR_DIR, stem, PRESET_DIR);
+    const dir = join20(documents, VENDOR_DIR, stem, PRESET_DIR);
     try {
-      if ((await stat11(dir)).isDirectory()) return dir;
+      if ((await stat13(dir)).isDirectory()) return dir;
     } catch {
     }
   }
@@ -22650,7 +22807,7 @@ function decodeXml(value) {
 async function readHeader(statePath) {
   let text4;
   try {
-    const handle2 = await open4(statePath, "r");
+    const handle2 = await open5(statePath, "r");
     try {
       const buffer = Buffer.alloc(HEAD_BYTES);
       const { bytesRead } = await handle2.read(buffer, 0, HEAD_BYTES, 0);
@@ -22672,7 +22829,7 @@ async function readHeader(statePath) {
   return attributes;
 }
 function presetIdOf(statePath) {
-  return `preset-${createHash8("sha1").update(String(statePath).toLowerCase()).digest("hex").slice(0, 10)}`;
+  return `preset-${createHash9("sha1").update(String(statePath).toLowerCase()).digest("hex").slice(0, 10)}`;
 }
 var VENDOR_DIR, PRESET_DIR, HEAD_BYTES, ATTRIBUTE, ENTITIES, ampleSoundAdapter;
 var init_ample_sound = __esm({
@@ -22693,17 +22850,17 @@ var init_ample_sound = __esm({
       async scan(presetDir) {
         let entries;
         try {
-          entries = await readdir8(presetDir, { withFileTypes: true });
+          entries = await readdir10(presetDir, { withFileTypes: true });
         } catch {
           return [];
         }
         const timbres = [];
         for (const entry of entries) {
           if (!entry.isFile() || !extname6(entry.name).toLowerCase().endsWith("state")) continue;
-          const statePath = join19(presetDir, entry.name);
+          const statePath = join20(presetDir, entry.name);
           const header = await readHeader(statePath);
           if (!header) continue;
-          const fallback = basename14(entry.name, extname6(entry.name));
+          const fallback = basename15(entry.name, extname6(entry.name));
           timbres.push({
             presetId: presetIdOf(statePath),
             name: fallback,
@@ -22786,8 +22943,8 @@ var init_vst3_presets = __esm({
 });
 
 // src/project/score.js
-import { readFile as readFile16 } from "node:fs/promises";
-import { join as join20 } from "node:path";
+import { readFile as readFile17 } from "node:fs/promises";
+import { join as join21 } from "node:path";
 function fail2(message) {
   throw new ScoreError2(message);
 }
@@ -22855,15 +23012,15 @@ function derivePhrases(notes, {
 } = {}) {
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const blocks = [];
-  let current = null;
+  let current2 = null;
   for (const note2 of sorted) {
-    if (current && note2.start <= current.scoreEnd + maxGapSec + EPS4) {
-      current.scoreEnd = Math.max(current.scoreEnd, note2.start + note2.dur);
-      current.notes.push(note2);
+    if (current2 && note2.start <= current2.scoreEnd + maxGapSec + EPS4) {
+      current2.scoreEnd = Math.max(current2.scoreEnd, note2.start + note2.dur);
+      current2.notes.push(note2);
       continue;
     }
-    current = { scoreStart: note2.start, scoreEnd: note2.start + note2.dur, notes: [note2] };
-    blocks.push(current);
+    current2 = { scoreStart: note2.start, scoreEnd: note2.start + note2.dur, notes: [note2] };
+    blocks.push(current2);
   }
   const cut2 = (piece) => {
     const from = piece[0].start;
@@ -23008,7 +23165,7 @@ async function resolveMaterialScore(projectDirPath, material) {
   if (!material || typeof material !== "object") fail2("\u7F3A\u5C11\u7D20\u6750\u8BB0\u5F55");
   const source = material.source ?? {};
   const kind = material.kind ?? source.kind ?? null;
-  const base = {
+  const base2 = {
     materialId: material.id,
     materialKind: kind,
     durationSec: material.durationSec,
@@ -23019,16 +23176,17 @@ async function resolveMaterialScore(projectDirPath, material) {
     reasonCode: "none",
     reason: ""
   };
+  if (source.svc) return { ...base2, reasonCode: "svc", reason: "\u6362\u58F0\u7D20\u6750\u8BF7\u4F7F\u7528\u6B4C\u58F0\u8F6C\u6362\u7A97\u53E3\u8C03\u6574" };
   const scoreRel = typeof source.score === "string" ? source.score : null;
   if (scoreRel) {
     try {
       const path6 = resolveInside(projectDirPath, scoreRel, "material source.score");
-      const raw = JSON.parse(await readFile16(path6, "utf8"));
+      const raw = JSON.parse(await readFile17(path6, "utf8"));
       const score = normalizeScore(raw, { materialId: material.id });
-      return { ...base, editable: true, origin: "score", score, reason: "" };
+      return { ...base2, editable: true, origin: "score", score, reason: "" };
     } catch (error) {
       return {
-        ...base,
+        ...base2,
         editable: false,
         origin: "broken-score",
         reasonCode: "score-unreadable",
@@ -23040,7 +23198,7 @@ async function resolveMaterialScore(projectDirPath, material) {
   let snapshot = null;
   if (snapshotRel) {
     try {
-      snapshot = JSON.parse(await readFile16(resolveInside(projectDirPath, snapshotRel, "material source.snapshot"), "utf8"));
+      snapshot = JSON.parse(await readFile17(resolveInside(projectDirPath, snapshotRel, "material source.snapshot"), "utf8"));
     } catch {
       snapshot = null;
     }
@@ -23048,10 +23206,10 @@ async function resolveMaterialScore(projectDirPath, material) {
   if (snapshot && Array.isArray(snapshot.notes) && snapshot.notes.length > 0) {
     try {
       const score = normalizeScore({ ...snapshot, source: snapshot.source ?? "sing-snapshot" }, { materialId: material.id });
-      return { ...base, editable: true, origin: "snapshot", score, reason: "" };
+      return { ...base2, editable: true, origin: "snapshot", score, reason: "" };
     } catch (error) {
       return {
-        ...base,
+        ...base2,
         editable: false,
         origin: "legacy",
         reasonCode: "snapshot-incomplete",
@@ -23062,7 +23220,7 @@ async function resolveMaterialScore(projectDirPath, material) {
   }
   if (kind === "sing") {
     return {
-      ...base,
+      ...base2,
       editable: false,
       origin: "legacy",
       reasonCode: "legacy-no-score",
@@ -23071,7 +23229,7 @@ async function resolveMaterialScore(projectDirPath, material) {
     };
   }
   return {
-    ...base,
+    ...base2,
     editable: false,
     origin: "none",
     reasonCode: "no-score",
@@ -23087,7 +23245,7 @@ function legacyInfo(snapshot, snapshotRel) {
   };
 }
 function draftFilePath(projectDirPath) {
-  return join20(projectDirPath, "project.roll-drafts.json");
+  return join21(projectDirPath, "project.roll-drafts.json");
 }
 function validateDraftEntry(entry, key) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) fail2(`\u8349\u7A3F\u300C${key}\u300D\u65E0\u6548`);
@@ -23105,7 +23263,7 @@ function validateDraftEntry(entry, key) {
 async function readRollDrafts(projectDirPath) {
   let raw;
   try {
-    raw = JSON.parse(await readFile16(draftFilePath(projectDirPath), "utf8"));
+    raw = JSON.parse(await readFile17(draftFilePath(projectDirPath), "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") return {};
     fail2(`\u6539\u8C31\u8349\u7A3F\u8BFB\u4E0D\u51FA\u6765\uFF1A${error.message}`);
@@ -23146,8 +23304,8 @@ var init_score2 = __esm({
 
 // src/project/import.js
 import { spawn as spawn9 } from "node:child_process";
-import { copyFile as copyFile4, mkdir as mkdir15, readFile as readFile17, rename as rename10, stat as stat12, writeFile as writeFile14 } from "node:fs/promises";
-import { basename as basename15, extname as extname7, isAbsolute as isAbsolute9, resolve as resolve15 } from "node:path";
+import { copyFile as copyFile5, mkdir as mkdir17, readFile as readFile18, rename as rename12, stat as stat14, writeFile as writeFile14 } from "node:fs/promises";
+import { basename as basename16, extname as extname7, isAbsolute as isAbsolute10, resolve as resolve16 } from "node:path";
 function kindOfFile(path6) {
   const ext = extname7(String(path6)).toLowerCase();
   if (VIDEO_EXTENSIONS.has(ext)) return "video";
@@ -23155,7 +23313,7 @@ function kindOfFile(path6) {
   return null;
 }
 async function readWavChannels(path6) {
-  const wav = parseWav(await readFile17(path6));
+  const wav = parseWav(await readFile18(path6));
   let channels = conformChannels(wav.channels, IMPORT_CHANNELS);
   if (wav.sampleRate !== IMPORT_SAMPLE_RATE) channels = resample(channels, wav.sampleRate, IMPORT_SAMPLE_RATE);
   return { channels, durationSec: channels[0].length / IMPORT_SAMPLE_RATE };
@@ -23199,7 +23357,7 @@ function probeMediaDuration(command, file, { signal } = {}) {
 async function assertReadableFile(path6) {
   let info;
   try {
-    info = await stat12(path6);
+    info = await stat14(path6);
   } catch {
     throw new ImportError(`cannot import "${path6}": no such file`);
   }
@@ -23208,7 +23366,7 @@ async function assertReadableFile(path6) {
   return info;
 }
 async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { signal } = {}) {
-  await mkdir15(resolve15(targetPath, ".."), { recursive: true });
+  await mkdir17(resolve16(targetPath, ".."), { recursive: true });
   try {
     await run(ffmpegCommand, [
       "-y",
@@ -23228,14 +23386,14 @@ async function convertToInternalFormat(ffmpegCommand, sourcePath, targetPath, { 
     ], { signal });
   } catch (error) {
     throw new ImportError(
-      `converting "${basename15(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
+      `converting "${basename16(sourcePath)}" to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV failed: ${error.message}`,
       { stderr: error.stderr ?? "" }
     );
   }
 }
 async function isAlreadyInternalFormat(path6) {
   try {
-    const wav = parseWav(await readFile17(path6));
+    const wav = parseWav(await readFile18(path6));
     return wav.sampleRate === IMPORT_SAMPLE_RATE && wav.channels.length === IMPORT_CHANNELS;
   } catch {
     return false;
@@ -23243,7 +23401,7 @@ async function isAlreadyInternalFormat(path6) {
 }
 async function pathExists(path6) {
   try {
-    await stat12(path6);
+    await stat14(path6);
     return true;
   } catch {
     return false;
@@ -23253,30 +23411,30 @@ async function readAudioForPeaks(path6) {
   try {
     return await readWavChannels(path6);
   } catch (error) {
-    throw new ImportError(`the internal copy ${basename15(path6)} is not a readable WAV: ${error.message}`);
+    throw new ImportError(`the internal copy ${basename16(path6)} is not a readable WAV: ${error.message}`);
   }
 }
 async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: findFfmpeg2, signal } = {}) {
   const project = await readProject(workspaceRoot, projectId);
   const dir = projectDir(workspaceRoot, projectId);
-  const from = isAbsolute9(sourcePath) ? sourcePath : resolve15(workspaceRoot, sourcePath);
+  const from = isAbsolute10(sourcePath) ? sourcePath : resolve16(workspaceRoot, sourcePath);
   await assertReadableFile(from);
   const role = kindOfFile(from);
-  if (!role) throw new ImportError(`unsupported file type "${extname7(from) || "(no extension)"}" for ${basename15(from)}`);
+  if (!role) throw new ImportError(`unsupported file type "${extname7(from) || "(no extension)"}" for ${basename16(from)}`);
   const ffmpeg = findFfmpeg2?.() ?? null;
   const id = newMaterialId();
   const ext = extname7(from).toLowerCase().replace(/^\./, "") || "bin";
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
-  await mkdir15(resolve15(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir15(resolve15(dir, SOURCES_DIR), { recursive: true });
-  await copyFile4(from, resolveInside(dir, `${SOURCES_DIR}/${id}.orig.${ext}`));
+  await mkdir17(resolve16(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir17(resolve16(dir, SOURCES_DIR), { recursive: true });
+  await copyFile5(from, resolveInside(dir, `${SOURCES_DIR}/${id}.orig.${ext}`));
   if (role === "video") {
     if (!ffmpeg) throw new ImportError("ffmpeg not found; importing a video needs it to read its duration and sound track (set ANYAUDIO_FFMPEG or add ffmpeg to PATH)");
     const videoName = `${id}.${ext}`;
     const videoCopy = resolveInside(dir, `${VIDEO_DIR}/${videoName}`);
-    await mkdir15(resolve15(dir, VIDEO_DIR), { recursive: true });
-    await copyFile4(from, videoCopy);
+    await mkdir17(resolve16(dir, VIDEO_DIR), { recursive: true });
+    await copyFile5(from, videoCopy);
     try {
       const remux = `${videoCopy}.faststart.mp4`;
       await run(ffmpeg.command, [
@@ -23294,11 +23452,11 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         "+faststart",
         remux
       ], { signal });
-      await rename10(remux, videoCopy);
+      await rename12(remux, videoCopy);
     } catch {
     }
     const durationSec = await probeMediaDuration(ffmpeg.command, videoCopy, { signal });
-    if (!durationSec) throw new ImportError(`could not read the duration of "${basename15(from)}"`);
+    if (!durationSec) throw new ImportError(`could not read the duration of "${basename16(from)}"`);
     let material2 = null;
     let peaksRelPath = null;
     try {
@@ -23318,12 +23476,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
         sampleRate: IMPORT_SAMPLE_RATE,
         channels: IMPORT_CHANNELS,
         kind: "video-audio",
-        bytes: (await stat12(materialCopy)).size,
+        bytes: (await stat14(materialCopy)).size,
         peakDb: analysis2.peakDb,
         rmsDb: analysis2.rmsDb,
         source: {
           kind: "imported",
-          originalName: basename15(from),
+          originalName: basename16(from),
           originalFormat: ext,
           importedAt: nowIso(),
           original: `${SOURCES_DIR}/${id}.orig.${ext}`,
@@ -23332,15 +23490,15 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
       });
     }
     const updated = { ...project, video: { path: `${VIDEO_DIR}/${videoName}`, durationSec, locked: true } };
-    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename15(from)}` });
+    await saveProject(workspaceRoot, updated, { by: "agent", note: `imported video ${basename16(from)}` });
     return { material: material2, video: updated.video, peaks: peaksRelPath, silent: material2 === null };
   }
   const canCopy = ext === "wav" && await isAlreadyInternalFormat(from);
   if (canCopy) {
-    await copyFile4(from, materialCopy);
+    await copyFile5(from, materialCopy);
   } else {
     if (!ffmpeg) {
-      throw new ImportError(`ffmpeg not found; importing ${basename15(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
+      throw new ImportError(`ffmpeg not found; importing ${basename16(from)} needs it to convert to ${IMPORT_SAMPLE_RATE / 1e3} kHz stereo WAV`);
     }
     await convertToInternalFormat(ffmpeg.command, from, materialCopy, { signal });
   }
@@ -23354,12 +23512,12 @@ async function importFile(workspaceRoot, projectId, sourcePath, { findFfmpeg: fi
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind: "imported",
-    bytes: (await stat12(materialCopy)).size,
+    bytes: (await stat14(materialCopy)).size,
     peakDb: analysis.peakDb,
     rmsDb: analysis.rmsDb,
     source: {
       kind: "imported",
-      originalName: basename15(from),
+      originalName: basename16(from),
       originalFormat: ext,
       importedAt: nowIso(),
       original: `${SOURCES_DIR}/${id}.orig.${ext}`
@@ -23377,15 +23535,16 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
   label,
   peakDb,
   rmsDb,
-  performance
+  performance,
+  svc
 }) {
   const dir = projectDir(workspaceRoot, projectId);
   await assertReadableFile(sourcePath);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir15(resolve15(dir, MATERIALS_DIR), { recursive: true });
-  await mkdir15(resolve15(dir, SOURCES_DIR), { recursive: true });
-  await copyFile4(sourcePath, materialCopy);
+  await mkdir17(resolve16(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir17(resolve16(dir, SOURCES_DIR), { recursive: true });
+  await copyFile5(sourcePath, materialCopy);
   const decoded = await readAudioForPeaks(materialCopy);
   const peaksRel = `${MATERIALS_DIR}/${id}.peaks.json`;
   const analysis = analyzeChannels(decoded.channels, decoded.durationSec);
@@ -23410,7 +23569,7 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
     sampleRate: IMPORT_SAMPLE_RATE,
     channels: IMPORT_CHANNELS,
     kind,
-    bytes: (await stat12(materialCopy)).size,
+    bytes: (await stat14(materialCopy)).size,
     // A caller that already walked these samples hands its numbers over; the
     // import measures only when it was given none (improvement plan 03, I-36).
     peakDb: peakDb === void 0 ? analysis.peakDb : peakDb,
@@ -23419,6 +23578,7 @@ async function importGeneratedMaterial(workspaceRoot, projectId, {
       kind: "generated",
       snapshot: snapshotRel,
       ...performance ? { performance } : {},
+      ...svc ? { svc } : {},
       ...scoreRel ? { score: scoreRel, scoreVersion: 1 } : {},
       tool: tool ?? null,
       label: label ?? null
@@ -23464,8 +23624,8 @@ var init_score_grid = __esm({
 });
 
 // src/audio/freesound.js
-import { mkdir as mkdir16, readFile as readFile18, rename as rename11, rm as rm9, stat as stat13, writeFile as writeFile15 } from "node:fs/promises";
-import { join as join21, resolve as resolve16 } from "node:path";
+import { mkdir as mkdir18, readFile as readFile19, rename as rename13, rm as rm11, stat as stat15, writeFile as writeFile15 } from "node:fs/promises";
+import { join as join22, resolve as resolve17 } from "node:path";
 function freesoundBaseUrl() {
   const override = process.env.ANYAUDIO_FREESOUND_BASE;
   if (override && override.trim()) return override.trim().replace(/\/+$/, "");
@@ -23473,7 +23633,7 @@ function freesoundBaseUrl() {
 }
 function remoteCacheDir() {
   const override = process.env.ANYAUDIO_SFX_REMOTE_DIR;
-  if (override && override.trim()) return resolve16(override.trim());
+  if (override && override.trim()) return resolve17(override.trim());
   return storagePath("sfx-remote");
 }
 function decodeEntities(text4) {
@@ -23557,17 +23717,17 @@ async function searchFreesound(query, { limit = 10, signal, fetchImpl = fetch } 
   };
 }
 function cachePath(soundId) {
-  return join21(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
+  return join22(remoteCacheDir(), String(soundId), `${soundId}-hq.mp3`);
 }
 async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   const soundId = Number(sound?.soundId);
   if (!Number.isFinite(soundId) || soundId <= 0) throw new FreesoundError("a sound id is required");
   const target = cachePath(soundId);
-  const existing = await stat13(target).catch(() => null);
+  const existing = await stat15(target).catch(() => null);
   if (existing?.isFile() && existing.size > 0) return { path: target, cached: true };
   const url = String(sound.previewUrl ?? "");
   if (!url) throw new FreesoundError(`sound ${soundId} has no preview url`);
-  await mkdir16(join21(remoteCacheDir(), String(soundId)), { recursive: true });
+  await mkdir18(join22(remoteCacheDir(), String(soundId)), { recursive: true });
   const partial = `${target}.part`;
   let response;
   try {
@@ -23579,7 +23739,7 @@ async function downloadPreview(sound, { signal, fetchImpl = fetch } = {}) {
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length === 0) throw new FreesoundError(`the preview for sound ${soundId} was empty`);
   await writeFile15(partial, bytes);
-  await rename11(partial, target);
+  await rename13(partial, target);
   return { path: target, cached: false, bytes: bytes.length };
 }
 function remoteSource(sound, { fetchedAt = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
@@ -23612,14 +23772,14 @@ var init_freesound = __esm({
 var library_import_exports = {};
 __export(library_import_exports, {
   LibraryImportError: () => LibraryImportError,
-  basename: () => basename16,
+  basename: () => basename17,
   findLibraryMaterial: () => findLibraryMaterial,
   importLibraryMaterial: () => importLibraryMaterial,
   importRemoteMaterial: () => importRemoteMaterial,
   probeMediaDuration: () => probeMediaDuration
 });
-import { mkdir as mkdir17, readFile as readFile19, stat as stat14 } from "node:fs/promises";
-import { basename as basename16, join as join22 } from "node:path";
+import { mkdir as mkdir19, readFile as readFile20, stat as stat16 } from "node:fs/promises";
+import { basename as basename17, join as join23 } from "node:path";
 function run2(command, args, { signal } = {}) {
   return new Promise((resolvePromise, reject) => {
     import("node:child_process").then(({ spawn: spawn12 }) => {
@@ -23645,10 +23805,10 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const index = await readMaterialIndex(workspaceRoot, projectId);
   const existing = findLibraryMaterial(index, sound.packId, sound.name);
   if (existing) return { material: existing, reused: true };
-  const sourcePath = join22(packDir, sound.file);
+  const sourcePath = join23(packDir, sound.file);
   let info;
   try {
-    info = await stat14(sourcePath);
+    info = await stat16(sourcePath);
   } catch {
     throw new LibraryImportError(
       `the library file for "${sound.packId}/${sound.name}" is missing (${sound.file}); reinstall the pack`
@@ -23666,7 +23826,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir17(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir19(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -23685,7 +23845,7 @@ async function importLibraryMaterial(workspaceRoot, projectId, { sound, packDir,
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile19(materialCopy));
+    const wav = parseWav(await readFile20(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -23730,7 +23890,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   const dir = projectDir(workspaceRoot, projectId);
   const id = newMaterialId();
   const materialCopy = resolveInside(dir, `${MATERIALS_DIR}/${id}.wav`);
-  await mkdir17(resolveInside(dir, MATERIALS_DIR), { recursive: true });
+  await mkdir19(resolveInside(dir, MATERIALS_DIR), { recursive: true });
   await run2(ffmpeg.command, [
     "-y",
     "-hide_banner",
@@ -23749,7 +23909,7 @@ async function importRemoteMaterial(workspaceRoot, projectId, { sound, previewPa
   ], { signal });
   let decoded;
   try {
-    const wav = parseWav(await readFile19(materialCopy));
+    const wav = parseWav(await readFile20(materialCopy));
     const channels = conformChannels(wav.channels, IMPORT_CHANNELS);
     decoded = { channels, durationSec: channels[0].length / wav.sampleRate };
   } catch (error) {
@@ -23854,8 +24014,8 @@ function nextFreeStartSec(track) {
 function overlaps(track, startSec, endSec) {
   return track.items.some((item) => startSec < itemEndSec(item) - 1e-6 && endSec > Number(item.startSec) + 1e-6);
 }
-function trackFamily(project, base) {
-  const wanted = String(base ?? "").trim();
+function trackFamily(project, base2) {
+  const wanted = String(base2 ?? "").trim();
   if (!wanted) return [];
   const out = [];
   for (const track of project.tracks) {
@@ -23869,27 +24029,27 @@ function trackFamily(project, base) {
   }
   return out;
 }
-function familyEndSec(project, base) {
-  return trackFamily(project, base).reduce((end, track) => Math.max(end, nextFreeStartSec(track)), 0);
+function familyEndSec(project, base2) {
+  return trackFamily(project, base2).reduce((end, track) => Math.max(end, nextFreeStartSec(track)), 0);
 }
 function freeTrack(project, { name, category, startSec, endSec }) {
-  const base = String(name ?? "").trim();
-  if (!base) throw new AttachError("a track name is required");
+  const base2 = String(name ?? "").trim();
+  if (!base2) throw new AttachError("a track name is required");
   for (let index = 1; index <= LIMITS.tracks; index++) {
-    const candidate = index === 1 ? base : `${base} ${index}`;
+    const candidate = index === 1 ? base2 : `${base2} ${index}`;
     const track = project.tracks.find((entry) => entry.name === candidate);
     if (!track) return ensureTrack(project, { name: candidate, category });
     if (!overlaps(track, startSec, endSec)) return track;
   }
-  throw new AttachError(`no free track for "${base}" at ${startSec.toFixed(2)}s; the project already has ${LIMITS.tracks} tracks`);
+  throw new AttachError(`no free track for "${base2}" at ${startSec.toFixed(2)}s; the project already has ${LIMITS.tracks} tracks`);
 }
 function overlappingTrack(project, { name, category }) {
-  const base = String(name ?? "").trim();
-  if (!base) throw new AttachError("a track name is required");
-  return trackFamily(project, base)[0] ?? ensureTrack(project, { name: base, category });
+  const base2 = String(name ?? "").trim();
+  if (!base2) throw new AttachError("a track name is required");
+  return trackFamily(project, base2)[0] ?? ensureTrack(project, { name: base2, category });
 }
-function removeTrackFamily(project, base) {
-  const family = trackFamily(project, base);
+function removeTrackFamily(project, base2) {
+  const family = trackFamily(project, base2);
   if (family.length === 0) return [];
   const ids = new Set(family.map((track) => track.id));
   const names = family.map((track) => track.name);
@@ -24062,14 +24222,14 @@ var init_attach = __esm({
 });
 
 // src/tools/instrument.js
-import { basename as basename17 } from "node:path";
+import { basename as basename18 } from "node:path";
 async function resolvePlugin(raw) {
   const catalog = await mergedCatalog();
   const wanted = typeof raw === "string" ? raw.trim() : "";
   if (!wanted) throw new Error("VST3 plugin id or path is required");
-  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename17(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
+  const entry = catalog.plugins.find((item) => item.id === wanted) ?? catalog.plugins.find((item) => item.name === wanted) ?? catalog.plugins.find((item) => basename18(item.plugin).toLowerCase() === wanted.toLowerCase()) ?? catalog.plugins.find((item) => item.plugin.toLowerCase() === wanted.toLowerCase()) ?? null;
   if (entry) return { entry, path: entry.plugin, label: entry.name };
-  return { entry: null, path: wanted, label: basename17(wanted) || wanted };
+  return { entry: null, path: wanted, label: basename18(wanted) || wanted };
 }
 async function renderVst3Stem({ plugin, notes, duration, out, manager, keyswitches, ccs, preset }) {
   const resolved = await resolvePlugin(plugin);
@@ -24097,8 +24257,8 @@ var init_instrument = __esm({
 });
 
 // src/audio/ears-score-export.js
-import { existsSync as existsSync17, mkdirSync as mkdirSync3, readFileSync as readFileSync13, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname16, join as join23, isAbsolute as isAbsolute10, resolve as resolve17 } from "node:path";
+import { existsSync as existsSync18, mkdirSync as mkdirSync3, readFileSync as readFileSync13, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname16, join as join24, isAbsolute as isAbsolute11, resolve as resolve18 } from "node:path";
 function trackSourceInfo(track) {
   const info = {};
   for (const key of TRACK_SOURCE_FIELDS) {
@@ -24199,7 +24359,7 @@ function inspectMusicMaterials(workspaceRoot, projectId, attached = [], { score 
       trackId: entry?.trackId ?? null,
       clipId: entry?.clipId ?? null,
       startSec: entry?.startSec ?? 0,
-      audio: audio && existsSync17(audio) ? audio : null,
+      audio: audio && existsSync18(audio) ? audio : null,
       audioFile: entry?.file ?? null,
       kind: stems ? "stem" : "mix",
       scoreTrack: stems ? scoreTrackFor(score?.document, entry, index) : null
@@ -24256,9 +24416,10 @@ var init_ears_score_export = __esm({
 });
 
 // src/project/parts.js
-import { readFile as readFile20 } from "node:fs/promises";
+import { readFile as readFile21 } from "node:fs/promises";
 async function sourceParts(dir, material) {
   const { source, kind } = material;
+  if (source?.svc) return null;
   const singing = Boolean(source?.score || kind === "sing");
   if (singing) {
     const { score, reason } = await resolveMaterialScore(dir, material);
@@ -24272,7 +24433,7 @@ async function sourceParts(dir, material) {
   }
   if (!["music-stem", "music"].includes(kind)) return null;
   if (!source?.snapshot) throw new Error("\u7F3A\u5C11\u539F\u8C31");
-  const raw = JSON.parse(await readFile20(resolveInside(dir, source.snapshot), "utf8"));
+  const raw = JSON.parse(await readFile21(resolveInside(dir, source.snapshot), "utf8"));
   const compiled = compileScore(raw);
   let parts = compiled.tracks.map((t, index) => ({
     index,
@@ -24349,18 +24510,18 @@ __export(versions_exports, {
   exclusive: () => exclusive,
   versions: () => versions
 });
-import { createHash as createHash9, randomUUID } from "node:crypto";
+import { createHash as createHash10, randomUUID } from "node:crypto";
 import { createReadStream as createReadStream4 } from "node:fs";
-import { copyFile as copyFile5, mkdir as mkdir18, readdir as readdir9, readFile as readFile21, rename as rename12, rm as rm10, lstat } from "node:fs/promises";
-import { join as join24, dirname as dirname17 } from "node:path";
+import { copyFile as copyFile6, mkdir as mkdir20, readdir as readdir11, readFile as readFile22, rename as rename14, rm as rm12, lstat } from "node:fs/promises";
+import { join as join25, dirname as dirname17 } from "node:path";
 async function exclusive(root2, id, run3) {
   const dir = projectDir(root2, id);
-  if (active.has(dir)) throw new Error("\u5DE5\u7A0B\u6B63\u5728\u5904\u7406\u4E2D\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
-  active.add(dir);
+  if (active2.has(dir)) throw new Error("\u5DE5\u7A0B\u6B63\u5728\u5904\u7406\u4E2D\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+  active2.add(dir);
   try {
     return await run3(dir);
   } finally {
-    active.delete(dir);
+    active2.delete(dir);
   }
 }
 async function committed(root2, id) {
@@ -24371,7 +24532,7 @@ async function committed(root2, id) {
   return { project, index: await readMaterialIndex(root2, id) };
 }
 async function hash(path6) {
-  const digest = createHash9("sha256");
+  const digest = createHash10("sha256");
   for await (const block of createReadStream4(path6)) digest.update(block);
   return digest.digest("hex");
 }
@@ -24413,15 +24574,15 @@ async function capture(dir, state, store = false) {
     const key = await hash(path6);
     files[file] = key;
     if (!store) continue;
-    const dest = join24(dir, "versions", "objects", key);
+    const dest = join25(dir, "versions", "objects", key);
     if (await exists(dest) && await hash(dest) === key) continue;
     const tmp = dest + "." + randomUUID();
     try {
-      await copyFile5(path6, tmp);
+      await copyFile6(path6, tmp);
       if (await hash(tmp) !== key) throw new Error("\u4FDD\u5B58\u65F6\u7D20\u6750\u53D1\u751F\u53D8\u5316\uFF0C\u8BF7\u91CD\u8BD5");
-      await rename12(tmp, dest);
+      await rename14(tmp, dest);
     } finally {
-      await rm10(tmp, { force: true });
+      await rm12(tmp, { force: true });
     }
   }
   const scores = {};
@@ -24429,7 +24590,7 @@ async function capture(dir, state, store = false) {
     if (!parts) continue;
     scores[item.id] = parts.map((p) => {
       const notes = visibleNotes(p.notes, item);
-      const digest = (events) => createHash9("sha256").update(JSON.stringify(events)).digest("hex");
+      const digest = (events) => createHash10("sha256").update(JSON.stringify(events)).digest("hex");
       return {
         name: p.name,
         count: notes.length,
@@ -24525,16 +24686,16 @@ function compare(a, b) {
 }
 function versions(root2, id, args) {
   return exclusive(root2, id, async (dir) => {
-    const folder = join24(dir, "versions");
-    const objects = join24(folder, "objects");
+    const folder = join25(dir, "versions");
+    const objects = join25(folder, "objects");
     await exists(folder);
     await exists(objects);
-    await mkdir18(objects, { recursive: true });
+    await mkdir20(objects, { recursive: true });
     const load = async (key) => {
       if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key)) throw new Error("\u9700\u8981\u5386\u53F2\u7248\u672C ID");
-      const file = join24(folder, key + ".json");
+      const file = join25(folder, key + ".json");
       await exists(file);
-      const v = JSON.parse(await readFile21(file, "utf8"));
+      const v = JSON.parse(await readFile22(file, "utf8"));
       if (v.project.id !== id || v.info.id !== key) throw new Error("\u7248\u672C\u4E0D\u5C5E\u4E8E\u5F53\u524D\u5DE5\u7A0B");
       return v;
     };
@@ -24543,12 +24704,12 @@ function versions(root2, id, args) {
       const info = { id: randomUUID(), name: name.trim(), note: String(note2 ?? ""), createdAt: (/* @__PURE__ */ new Date()).toISOString() };
       const snapshot = await capture(dir, state, true);
       if (!same(state, await committed(root2, id))) throw new Error("\u5DE5\u7A0B\u5DF2\u53D1\u751F\u53D8\u5316\uFF0C\u8BF7\u91CD\u8BD5");
-      await atomicWriteJson(join24(folder, info.id + ".json"), { info, ...snapshot });
+      await atomicWriteJson(join25(folder, info.id + ".json"), { info, ...snapshot });
       return info;
     };
     if (args.mode === "snapshots") {
       const history = [];
-      for (const file of await readdir9(folder)) if (file.endsWith(".json")) history.push((await load(file.slice(0, -5))).info);
+      for (const file of await readdir11(folder)) if (file.endsWith(".json")) history.push((await load(file.slice(0, -5))).info);
       return { history: history.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
     }
     if (args.mode === "snapshot") return { saved: await save(await committed(root2, id), args.name, args.note) };
@@ -24564,43 +24725,43 @@ function versions(root2, id, args) {
       for (const [file, key] of Object.entries(target.files)) {
         const path6 = await checkedPath(dir, file);
         if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("\u5386\u53F2\u6587\u4EF6\u8BB0\u5F55\u635F\u574F");
-        const src = join24(objects, key);
+        const src = join25(objects, key);
         if (!await exists(src) || await hash(src) !== key) throw new Error("\u5386\u53F2\u7D20\u6750\u7F3A\u5931\u6216\u635F\u574F " + file);
         if (await exists(path6) && await hash(path6) === key) continue;
         const tmp = path6 + "." + randomUUID();
         pending.push({ path: path6, tmp, old: tmp + ".old" });
-        await mkdir18(dirname17(path6), { recursive: true });
-        await copyFile5(src, tmp);
+        await mkdir20(dirname17(path6), { recursive: true });
+        await copyFile6(src, tmp);
       }
       const before = await committed(root2, id);
       const backup = await save(before, "\u6062\u590D\u524D \xB7 " + target.info.name, "\u81EA\u52A8\u4FDD\u5B58");
       try {
         for (const p of pending) {
           if (await exists(p.path)) {
-            await rename12(p.path, p.old);
+            await rename14(p.path, p.old);
             p.moved = true;
           }
-          await rename12(p.tmp, p.path);
+          await rename14(p.tmp, p.path);
           p.replaced = true;
         }
         await writeMaterialIndex(root2, id, target.index);
         await saveProject(root2, { ...target.project, arrangementRevision: randomUUID() }, { by: "agent", note: "\u6062\u590D " + target.info.name });
       } catch (error) {
         for (const p of pending.reverse()) {
-          if (p.replaced) await rm10(p.path, { force: true });
-          if (p.moved) await rename12(p.old, p.path);
+          if (p.replaced) await rm12(p.path, { force: true });
+          if (p.moved) await rename14(p.old, p.path);
         }
         await writeMaterialIndex(root2, id, before.index);
         throw error;
       }
-      for (const p of pending) if (p.moved) await rm10(p.old, { force: true });
+      for (const p of pending) if (p.moved) await rm12(p.old, { force: true });
       return { restored: target.info, backup };
     } finally {
-      for (const p of pending) await rm10(p.tmp, { force: true });
+      for (const p of pending) await rm12(p.tmp, { force: true });
     }
   });
 }
-var active, exists, same, fields;
+var active2, exists, same, fields;
 var init_versions = __esm({
   "src/project/versions.js"() {
     init_paths();
@@ -24609,7 +24770,7 @@ var init_versions = __esm({
     init_schema();
     init_score2();
     init_parts();
-    active = /* @__PURE__ */ new Set();
+    active2 = /* @__PURE__ */ new Set();
     exists = async (path6) => {
       try {
         if ((await lstat(path6)).isSymbolicLink()) throw new Error("\u4E0D\u652F\u6301\u94FE\u63A5\u6587\u4EF6");
@@ -24656,9 +24817,9 @@ __export(music_exports, {
   selectSources: () => selectSources,
   vst3NoteEvents: () => vst3NoteEvents
 });
-import { existsSync as existsSync18 } from "node:fs";
-import { readFile as readFile22, rm as rm11 } from "node:fs/promises";
-import { basename as basename18, join as join25 } from "node:path";
+import { existsSync as existsSync19 } from "node:fs";
+import { readFile as readFile23, rm as rm13 } from "node:fs/promises";
+import { basename as basename19, join as join26 } from "node:path";
 function describeTracks(tracks) {
   return tracks.map((track) => {
     const kind = track.sourceKind === "vst3" ? " (vst3)" : "";
@@ -24744,7 +24905,7 @@ async function selectSources(compiled, { catalog = null, fonts = null, workspace
     }
     const explicit = vst3ById.get(source);
     if (explicit) {
-      if (!existsSync18(explicit.plugin)) {
+      if (!existsSync19(explicit.plugin)) {
         track.vst3 = null;
         track.vst3Fallback = true;
         track.source = "auto";
@@ -24822,11 +24983,11 @@ async function renderVst3TrackStem(track, { manager, sampleRate, durationSec, wo
   });
   let channels;
   try {
-    const wav = parseWav(await readFile22(out));
+    const wav = parseWav(await readFile23(out));
     channels = conformChannels(wav.channels, 2);
     if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   } finally {
-    await rm11(out, { force: true });
+    await rm13(out, { force: true });
   }
   channels = padOrTrim(channels, Math.ceil(durationSec * sampleRate));
   return {
@@ -24964,7 +25125,7 @@ var init_music = __esm({
           }
         },
         render: textRenderer((args, value) => {
-          const fonts = value.fonts?.length ? value.fonts.map((font) => `${font.id}@+${font.offset} (${font.file})`).join(", ") : basename18(value.font ?? "");
+          const fonts = value.fonts?.length ? value.fonts.map((font) => `${font.id}@+${font.offset} (${font.file})`).join(", ") : basename19(value.font ?? "");
           const vst3 = value.vst3?.length ? value.vst3.map((entry) => `${entry.id} (${entry.name})`).join(", ") : "";
           const lines = [
             `Rendered ${value.durationSec.toFixed(2)}s @ ${value.sampleRate} Hz \u2192 ${value.file}`,
@@ -25012,7 +25173,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
           const resolved = await resolveConfiguredDefault(config.music.font, { workspaceRoot });
           fontPath = resolved.path;
           if (resolved.stale) {
-            defaultNote = `the saved default sound source "${resolved.configured}" is no longer installed; used ${basename18(resolved.path)} instead \u2014 pick another default with anyaudio_sources action "use"`;
+            defaultNote = `the saved default sound source "${resolved.configured}" is no longer installed; used ${basename19(resolved.path)} instead \u2014 pick another default with anyaudio_sources action "use"`;
           }
         }
         const plan = await planFonts(mixed ? sf2Compiled : compiled, { workspaceRoot, fontPath });
@@ -25052,7 +25213,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
         const usedStemNames = /* @__PURE__ */ new Set();
         const gain = exec?.stemGain ?? (Number.isFinite(rendered.appliedGain) ? rendered.appliedGain : 1);
         performance.gain = gain;
-        const base = scratchPath(workspaceRoot, `stem-${nowStamp()}`);
+        const base2 = scratchPath(workspaceRoot, `stem-${nowStamp()}`);
         const projectRel = relativeToWorkspace(workspaceRoot, projectDir(workspaceRoot, projectId));
         const { levels } = await eachTrackStem(compiled, {
           gain,
@@ -25081,7 +25242,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
             let stemName = safeName2;
             for (let suffix = 2; usedStemNames.has(stemName); suffix++) stemName = `${safeName2}-${suffix}`;
             usedStemNames.add(stemName);
-            const stemPath = `${base}-${stemName}.wav`;
+            const stemPath = `${base2}-${stemName}.wav`;
             try {
               await writeWavFile(stemPath, channels, sampleRate);
               const attached2 = await attachMaterialFile(workspaceRoot, projectId, stemPath, {
@@ -25102,7 +25263,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
               stemFiles.push(attached2);
               stems.push(`${projectRel}/${attached2.file}`.replace(/\\/g, "/"));
             } finally {
-              await rm11(stemPath, { force: true });
+              await rm13(stemPath, { force: true });
             }
           } : null
         });
@@ -25124,8 +25285,8 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
           requested: args.output,
           stagedPath: written.path
         }));
-        await rm11(written.path, { force: true });
-        const primary = delivered ?? (attached[0]?.file ? join25(projectDir(workspaceRoot, projectId), attached[0].file) : null);
+        await rm13(written.path, { force: true });
+        const primary = delivered ?? (attached[0]?.file ? join26(projectDir(workspaceRoot, projectId), attached[0].file) : null);
         const writtenNames = attached.map((entry) => entry.trackName);
         let scoreAudit = null;
         if (attached.length) {
@@ -25212,8 +25373,8 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
           attached,
           stemFiles: attached.map((entry) => ({
             materialId: entry.materialId,
-            file: relativeToWorkspace(workspaceRoot, join25(projectDir(workspaceRoot, projectId), entry.file)).replace(/\\/g, "/"),
-            absolutePath: join25(projectDir(workspaceRoot, projectId), entry.file),
+            file: relativeToWorkspace(workspaceRoot, join26(projectDir(workspaceRoot, projectId), entry.file)).replace(/\\/g, "/"),
+            absolutePath: join26(projectDir(workspaceRoot, projectId), entry.file),
             trackId: entry.trackId,
             trackName: entry.trackName,
             clipId: entry.clipId,
@@ -25231,23 +25392,84 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
   }
 });
 
+// src/project/svc-segments.js
+function segmentCuts(channels, rate, phrases = []) {
+  const frames = channels[0].length;
+  const cuts = [0];
+  const hop = Math.round(rate * 0.02);
+  const anchors = (phrases ?? []).flatMap((p) => [p.materialStart, p.materialEnd]).filter(Number.isFinite).map((t) => Math.round(t * rate));
+  function cost(at, target) {
+    let energy = 0;
+    for (const c of channels) {
+      for (let i = at - 2 * hop; i < at + 2 * hop; i += 4) energy += c[i] * c[i];
+    }
+    return Math.log(1e-7 + energy / (hop * channels.length)) + Math.abs(at - target) / rate * 0.3;
+  }
+  while (frames - cuts.at(-1) > 21 * rate) {
+    const start = cuts.at(-1);
+    const target = start + 17 * rate;
+    const end = Math.min(start + 20 * rate, frames - 6 * rate);
+    const candidates = anchors.filter((i) => i >= start + 12 * rate && i <= end);
+    if (!candidates.length) {
+      for (let i = start + 14 * rate; i <= end; i += hop) candidates.push(i);
+    }
+    let best = Infinity, cut2 = target;
+    for (const i of candidates) {
+      const value = cost(i, target);
+      if (value < best) {
+        best = value;
+        cut2 = i;
+      }
+    }
+    cuts.push(cut2);
+  }
+  return [...cuts, frames];
+}
+function validCuts(cuts, frames, rate) {
+  return Array.isArray(cuts) && cuts.length >= 2 && cuts[0] === 0 && cuts.at(-1) === frames && cuts.every((n, i) => Number.isSafeInteger(n) && (!i || n - cuts[i - 1] >= Math.min(frames, rate * 5) && n - cuts[i - 1] <= rate * 30));
+}
+function segmentJobs(cuts, spans2, rate) {
+  const frames = cuts.at(-1), half = Math.round(rate * 0.02);
+  const jobs = [];
+  for (let i = 1; i < cuts.length; i++) {
+    const start = Math.max(0, cuts[i - 1] - half), end = Math.min(frames, cuts[i] + half);
+    if (!spans2.some((s) => s.start < end && s.end > start)) continue;
+    jobs.push({ start, end, left: Math.max(0, cuts[i - 1] - rate), right: Math.min(frames, cuts[i] + rate), fade: start ? half * 2 : 0 });
+  }
+  return jobs;
+}
+function joinSegment(dest, take, { start, end, left, fade }) {
+  for (let k2 = 0; k2 < dest.length; k2++) {
+    const channel = dest[k2], part = take[k2];
+    channel.set(part.subarray(start - left + fade, end - left), start + fade);
+    for (let j = 0; j < fade; j++) {
+      const weight = (1 - Math.cos(Math.PI * j / fade)) / 2;
+      channel[start + j] += (part[start - left + j] - channel[start + j]) * weight;
+    }
+  }
+}
+var init_svc_segments = __esm({
+  "src/project/svc-segments.js"() {
+  }
+});
+
 // src/audio/singing-process.js
 import { spawn as spawn10 } from "node:child_process";
-import { existsSync as existsSync19, statSync as statSync6 } from "node:fs";
-import { dirname as dirname19, isAbsolute as isAbsolute11, join as join27, resolve as resolve19 } from "node:path";
-import { fileURLToPath as fileURLToPath4 } from "node:url";
+import { existsSync as existsSync20, statSync as statSync6 } from "node:fs";
+import { dirname as dirname19, isAbsolute as isAbsolute12, join as join28, resolve as resolve20 } from "node:path";
+import { fileURLToPath as fileURLToPath5 } from "node:url";
 function envPath2(name) {
   const value = process.env[name];
-  return value && value.trim() ? resolve19(value.trim()) : null;
+  return value && value.trim() ? resolve20(value.trim()) : null;
 }
 function resolveSingingConfig(options = {}) {
   const injected = Boolean(options.command || options.args);
   const root2 = envPath2("ANYAUDIO_SINGING_DIR") ?? storagePath("singing");
   const requestedBank = options.voicebank ?? (process.env.ANYAUDIO_SINGING_VOICEBANK || DEFAULT_VOICEBANK);
-  const bareName = !isAbsolute11(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
-  const voicebank = bareName ? join27(root2, "voicebank", requestedBank) : resolve19(requestedBank);
+  const bareName = !isAbsolute12(requestedBank) && !requestedBank.includes("/") && !requestedBank.includes("\\");
+  const voicebank = bareName ? join28(root2, "voicebank", requestedBank) : resolve20(requestedBank);
   const worker = options.worker ?? envPath2("ANYAUDIO_SINGING_WORKER") ?? DEFAULT_WORKER3;
-  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join27(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
+  const python = options.python ?? envPath2("ANYAUDIO_SINGING_PYTHON") ?? join28(root2, "runtime", process.platform === "win32" ? "python.exe" : "python");
   const device = ["auto", "cpu", "cuda"].includes(options.device) ? options.device : "auto";
   const idleSec = Number.isFinite(Number(options.idleSec)) ? Number(options.idleSec) : DEFAULT_IDLE_SEC2;
   const idleMs = Math.max(100, Number.isFinite(Number(options.idleMs)) ? Number(options.idleMs) : idleSec * 1e3);
@@ -25269,20 +25491,20 @@ function resolveSingingConfig(options = {}) {
 }
 function validateConfig2(config) {
   if (config.injected) return;
-  const looksLikePath3 = isAbsolute11(config.command) || config.command.includes("/") || config.command.includes("\\");
-  if (looksLikePath3 && !existsSync19(config.command)) {
+  const looksLikePath3 = isAbsolute12(config.command) || config.command.includes("/") || config.command.includes("\\");
+  if (looksLikePath3 && !existsSync20(config.command)) {
     throw new SingingProcessError(
       `Singing runtime not found: ${config.command}. Install the singing engine first (Settings \u2192 AnyAudio \u2192 Singing).`,
       { code: "ENV_MISSING" }
     );
   }
-  if (!existsSync19(config.voicebank) || !statSync6(config.voicebank).isDirectory()) {
+  if (!existsSync20(config.voicebank) || !statSync6(config.voicebank).isDirectory()) {
     throw new SingingProcessError(
       `Voicebank not found: ${config.voicebank}. Install a voicebank in Settings \u2192 AnyAudio \u2192 Singing first.`,
       { code: "VOICEBANK_MISSING" }
     );
   }
-  if (!existsSync19(config.worker)) {
+  if (!existsSync20(config.worker)) {
     throw new SingingProcessError(`Singing worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
   }
 }
@@ -25298,8 +25520,8 @@ var init_singing_process = __esm({
     READY_TIMEOUT_MS2 = 12e4;
     SING_TIMEOUT_MS = 6e5;
     STDIO2 = ["pipe", "pipe", "inherit"];
-    here3 = dirname19(fileURLToPath4(import.meta.url));
-    DEFAULT_WORKER3 = resolve19(here3, "..", "..", "engine", "worker.py");
+    here3 = dirname19(fileURLToPath5(import.meta.url));
+    DEFAULT_WORKER3 = resolve20(here3, "..", "..", "engine", "worker.py");
     SingingProcessError = class extends Error {
       constructor(message, { code = "SINGING_ERROR", kind = "infer" } = {}) {
         super(message);
@@ -25346,7 +25568,9 @@ var init_singing_process = __esm({
       sing(task, call = {}) {
         return this._enqueue(async () => {
           const config = this._configFor(call);
-          if (!task || !Array.isArray(task.notes) || task.notes.length === 0) {
+          if (this.base.conversion) {
+            if (!task?.input || !task?.model) throw new SingingProcessError("\u7F3A\u5C11\u6362\u58F0\u8F93\u5165\u6216\u58F0\u7EBF");
+          } else if (!task || !Array.isArray(task.notes) || task.notes.length === 0) {
             throw new SingingProcessError(
               "notes must be a non-empty array of [startSec, durSec, midi|null, lyric]",
               { code: "BAD_NOTES", kind: "param" }
@@ -25421,7 +25645,7 @@ var init_singing_process = __esm({
           }
           let child;
           try {
-            child = spawn10(config.command, config.args, { stdio: STDIO2, windowsHide: true });
+            child = spawn10(config.command, config.args, { stdio: STDIO2, windowsHide: true, cwd: this.base.cwd, env: this.base.env });
           } catch (err) {
             rejectStart(new SingingProcessError(`Cannot spawn singing worker: ${err.message}`, { code: "SPAWN_FAILED" }));
             return;
@@ -25616,6 +25840,450 @@ var init_singing_process = __esm({
   }
 });
 
+// src/project/score-render.js
+import { mkdir as mkdir22, readFile as readFile24, rm as rm15, writeFile as writeFile17 } from "node:fs/promises";
+import { join as join29 } from "node:path";
+async function writePreviewWav(workspaceRoot, projectId, previewId, buffer) {
+  const dir = join29(projectDir(workspaceRoot, projectId), ".resing");
+  await mkdir22(dir, { recursive: true });
+  const path6 = join29(dir, `${previewId}.wav`);
+  await writeFile17(path6, buffer);
+  return path6;
+}
+async function removePreviewWav(workspaceRoot, projectId, previewId) {
+  await rm15(join29(projectDir(workspaceRoot, projectId), ".resing", `${previewId}.wav`), { force: true });
+}
+var lifecycle;
+var init_score_render = __esm({
+  "src/project/score-render.js"() {
+    init_wav();
+    init_singing_process();
+    init_paths();
+    init_score2();
+    lifecycle = Promise.resolve();
+  }
+});
+
+// src/audio/svc-process.js
+import { join as join30, relative as relative5 } from "node:path";
+async function withSvcTake(render) {
+  if (managing) throw Error("\u6B63\u5728\u7BA1\u7406\u6362\u58F0\u8D44\u6E90\uFF0C\u8BF7\u5B8C\u6210\u540E\u91CD\u8BD5");
+  takes++;
+  try {
+    return await render();
+  } finally {
+    takes--;
+  }
+}
+function exclusive2(fn) {
+  const result = queue.then(fn, fn);
+  queue = result.catch(() => {
+  });
+  return result;
+}
+function convertVocal({ runtime, device, voice, settings, input, out, signal }) {
+  return exclusive2(async () => {
+    signal?.throwIfAborted();
+    if (!runtime) throw Error("\u8BF7\u5728\u5531\u6B4C\u8BBE\u7F6E\u4E2D\u5B89\u88C5\u6B4C\u58F0\u8F6C\u6362\u73AF\u5883");
+    const { python, cwd } = runtime;
+    const folder = join30(svcRoot(), "voices", voice.id);
+    const model = join30(folder, "voice.pth");
+    const index = join30(folder, "voice.index");
+    if (!/^[a-f0-9]{64}$/.test(voice.id) || await sha256File2(model) !== voice.id || voice.index && await sha256File2(index) !== voice.index) {
+      throw Error("\u58F0\u7EBF\u6587\u4EF6\u5DF2\u6539\u53D8\uFF0C\u8BF7\u91CD\u65B0\u5BFC\u5165");
+    }
+    if (!current || current.python !== python || current.device !== device) {
+      await current?.worker.stop();
+      const worker = createSingingProcess({
+        command: python,
+        args: ["-I", svcWorker, "serve", device],
+        cwd,
+        env: svcEnv(cwd),
+        conversion: true,
+        device,
+        singTimeoutMs: 30 * 60 * 1e3
+      });
+      current = { python, device, worker };
+    }
+    signal?.throwIfAborted();
+    return current.worker.sing({ input, out, model, index: voice.index ? relative5(cwd, index) : "", settings });
+  });
+}
+var takes, managing, current, queue;
+var init_svc_process = __esm({
+  "src/audio/svc-process.js"() {
+    init_singing_install();
+    init_singing_process();
+    init_svc_install();
+    takes = 0;
+    managing = false;
+    queue = Promise.resolve();
+  }
+});
+
+// src/project/svc-regions.js
+function checkSpan(start, end, frames) {
+  if (!Number.isSafeInteger(frames) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > frames) {
+    throw new RangeError("\u6362\u58F0\u9009\u533A\u5FC5\u987B\u5728\u4EBA\u58F0\u8303\u56F4\u5185\uFF0C\u4E14\u7ED3\u675F\u4F4D\u7F6E\u665A\u4E8E\u8D77\u70B9");
+  }
+}
+function sameSettings(a, b) {
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+function append(list, start, end, settings) {
+  if (start >= end || !Object.keys(settings).length) return;
+  const last = list.at(-1);
+  if (last && last.end === start && sameSettings(last.settings, settings)) {
+    last.end = end;
+  } else {
+    list.push({ start, end, settings: { ...settings } });
+  }
+}
+function editSvcRegions(regions, frames, { start, end }, patch) {
+  checkSpan(start, end, frames);
+  const result = [];
+  let pos = 0;
+  function visit(left, right, settings) {
+    if (right <= start || left >= end) return append(result, left, right, settings);
+    append(result, left, start, settings);
+    if (patch !== null) {
+      const next = { ...settings, ...patch };
+      for (const key of Object.keys(next)) if (next[key] === null) delete next[key];
+      append(result, Math.max(left, start), Math.min(right, end), next);
+    }
+    append(result, end, right, settings);
+  }
+  for (const region of regions) {
+    checkSpan(region.start, region.end, frames);
+    if (region.start < pos) throw new RangeError("\u6362\u58F0\u533A\u57DF\u91CD\u53E0\u6216\u987A\u5E8F\u9519\u8BEF");
+    visit(pos, region.start, {});
+    visit(region.start, region.end, region.settings);
+    pos = region.end;
+  }
+  visit(pos, frames, {});
+  return result;
+}
+function spliceSvcChannel(base2, converted, { start, end }, fadeFrames, out = base2.slice()) {
+  checkSpan(start, end, base2.length);
+  if (converted.length !== base2.length) throw new RangeError("\u6362\u58F0\u7ED3\u679C\u4E0E\u539F\u97F3\u9891\u672A\u5BF9\u9F50");
+  if (!Number.isSafeInteger(fadeFrames) || fadeFrames < 0) throw new RangeError("\u65E0\u6548\u7684\u8FC7\u6E21\u957F\u5EA6");
+  const fade = Math.min(fadeFrames, Math.floor((end - start - 1) / 2));
+  for (let i = start; i < end; i++) {
+    if (!Number.isFinite(converted[i])) throw new Error("\u6362\u58F0\u7ED3\u679C\u4E2D\u5B58\u5728\u65E0\u6548\u91C7\u6837");
+    const distance = Math.min(start ? i - start : Infinity, end < base2.length ? end - 1 - i : Infinity);
+    const weight = distance < fade ? (1 - Math.cos(Math.PI * distance / fade)) / 2 : 1;
+    out[i] = weight === 1 ? converted[i] : base2[i] + weight * (converted[i] - base2[i]);
+  }
+  return out;
+}
+var init_svc_regions = __esm({
+  "src/project/svc-regions.js"() {
+  }
+});
+
+// src/project/svc.js
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { mkdtemp as mkdtemp7, mkdir as mkdir23, readdir as readdir12, lstat as lstat2, rm as rm16, rmdir, writeFile as writeFile18 } from "node:fs/promises";
+import { join as join31 } from "node:path";
+function resolveVoice(voices, value) {
+  const found = voices.filter((v) => v.id === value || v.name === value || v.preset && v.preset === value);
+  if (found.length !== 1 || !found[0].available) throw Error("\u58F0\u7EBF\u7F3A\u5931\u6216\u540D\u79F0\u91CD\u590D\uFF0C\u8BF7\u5728\u5531\u6B4C\u8BBE\u7F6E\u4E2D\u68C0\u67E5\u540E\u6307\u5B9A\u58F0\u7EBF\u7F16\u53F7");
+  return found[0];
+}
+function patchOf(raw, voices) {
+  if (raw === null) return null;
+  if (!raw || Array.isArray(raw) || typeof raw !== "object") throw Error("\u8BF7\u6307\u5B9A\u8F6C\u6362\u8BBE\u7F6E");
+  const patch = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "voice") patch.voice = value === null || !voices ? value : resolveVoice(voices, value).id;
+    else {
+      if (!Object.hasOwn(ranges, key)) throw Error("\u672A\u77E5\u6362\u58F0\u8BBE\u7F6E " + key);
+      const [min, max] = ranges[key];
+      if (value !== null && (!Number.isFinite(value) || value < min || value > max || key === "pitch" && !Number.isInteger(value))) throw Error(key + " \u5E94\u5728 " + min + " \u5230 " + max + " \u4E4B\u95F4");
+      patch[key] = value;
+    }
+  }
+  return patch;
+}
+function planChanges(old, frames, edits, voices) {
+  if (!Array.isArray(edits) || !edits.length || edits.length > 100) throw Error("\u8BF7\u63D0\u4EA4 1 \u81F3 100 \u9879\u6362\u58F0\u8C03\u6574");
+  let settings = patchOf(old?.settings ?? {});
+  let regions = editSvcRegions(
+    (old?.regions ?? []).map((r) => ({ ...r, settings: patchOf(r.settings) })),
+    frames,
+    { start: 0, end: frames },
+    {}
+  );
+  const changes = [];
+  for (const edit of edits) {
+    const patch = patchOf(edit.settings, voices);
+    if (edit.fromSec == null && edit.toSec == null) {
+      if (patch === null) throw Error("\u6574\u6BB5\u91CD\u7F6E\u9700\u8981\u6307\u5B9A\u58F0\u7EBF");
+      if (edit.reset) {
+        settings = {};
+        regions = [];
+      }
+      settings = { ...settings, ...patch };
+      for (const key of Object.keys(settings)) if (settings[key] === null) delete settings[key];
+      changes.push({ start: 0, end: frames });
+    } else {
+      if (![edit.fromSec, edit.toSec].every(Number.isFinite)) throw Error("\u8BF7\u6307\u5B9A\u9009\u533A\u8D77\u6B62\u79D2\u6570");
+      const span = { start: toFrame(edit.fromSec), end: toFrame(edit.toSec) };
+      regions = editSvcRegions(regions, frames, span, patch);
+      changes.push(span);
+    }
+  }
+  if (!settings.voice) throw Error("\u8BF7\u5148\u9009\u62E9\u6574\u6BB5\u7684\u76EE\u6807\u58F0\u7EBF");
+  const cuts = /* @__PURE__ */ new Set([0, frames]);
+  for (const span of [...regions, ...changes]) {
+    cuts.add(span.start);
+    cuts.add(span.end);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const groups = /* @__PURE__ */ new Map();
+  const main = resolveVoice(voices, settings.voice);
+  const versions2 = { [main.id]: { name: main.name, index: main.index ?? null } };
+  for (let i = 1; i < points.length; i++) {
+    const start = points[i - 1], end = points[i];
+    const local = regions.find((r) => r.start <= start && start < r.end);
+    const merged = { ...settings, ...local?.settings };
+    const voice = resolveVoice(voices, merged.voice);
+    versions2[voice.id] = { name: voice.name, index: voice.index ?? null };
+    if (old?.versions?.[voice.id] && (old.versions[voice.id].index ?? null) !== versions2[voice.id].index) throw Error("\u58F0\u7EBF\u914D\u5957\u7D22\u5F15\u5DF2\u66F4\u6362\uFF0C\u8BF7\u6062\u590D\u539F\u7248\u672C");
+    if (old && !changes.some((r) => r.start <= start && start < r.end)) continue;
+    const effective = { ...base, ...voice.defaults, ...merged };
+    if (!voice.index && effective.retrieval) throw Error("\u6B64\u58F0\u7EBF\u6CA1\u6709\u7D22\u5F15\uFF0C\u8BF7\u5C06\u68C0\u7D22\u6BD4\u4F8B\u8BBE\u4E3A\u96F6");
+    const key = JSON.stringify(effective);
+    if (!groups.has(key)) groups.set(key, { voice, settings: effective, spans: [] });
+    const spans2 = groups.get(key).spans;
+    if (spans2.at(-1)?.end === start) spans2.at(-1).end = end;
+    else spans2.push({ start, end });
+  }
+  if (groups.size > 24) throw Error("\u4E00\u6B21\u9700\u751F\u6210\u7684\u4E0D\u540C\u7248\u672C\u8FC7\u591A\uFF0C\u8BF7\u51CF\u5C11\u540C\u65F6\u8C03\u6574\u7684\u533A\u57DF");
+  return { settings, regions, versions: versions2, groups };
+}
+function previewFor(root2, projectId, token2) {
+  const p = previews.get(token2);
+  if (!p || p.root !== root2 || p.projectId !== projectId) throw Error("\u6362\u58F0\u8BD5\u542C\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u8BD5\u542C");
+  return p;
+}
+async function discardSvc(root2, projectId, token2) {
+  const p = previewFor(root2, projectId, token2);
+  clearTimeout(p.timer);
+  previews.delete(token2);
+  await removePreviewWav(root2, projectId, token2);
+}
+async function cleanAbandonedTakes(work) {
+  const cutoff = Date.now() - 864e5;
+  for (const entry of await readdir12(work, { withFileTypes: true })) {
+    const path6 = join31(work, entry.name);
+    if (entry.isFile() && /^svc_[a-f0-9-]{36}\.wav$/.test(entry.name)) {
+      if (!previews.has(entry.name.slice(0, -4)) && (await lstat2(path6)).mtimeMs < cutoff) await rm16(path6);
+    } else if (entry.isDirectory() && /^svc-[a-zA-Z0-9]{6}$/.test(entry.name) && (await lstat2(path6)).mtimeMs < cutoff) {
+      for (const name of ["part.wav", "out.wav"]) {
+        const file = join31(path6, name);
+        const stat19 = await lstat2(file).catch(() => null);
+        if (stat19?.isFile() && stat19.mtimeMs < cutoff) await rm16(file);
+      }
+      await rmdir(path6).catch(() => {
+      });
+    }
+  }
+}
+function previewSvc(root2, projectId, request, services = {}) {
+  return withSvcTake(() => renderPreview(root2, projectId, request, services));
+}
+async function renderPreview(root2, projectId, request, services) {
+  const index = await readMaterialIndex(root2, projectId);
+  const material = findMaterial(index, request.materialId);
+  if (!material) throw Error("\u8BF7\u6307\u5B9A\u5DE5\u7A0B\u4E2D\u5DF2\u5BFC\u5165\u7684\u4EBA\u58F0\u7D20\u6750");
+  const old = material.source?.svc;
+  const original = old?.original ?? material.id;
+  if (!findMaterial(index, original)) throw Error("\u627E\u4E0D\u5230\u6362\u58F0\u6240\u9700\u7684\u539F\u59CB\u4EBA\u58F0");
+  const input = await materialPath(root2, projectId, original);
+  const state = await (services.status ?? svcStatus)();
+  const device = request.device ?? state.device;
+  if (!["auto", "cpu", "cuda"].includes(device)) throw Error("\u672A\u77E5\u6362\u58F0\u8BBE\u5907");
+  const frames = toFrame(material.durationSec);
+  if (frames < IMPORT_SAMPLE_RATE / 10 || frames > IMPORT_SAMPLE_RATE * LIMITS.durationSec) throw Error("\u8BF7\u4F7F\u7528 0.1 \u79D2\u81F3 15 \u5206\u949F\u7684\u4EBA\u58F0\u7D20\u6750");
+  const prior = previews.get(request.previous);
+  const reuse2 = prior && !prior.busy && prior.root === root2 && prior.projectId === projectId && prior.materialId === material.id && prior.svc.device === device && Array.isArray(request.edits) && request.edits.length <= 100 && isDeepStrictEqual(prior.edits, request.edits.slice(0, prior.edits.length)) && request.edits.length >= prior.edits.length;
+  const baseline = reuse2 ? prior.svc : old;
+  const delta = reuse2 ? request.edits.slice(prior.edits.length) : request.edits;
+  const { settings, regions, versions: versions2, groups } = planChanges(
+    baseline,
+    frames,
+    reuse2 && !delta.length ? [{ settings: {} }] : delta,
+    state.voices
+  );
+  if (baseline && baseline.device === device && isDeepStrictEqual(baseline.settings, settings) && isDeepStrictEqual(baseline.regions, regions) && isDeepStrictEqual(baseline.versions, versions2)) groups.clear();
+  const work = join31(projectDir(root2, projectId), ".resing");
+  await mkdir23(work, { recursive: true });
+  await cleanAbandonedTakes(work).catch(() => {
+  });
+  const dir = await mkdtemp7(join31(work, "svc-"));
+  const token2 = "svc_" + randomUUID2();
+  try {
+    let channels = baseline ? (await readWavChannels(reuse2 ? prior.file : await materialPath(root2, projectId, material.id))).channels : null;
+    let actualDevice = device;
+    let cuts = baseline?.cuts;
+    const savedCuts = validCuts(cuts, frames, IMPORT_SAMPLE_RATE);
+    const needsParts = savedCuts ? cuts.length > 2 : frames > 21 * IMPORT_SAMPLE_RATE;
+    const raw = needsParts && (groups.size || !savedCuts) ? padOrTrim((await readWavChannels(input)).channels, frames) : null;
+    if (!savedCuts) {
+      const score = raw && await resolveMaterialScore(projectDir(root2, projectId), findMaterial(index, original));
+      cuts = raw ? segmentCuts(raw, IMPORT_SAMPLE_RATE, score.score?.phrases) : [0, frames];
+    }
+    const plan = [...groups.values()].map((group, i) => ({
+      group,
+      jobs: segmentJobs(cuts, !channels && i === 0 ? [{ start: 0, end: frames }] : group.spans, IMPORT_SAMPLE_RATE)
+    }));
+    const total = plan.reduce((n, p) => n + p.jobs.length, 0);
+    let completed = 0;
+    for (const { group, jobs } of plan) {
+      const aligned = [new Float32Array(frames), new Float32Array(frames)];
+      for (const job of jobs) {
+        services.signal?.throwIfAborted();
+        services.progress?.({ completed, total });
+        const out = join31(dir, "out.wav"), slice = join31(dir, "part.wav");
+        const size = job.right - job.left;
+        if (size !== frames) {
+          await writeFile18(slice, encodeWav({
+            sampleRate: IMPORT_SAMPLE_RATE,
+            bitDepth: 32,
+            channels: raw.map((c) => c.subarray(job.left, job.right))
+          }));
+        }
+        const info = await (services.convert ?? convertVocal)({
+          ...group,
+          device,
+          runtime: state.runtime,
+          signal: services.signal,
+          input: size === frames ? input : slice,
+          out
+        });
+        services.signal?.throwIfAborted();
+        actualDevice = info.device;
+        const take = await readWavChannels(out);
+        if (Math.abs(take.channels[0].length - size) > IMPORT_SAMPLE_RATE * 0.15) throw Error("\u6362\u58F0\u65F6\u957F\u5F02\u5E38\uFF0C\u5DF2\u4FDD\u7559\u539F\u7D20\u6750");
+        joinSegment(aligned, padOrTrim(take.channels, size), job);
+        await rm16(out, { force: true });
+        completed++;
+      }
+      if (!channels) {
+        channels = aligned;
+        continue;
+      }
+      for (const span of group.spans) {
+        channels.forEach((c, i) => spliceSvcChannel(c, aligned[i], span, Math.round(IMPORT_SAMPLE_RATE * 0.012), c));
+      }
+    }
+    const svc = { original, settings, regions, versions: versions2, device, rate: IMPORT_SAMPLE_RATE, cuts };
+    const file = await writePreviewWav(root2, projectId, token2, encodeWav({ sampleRate: IMPORT_SAMPLE_RATE, channels, bitDepth: 32 }));
+    const timer = setTimeout(() => discardSvc(root2, projectId, token2).catch(() => {
+    }), 30 * 60 * 1e3);
+    timer.unref?.();
+    previews.set(token2, { root: root2, projectId, materialId: material.id, file, svc, timer, edits: request.edits });
+    return { ok: true, token: token2, svc, peaks: computePeaks(channels, frames / IMPORT_SAMPLE_RATE), device: actualDevice, durationSec: frames / IMPORT_SAMPLE_RATE };
+  } finally {
+    await rm16(dir, { recursive: true, force: true });
+  }
+}
+async function applySvc(root2, projectId, token2, materialId) {
+  const p = previewFor(root2, projectId, token2);
+  if (p.materialId !== materialId || p.busy) throw Error("\u8BD5\u542C\u7D20\u6750\u5DF2\u6539\u53D8\u6216\u6B63\u5728\u5E94\u7528");
+  p.busy = true;
+  try {
+    await materialPath(root2, projectId, p.svc.original);
+    const label = p.svc.versions[p.svc.settings.voice].name;
+    const { material } = await importGeneratedMaterial(root2, projectId, {
+      sourcePath: p.file,
+      kind: "sing",
+      tool: "anyaudio_sing",
+      label,
+      svc: p.svc,
+      snapshotKind: "svc",
+      snapshot: p.svc
+    });
+    await discardSvc(root2, projectId, token2).catch(() => {
+    });
+    return material;
+  } finally {
+    p.busy = false;
+  }
+}
+async function runSvcTool(root2, projectId, args) {
+  if (args.notes || args.earsJob || args.voicebank || args.lyricEdits) throw Error("\u6362\u58F0\u8BF7\u4F7F\u7528\u5DF2\u6709\u7684\u4EBA\u58F0\u7D20\u6750\uFF0C\u6309\u8C31\u6F14\u5531\u8BF7\u53E6\u884C\u8C03\u7528");
+  const before = args.mode === "inspect" ? null : await committed(root2, projectId);
+  const project = before ? structuredClone(before.project) : await readProject(root2, projectId);
+  const item = args.itemId && project.tracks.flatMap((t) => t.items).find((i) => i.id === args.itemId);
+  if (args.itemId && (!item || item.material !== args.materialId)) throw Error("\u76EE\u6807\u7247\u6BB5\u548C\u7D20\u6750\u4E0D\u5339\u914D\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u5DE5\u7A0B");
+  if (args.mode === "inspect") {
+    const m = findMaterial(await readMaterialIndex(root2, projectId), args.materialId);
+    if (!m) throw Error("\u627E\u4E0D\u5230\u76EE\u6807\u7D20\u6750");
+    return { ok: true, projectId, materialId: m.id, svc: m.source?.svc ?? null, durationSec: m.durationSec };
+  }
+  const preview = await previewSvc(root2, projectId, args);
+  try {
+    return await exclusive(root2, projectId, async () => {
+      if (JSON.stringify(await committed(root2, projectId)) !== JSON.stringify(before)) {
+        throw Error("\u8F6C\u6362\u671F\u95F4\u5DE5\u7A0B\u5DF2\u53D8\u5316\uFF0C\u8BF7\u68C0\u67E5\u6700\u65B0\u5DE5\u7A0B\u540E\u91CD\u8BD5");
+      }
+      return attachTake(root2, projectId, project, preview, item, args);
+    });
+  } finally {
+    if (previews.has(preview.token)) await discardSvc(root2, projectId, preview.token).catch(() => {
+    });
+  }
+}
+async function attachTake(root2, projectId, project, preview, item, args) {
+  const startSec = args.startSec ?? 0;
+  if (!item && (!Number.isFinite(startSec) || startSec < 0 || startSec + preview.durationSec > LIMITS.durationSec)) throw Error("\u8BF7\u68C0\u67E5\u65B0\u7247\u6BB5\u7684\u4F4D\u7F6E\u53CA\u603B\u65F6\u957F");
+  if (args.trackName != null && typeof args.trackName !== "string") throw Error("\u8BF7\u6307\u5B9A\u8F68\u9053\u540D\u79F0");
+  const m = await applySvc(root2, projectId, preview.token, args.materialId);
+  try {
+    let clip2 = item;
+    if (item) item.material = m.id;
+    else {
+      const track = freeTrack(project, { name: args.trackName || m.source.label, category: "tts", startSec, endSec: startSec + m.durationSec });
+      clip2 = placeClip(track, m, { startSec, label: m.source.label });
+    }
+    project.arrangementRevision = randomUUID2();
+    validateProject(project);
+    await saveProject(root2, project, { by: "agent", note: "\u6B4C\u58F0\u8F6C\u6362 \xB7 " + m.source.label });
+    return { ok: true, projectId, materialId: m.id, itemId: clip2.id, svc: m.source.svc, file: m.file, durationSec: m.durationSec, device: preview.device };
+  } catch (err) {
+    await deleteMaterial(root2, projectId, m.id).catch(() => {
+    });
+    throw err;
+  }
+}
+var previews, ranges, base, toFrame;
+var init_svc = __esm({
+  "src/project/svc.js"() {
+    init_score2();
+    init_svc_segments();
+    init_schema();
+    init_versions();
+    init_paths();
+    init_store();
+    init_materials();
+    init_import();
+    init_attach();
+    init_wav();
+    init_score_render();
+    init_svc_install();
+    init_svc_process();
+    init_peaks();
+    init_svc_regions();
+    previews = /* @__PURE__ */ new Map();
+    ranges = { pitch: [-24, 24], retrieval: [0, 1], dynamics: [0, 1], protect: [0, 0.5], tune: [0, 1] };
+    base = { pitch: 0, retrieval: 0, dynamics: 1, protect: 0.33, tune: 0 };
+    toFrame = (sec2) => Math.round(sec2 * IMPORT_SAMPLE_RATE);
+  }
+});
+
 // src/tools/sing.js
 var sing_exports = {};
 __export(sing_exports, {
@@ -25626,8 +26294,8 @@ __export(sing_exports, {
   splitNotes: () => splitNotes,
   splitPhrasePlans: () => splitPhrasePlans
 });
-import { readFile as readFile23, rm as rm13, mkdir as mkdir20 } from "node:fs/promises";
-import { basename as basename20, join as join28 } from "node:path";
+import { readFile as readFile25, rm as rm17, mkdir as mkdir24 } from "node:fs/promises";
+import { basename as basename21, join as join32 } from "node:path";
 function setSingingProcessFactory(factory) {
   processFactory = factory ?? ((options) => createSingingProcess(options));
 }
@@ -25654,23 +26322,23 @@ function parseNote(raw, index) {
 function splitPhrasePlans(notes) {
   const sorted = [...notes].sort((a, b) => a[0] - b[0]);
   const phrases = [];
-  let current = [];
+  let current2 = [];
   for (const note2 of sorted) {
     if (note2[2] === null) {
-      if (current.length) {
-        phrases.push(current);
-        current = [];
+      if (current2.length) {
+        phrases.push(current2);
+        current2 = [];
       }
       continue;
     }
-    current.push(note2);
+    current2.push(note2);
   }
-  if (current.length) phrases.push(current);
+  if (current2.length) phrases.push(current2);
   return phrases.map((phrase) => {
-    const base = phrase[0][0];
+    const base2 = phrase[0][0];
     return {
-      start: Number(base.toFixed(4)),
-      notes: phrase.map(([start, dur, midi, lyric]) => [Number((start - base).toFixed(4)), dur, midi, lyric])
+      start: Number(base2.toFixed(4)),
+      notes: phrase.map(([start, dur, midi, lyric]) => [Number((start - base2).toFixed(4)), dur, midi, lyric])
     };
   });
 }
@@ -25678,7 +26346,7 @@ function splitNotes(notes) {
   return splitPhrasePlans(notes).map((plan) => plan.notes);
 }
 async function readWavMono(path6) {
-  const wav = parseWav(await readFile23(path6));
+  const wav = parseWav(await readFile25(path6));
   const mono = new Float32Array(wav.frames);
   for (let i = 0; i < wav.frames; i++) {
     let sum2 = 0;
@@ -25697,6 +26365,9 @@ var init_sing = __esm({
     init_ears_score_ref();
     init_config();
     init_attach();
+    init_singing_install();
+    init_svc_install();
+    init_svc();
     init_paths();
     init_singing_process();
     init_score2();
@@ -25704,10 +26375,30 @@ var init_sing = __esm({
     processFactory = (options) => createSingingProcess(options);
     singToolDefinition = finalizeTool({
       name: "anyaudio_sing",
-      description: 'Synthesize vocals with DiffSinger in projectId. Provide either notes or earsJob. The configured voicebank is used unless overridden. Each call adds a vocal clip with the editable score, phrase positions, voicebank and device. Reusing a WAV alone loses this link. Direct notes are [startSec, durSec, midi, lyric]. Times are absolute seconds. A null MIDI pitch marks a rest and phrase break. For a melisma put the syllable on the first note and "" on following notes. earsJob accepts a completed workspace vocal score. It preserves original pitch, timing, phrase boundaries and sustains. lyricEdits replaces text by zero-based note index without altering the source score. The saved score supports local regeneration in the piano roll.',
+      description: 'Use mode voices without a project to list SVS voicebanks and SVC voices. For RVC inspect or convert an isolated vocal material. Supply itemId to replace that clip only, otherwise add a track. Synthesize vocals with DiffSinger in projectId. Provide either notes or earsJob. The configured voicebank is used unless overridden. Each call adds a vocal clip with the editable score, phrase positions, voicebank and device. Reusing a WAV alone loses this link. Direct notes are [startSec, durSec, midi, lyric]. Times are absolute seconds. A null MIDI pitch marks a rest and phrase break. For a melisma put the syllable on the first note and "" on following notes. earsJob accepts a completed workspace vocal score. It preserves original pitch, timing, phrase boundaries and sustains. lyricEdits replaces text by zero-based note index without altering the source score. The saved score supports local regeneration in the piano roll.',
       parameters: {
         type: "object",
         properties: {
+          mode: { type: "string", enum: ["sing", "voices", "inspect", "convert"], description: "Default sing. voices lists SVS voicebanks and RVC voices without projectId. inspect returns conversion settings and regions in frames." },
+          materialId: { type: "string", description: "Project vocal material for inspect/convert. Re-edit latest result for local edits." },
+          itemId: { type: "string", description: "Replace this matching clip in place, keeping mix and trims." },
+          edits: { type: "array", description: "Ordered edits. First set global settings.voice to a listed id. Omit times for global, or use both seconds relative to the original material. Null settings clears region. reset:true replaces all settings.", items: {
+            type: "object",
+            required: ["settings"],
+            properties: {
+              fromSec: { type: "number" },
+              toSec: { type: "number" },
+              reset: { type: "boolean" },
+              settings: { oneOf: [{ type: "null" }, { type: "object", additionalProperties: false, properties: {
+                voice: { type: "string" },
+                pitch: { type: "integer", description: "Semitones from -24 to 24." },
+                retrieval: { type: "number", description: "Index mix 0 to 1." },
+                protect: { type: "number", description: "0 to 0.5, lower protects consonants more." },
+                dynamics: { type: "number", description: "0 follows original loudness, 1 keeps converted dynamics." },
+                tune: { type: "number", description: "0 off to 1 full automatic pitch correction." }
+              } }] }
+            }
+          } },
           notes: {
             type: "array",
             description: 'Direct notes in singing order. Pass notes or earsJob, never both. Rest: [startSec,durSec,null,""]. Continued syllable: [startSec,durSec,midi,""].',
@@ -25732,15 +26423,14 @@ var init_sing = __esm({
               required: ["index", "lyric"]
             }
           },
-          projectId: { type: "string", description: 'The clip bay project this singing belongs to. Required: run anyaudio_project mode:"create" first when the task has no project yet.' },
-          voicebank: { type: "string", description: "Optional voicebank name or directory; defaults to the configured/installed voicebank." },
+          projectId: { type: "string", description: "Required except for voices. Create a project first for singing or conversion." },
+          voicebank: { type: "string", description: "SVS voicebank display name (\u7EEE\u8431 or Qixuan), installed name or directory. Omit for the configured default." },
           device: { type: "string", enum: ["auto", "cpu", "cuda"], description: "Optional inference device; defaults to the configured device. A device change recycles the singing process." },
           trackName: { type: "string", description: "Optional name for the vocal track, default \u6F14\u5531." },
           startSec: { type: "number", description: "Where the sung voice starts on the project timeline, default 0." },
           output: { type: "string", description: "Optional extra copy of the sung WAV. The project's own copy is always written under the project folder." },
           maxSeconds: { type: "number", description: "Safety cap on total audio length in seconds, default 300." }
-        },
-        required: ["projectId"]
+        }
       },
       output: {
         schema: {
@@ -25748,6 +26438,10 @@ var init_sing = __esm({
           additionalProperties: true,
           properties: {
             ok: { type: "boolean" },
+            svsInstalled: { type: "boolean", description: "SVS runtime installed." },
+            voicebanks: { type: "array", items: { type: "object" }, description: "SVS banks. Use displayName or name as voicebank. Check ready before singing." },
+            installed: { type: "boolean", description: "SVC runtime installed." },
+            voices: { type: "array", items: { type: "object" }, description: "SVC voices. Use id as settings.voice for conversion. Check ready first." },
             projectId: { type: "string" },
             file: { type: "string" },
             absolutePath: { type: "string" },
@@ -25774,6 +26468,7 @@ var init_sing = __esm({
           }
         },
         render: textRenderer((args, value) => {
+          if (value.voices || Object.hasOwn(value, "svc")) return JSON.stringify(value);
           const lines = [
             `Sung ${value.durationSec.toFixed(2)}s @ ${value.sampleRate} Hz \u2192 ${value.file}`,
             `peak ${Number(value.peakDb).toFixed(1)} dBFS, RMS ${Number(value.rmsDb).toFixed(1)} dBFS`,
@@ -25802,8 +26497,25 @@ var init_sing = __esm({
         })
       },
       async execute(args, exec) {
+        if (args.mode === "voices") {
+          const [banks, svc] = await Promise.all([listSingingVoices(), svcStatus()]);
+          return {
+            ok: true,
+            ...args.projectId ? { projectId: args.projectId } : {},
+            svsInstalled: banks.runtimeInstalled,
+            voicebanks: banks.voices.map((bank) => ({
+              ...bank,
+              displayName: voicebankLabel(bank.name),
+              ready: banks.runtimeInstalled && bank.vocoderInstalled
+            })),
+            installed: svc.installed,
+            device: svc.device,
+            voices: svc.voices.map((v) => ({ ...v, ready: svc.installed && v.available }))
+          };
+        }
         const workspaceRoot = exec?.arrangementRoot ?? await workspaceRootOf(exec);
         const projectId = requireProjectId(args, "anyaudio_sing");
+        if (["inspect", "convert"].includes(args.mode)) return runSvcTool(workspaceRoot, projectId, args);
         const earsJob = typeof args.earsJob === "string" ? args.earsJob.trim() : "";
         const hasNotes = Array.isArray(args.notes) && args.notes.length > 0;
         if (earsJob && hasNotes) {
@@ -25846,11 +26558,11 @@ var init_sing = __esm({
         const maxSeconds = Number.isFinite(Number(args.maxSeconds)) && Number(args.maxSeconds) > 0 ? Number(args.maxSeconds) : 300;
         const { config } = await readConfig();
         const device = args.device ?? config.singing?.device ?? "auto";
-        const voicebank = args.voicebank ?? config.singing?.voicebank ?? void 0;
+        const voicebank = await resolveVoicebankName(args.voicebank ?? config.singing?.voicebank ?? void 0);
         const startSec = Number.isFinite(Number(args.startSec)) && Number(args.startSec) >= 0 ? Number(args.startSec) : 0;
         const stamp = nowStamp();
         const scratchDir2 = scratchPath(workspaceRoot, `singing-${stamp}`);
-        await mkdir20(scratchDir2, { recursive: true });
+        await mkdir24(scratchDir2, { recursive: true });
         const manager = processFactory({ device, voicebank });
         const chunks = [];
         const phraseInfo = [];
@@ -25860,7 +26572,7 @@ var init_sing = __esm({
           for (let index = 0; index < plans.length; index++) {
             const plan = plans[index];
             const phrase = plan.notes;
-            const out = join28(scratchDir2, `phrase-${index + 1}.wav`);
+            const out = join32(scratchDir2, `phrase-${index + 1}.wav`);
             let result;
             try {
               result = await manager.sing({
@@ -25938,7 +26650,7 @@ var init_sing = __esm({
           materialDurationSec: durationSec,
           durationSec
         });
-        const target = join28(scratchDir2, `sing-${stamp}.wav`);
+        const target = join32(scratchDir2, `sing-${stamp}.wav`);
         await writeWavFile(target, pcm, sampleRate, 16);
         const trackName = typeof args.trackName === "string" && args.trackName.trim() ? args.trackName.trim() : "\u6F14\u5531";
         const attached = await attachMaterialFile(workspaceRoot, projectId, target, {
@@ -25963,8 +26675,8 @@ var init_sing = __esm({
           requested: args.output,
           stagedPath: target
         }));
-        const projectCopy = join28(projectDir(workspaceRoot, projectId), attached.file);
-        await rm13(scratchDir2, { recursive: true, force: true });
+        const projectCopy = join32(projectDir(workspaceRoot, projectId), attached.file);
+        await rm17(scratchDir2, { recursive: true, force: true });
         return {
           ok: true,
           projectId,
@@ -28234,7 +28946,7 @@ var require_websocket = __commonJS({
     var http2 = __require("http");
     var net = __require("net");
     var tls = __require("tls");
-    var { randomBytes: randomBytes2, createHash: createHash11 } = __require("crypto");
+    var { randomBytes: randomBytes2, createHash: createHash12 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -28915,7 +29627,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash11("sha1").update(key + GUID).digest("base64");
+        const digest = createHash12("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -29196,7 +29908,7 @@ var require_stream = __commonJS({
       };
       duplex._final = function(callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open5() {
+          ws.once("open", function open6() {
             duplex._final(callback);
           });
           return;
@@ -29217,7 +29929,7 @@ var require_stream = __commonJS({
       };
       duplex._write = function(chunk2, encoding, callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", function open5() {
+          ws.once("open", function open6() {
             duplex._write(chunk2, encoding, callback);
           });
           return;
@@ -29284,7 +29996,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http2 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash11 } = __require("crypto");
+    var { createHash: createHash12 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -29591,7 +30303,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash11("sha1").update(key + GUID).digest("base64");
+        const digest = createHash12("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -29778,7 +30490,7 @@ var require_edge_tts = __commonJS({
           },
           agent: this.proxy ? new https_proxy_agent_1.HttpsProxyAgent(this.proxy) : void 0
         });
-        return new Promise((resolve21, reject) => {
+        return new Promise((resolve22, reject) => {
           wsConnect.on("open", () => {
             wsConnect.send(`Content-Type:application/json; charset=utf-8\r
 Path:speech.config\r
@@ -29798,7 +30510,7 @@ Path:speech.config\r
             }
           }
         `);
-            resolve21(wsConnect);
+            resolve22(wsConnect);
           });
           wsConnect.on("error", (err) => {
             reject(err);
@@ -29829,7 +30541,7 @@ Path:speech.config\r
       }
       async ttsPromise(text4, audioPath) {
         const _wsConnect = await this._connectWebSocket();
-        return new Promise((resolve21, reject) => {
+        return new Promise((resolve22, reject) => {
           let audioStream = (0, node_fs_1.createWriteStream)(audioPath);
           let subFile = [];
           let timeout = setTimeout(() => reject("Timed out"), this.timeout);
@@ -29849,7 +30561,7 @@ Path:speech.config\r
                     this._saveSubFile(subFile, text4, audioPath);
                   }
                   clearTimeout(timeout);
-                  resolve21();
+                  resolve22();
                 });
               } else if (message.includes("Path:audio.metadata")) {
                 try {
@@ -29888,10 +30600,10 @@ Path:ssml\r
        */
       async *streamAudio(text4) {
         const _wsConnect = await this._connectWebSocket();
-        const queue = [];
+        const queue2 = [];
         let resolveWait = null;
-        const waitNext = () => new Promise((resolve21) => {
-          resolveWait = resolve21;
+        const waitNext = () => new Promise((resolve22) => {
+          resolveWait = resolve22;
         });
         let timeout = setTimeout(() => {
           if (resolveWait) {
@@ -29905,7 +30617,7 @@ Path:ssml\r
             const index = data.indexOf(separator) + separator.length;
             const audioData = data.subarray(index);
             if (audioData.length > 0) {
-              queue.push(audioData);
+              queue2.push(audioData);
               if (resolveWait) {
                 resolveWait();
                 resolveWait = null;
@@ -29918,7 +30630,7 @@ Path:ssml\r
                 clearTimeout(timeout);
                 timeout = null;
               }
-              queue.push(null);
+              queue2.push(null);
               if (resolveWait) {
                 resolveWait();
                 resolveWait = null;
@@ -29929,7 +30641,7 @@ Path:ssml\r
                 const metadata = JSON.parse(message.slice(message.indexOf("\r\n\r\n") + 4));
                 metadata.Metadata.forEach((element) => {
                   if (element.Type === "WordBoundary") {
-                    queue.push({
+                    queue2.push({
                       part: element.Data.text.Text,
                       start: Math.floor(element.Data.Offset / 1e4),
                       end: Math.floor((element.Data.Offset + element.Data.Duration) / 1e4)
@@ -29946,7 +30658,7 @@ Path:ssml\r
           }
         });
         _wsConnect.on("error", () => {
-          queue.push(null);
+          queue2.push(null);
           if (resolveWait) {
             resolveWait();
             resolveWait = null;
@@ -29966,7 +30678,7 @@ Path:ssml\r
         </voice>
       </speak>`);
         while (true) {
-          const chunk2 = queue.shift();
+          const chunk2 = queue2.shift();
           if (chunk2 === null)
             return;
           if (chunk2 === void 0) {
@@ -29985,8 +30697,8 @@ Path:ssml\r
 import os from "node:os";
 import path from "node:path";
 if (!process.env.ANYAUDIO_HOME) {
-  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  process.env.ANYAUDIO_HOME = path.join(base, "AnyAudio", "workbuddy");
+  const base2 = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  process.env.ANYAUDIO_HOME = path.join(base2, "AnyAudio", "workbuddy");
 }
 
 // workbuddy/mcp/server.mjs
@@ -30024,7 +30736,7 @@ var LAUNCHER_LOG = "launcher.log";
 var LOCK_STALE_MS = 5e3;
 var START_TIMEOUT_MS = 25e3;
 var SHELL_WAIT_MS = 12e3;
-var sleep = (ms) => new Promise((resolve21) => setTimeout(resolve21, ms));
+var sleep = (ms) => new Promise((resolve22) => setTimeout(resolve22, ms));
 function pluginVersion() {
   const candidates = [
     path3.resolve(HERE, "../../../.codebuddy-plugin/plugin.json"),
@@ -30044,8 +30756,8 @@ function workspaceKey(workspaceRoot) {
   return createHash("sha1").update(path3.resolve(workspaceRoot).toLowerCase()).digest("hex").slice(0, 12);
 }
 function baseDir() {
-  const base = process.env.ANYAUDIO_PLUGIN_DATA || path3.join(os2.tmpdir(), "anyaudio-plugin");
-  return path3.join(base, "bridges");
+  const base2 = process.env.ANYAUDIO_PLUGIN_DATA || path3.join(os2.tmpdir(), "anyaudio-plugin");
+  return path3.join(base2, "bridges");
 }
 function bridgeDataDir(workspaceRoot) {
   return path3.join(baseDir(), workspaceKey(workspaceRoot));
@@ -30243,7 +30955,7 @@ async function ensureBridge({ workspaceRoot }) {
 // workbuddy/mcp/readiness.mjs
 init_config();
 init_fonts();
-import { readFile as readFile14 } from "node:fs/promises";
+import { readFile as readFile15 } from "node:fs/promises";
 
 // src/audio/sfx-library.js
 import { readFile as readFile2, readdir as readdir2, stat as stat3 } from "node:fs/promises";
@@ -30448,9 +31160,9 @@ function similarity(a, b) {
       counts.set(char, left - 1);
     }
   }
-  const base = shared / Math.max(a.length, b.length);
+  const base2 = shared / Math.max(a.length, b.length);
   const contains = a.includes(b) || b.includes(a) ? 0.25 : 0;
-  return base + contains;
+  return base2 + contains;
 }
 function nearestNames(name, candidates, limit = 3) {
   return [...new Set(candidates)].map((candidate) => ({ candidate, score: similarity(name, candidate) })).filter((entry) => entry.score > 0.2).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.candidate);
@@ -30547,22 +31259,18 @@ function isPriorityPack(packsConfig, packId) {
 
 // workbuddy/mcp/readiness.mjs
 init_singing_install();
+init_svc_install();
 init_vst3_install();
 
 // src/audio/ears-install.js
 init_storage();
-import { createReadStream as createReadStream3, createWriteStream as createWriteStream3, existsSync as existsSync4, readFileSync as readFileSync6 } from "node:fs";
-import { createHash as createHash3 } from "node:crypto";
+init_ears_net();
+import { createReadStream as createReadStream3, createWriteStream as createWriteStream3, existsSync as existsSync6, readFileSync as readFileSync6 } from "node:fs";
+import { createHash as createHash4 } from "node:crypto";
 import { spawn as spawn4 } from "node:child_process";
-import { copyFile as copyFile2, mkdir as mkdir4, mkdtemp as mkdtemp2, open as open2, readdir as readdir4, rename as rename4, rm as rm2, stat as stat5, statfs, writeFile as writeFile3 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname4, join as join7, resolve as resolve5 } from "node:path";
+import { copyFile as copyFile3, mkdir as mkdir7, mkdtemp as mkdtemp4, open as open3, readdir as readdir7, rename as rename7, rm as rm5, stat as stat8, statfs, writeFile as writeFile4 } from "node:fs/promises";
+import { basename as basename6, dirname as dirname5, join as join10, resolve as resolve7 } from "node:path";
 import { platform as platform3, tmpdir as tmpdir3 } from "node:os";
-
-// src/audio/ears-net.js
-var import_https_proxy_agent = __toESM(require_dist2(), 1);
-var PROBE_BYTES = 256 * 1024;
-
-// src/audio/ears-install.js
 var GITHUB2 = "https://github.com";
 var GH_PROXIES = ["https://gh-proxy.com/", "https://ghproxy.net/"];
 var HF = "https://huggingface.co";
@@ -30723,17 +31431,17 @@ function sum(files) {
 function earsRoot(options = {}) {
   const fromEnv = process.env.ANYAUDIO_EARS_DIR;
   const root2 = options.root ?? (fromEnv && fromEnv.trim() ? fromEnv.trim() : null) ?? storagePath("ears");
-  return resolve5(root2);
+  return resolve7(root2);
 }
 function earsPython(root2) {
   const override = process.env.ANYAUDIO_EARS_PYTHON;
-  if (override && override.trim()) return resolve5(override.trim());
-  return join7(root2, "runtime", platform3() === "win32" ? "python.exe" : "python");
+  if (override && override.trim()) return resolve7(override.trim());
+  return join10(root2, "runtime", platform3() === "win32" ? "python.exe" : "python");
 }
 function earsZhPython(root2) {
   const override = process.env.ANYAUDIO_EARS_ZH_PYTHON;
-  if (override && override.trim()) return resolve5(override.trim());
-  return join7(
+  if (override && override.trim()) return resolve7(override.trim());
+  return join10(
     root2,
     "zh-env",
     platform3() === "win32" ? "Scripts" : "bin",
@@ -30746,22 +31454,22 @@ function earsPaths(root2, manifest = defaultManifest2()) {
     python: earsPython(root2),
     uvr: null,
     whisper: null,
-    whisperLegacy: join7(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
+    whisperLegacy: join10(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
     funasr: { asr: null, vad: null, punc: null },
     game: null,
     music: null,
     zhPython: earsZhPython(root2),
-    zhEnv: join7(root2, "zh-env"),
-    zhDeps: join7(root2, "zh-env", "deps.ok"),
-    cache: join7(root2, "cache")
+    zhEnv: join10(root2, "zh-env"),
+    zhDeps: join10(root2, "zh-env", "deps.ok"),
+    cache: join10(root2, "cache")
   };
   for (const component of manifest.components) {
-    if (component.id === "separate") out.uvr = join7(root2, component.files[0].path);
-    if (component.id === "transcribe") out.whisper = join7(root2, component.dir);
-    if (component.id === "score") out.game = dirname4(join7(root2, component.files[0].path));
-    if (component.id === "music") out.music = join7(root2, component.dir);
+    if (component.id === "separate") out.uvr = join10(root2, component.files[0].path);
+    if (component.id === "transcribe") out.whisper = join10(root2, component.dir);
+    if (component.id === "score") out.game = dirname5(join10(root2, component.files[0].path));
+    if (component.id === "music") out.music = join10(root2, component.dir);
     if (component.id === "transcribe-zh") {
-      for (const key of Object.keys(out.funasr)) out.funasr[key] = join7(root2, component.dirs[key]);
+      for (const key of Object.keys(out.funasr)) out.funasr[key] = join10(root2, component.dirs[key]);
     }
   }
   return out;
@@ -30769,20 +31477,20 @@ function earsPaths(root2, manifest = defaultManifest2()) {
 async function legacyInstalled(root2, manifest) {
   if (!manifest.legacy?.files?.length) return false;
   for (const spec of manifest.legacy.files) {
-    const path6 = join7(root2, spec.path);
-    if (!existsSync4(path6) || await fileSize(path6) !== spec.bytes) return false;
+    const path6 = join10(root2, spec.path);
+    if (!existsSync6(path6) || await fileSize(path6) !== spec.bytes) return false;
   }
   return true;
 }
 async function fileSize(path6) {
   try {
-    return (await stat5(path6)).size;
+    return (await stat8(path6)).size;
   } catch {
     return 0;
   }
 }
-async function sha256File2(path6) {
-  const hash2 = createHash3("sha256");
+async function sha256File3(path6) {
+  const hash2 = createHash4("sha256");
   for await (const chunk2 of createReadStream3(path6)) hash2.update(chunk2);
   return hash2.digest("hex");
 }
@@ -30795,10 +31503,10 @@ async function earsStatus(options = {}) {
   for (const component of manifest.components) {
     const files = [];
     for (const spec of component.files) {
-      const path6 = join7(root2, spec.path);
+      const path6 = join10(root2, spec.path);
       const size = await fileSize(path6);
       const sizeMatches = size > 0 && size === spec.bytes;
-      const digestMatches = sizeMatches ? !spec.sha256 || await sha256File2(path6) === spec.sha256 : false;
+      const digestMatches = sizeMatches ? !spec.sha256 || await sha256File3(path6) === spec.sha256 : false;
       files.push({
         path: path6,
         present: size > 0,
@@ -30813,12 +31521,12 @@ async function earsStatus(options = {}) {
     let env = null;
     if (component.env) {
       const zhPython = earsZhPython(root2);
-      const runtimeInstalled2 = existsSync4(zhPython);
-      const depsReady2 = existsSync4(join7(root2, component.env.dir, "deps.ok"));
+      const runtimeInstalled2 = existsSync6(zhPython);
+      const depsReady2 = existsSync6(join10(root2, component.env.dir, "deps.ok"));
       env = {
         id: component.env.id,
         python: zhPython,
-        dir: join7(root2, component.env.dir),
+        dir: join10(root2, component.env.dir),
         runtimeInstalled: runtimeInstalled2,
         depsReady: depsReady2,
         ready: runtimeInstalled2 && depsReady2,
@@ -30828,7 +31536,7 @@ async function earsStatus(options = {}) {
     }
     const installed = filesInstalled && (!env || env.ready);
     const missingModelMb = component.files.reduce((total, spec) => {
-      const file = files.find((entry) => entry.path === join7(root2, spec.path));
+      const file = files.find((entry) => entry.path === join10(root2, spec.path));
       const intact = file?.sizeMatches && file?.digestMatches !== false;
       return total + (intact ? 0 : spec.bytes / (1024 * 1024));
     }, 0);
@@ -30849,11 +31557,11 @@ async function earsStatus(options = {}) {
       estimated: Boolean(component.estimated)
     });
   }
-  const runtimeInstalled = existsSync4(python);
+  const runtimeInstalled = existsSync6(python);
   let pythonVersion = null;
   if (runtimeInstalled) pythonVersion = await probePython(python);
-  const depsReady = existsSync4(join7(root2, "deps.ok"));
-  const base = {
+  const depsReady = existsSync6(join10(root2, "deps.ok"));
+  const base2 = {
     id: "base",
     installed: runtimeInstalled && depsReady,
     state: runtimeInstalled && depsReady ? "ready" : runtimeInstalled ? "partial" : "missing",
@@ -30867,20 +31575,20 @@ async function earsStatus(options = {}) {
     pipMb: manifest.base.pipMb
   };
   const installedById = new Map(components.map((item) => [item.id, item.installed]));
-  const englishReady = base.installed && Boolean(installedById.get("transcribe"));
-  const chineseReady = base.installed && Boolean(installedById.get("transcribe-zh"));
+  const englishReady = base2.installed && Boolean(installedById.get("transcribe"));
+  const chineseReady = base2.installed && Boolean(installedById.get("transcribe-zh"));
   const ready = {
-    separate: base.installed && Boolean(installedById.get("separate")),
+    separate: base2.installed && Boolean(installedById.get("separate")),
     // "Dictation works": either accepted language is enough for the caller to
     // read a track, and the per-language flags below say which one.
     transcribe: englishReady || chineseReady,
     transcribeEn: englishReady,
     transcribeZh: chineseReady,
     "transcribe-zh": chineseReady,
-    score: base.installed && Boolean(installedById.get("score")),
+    score: base2.installed && Boolean(installedById.get("score")),
     // Beats and bars need the beat model on top of the base runtime; the chord
     // and key part of a music analysis runs on numpy/scipy alone.
-    music: base.installed && Boolean(installedById.get("music"))
+    music: base2.installed && Boolean(installedById.get("music"))
   };
   ready.transcription = ready.transcribe;
   const legacy = await legacyInstalled(root2, manifest);
@@ -30900,7 +31608,7 @@ async function earsStatus(options = {}) {
     schema: EARS_STATUS_SCHEMA,
     root: root2,
     paths,
-    base,
+    base: base2,
     components,
     ready,
     // What reads words, per language, plus the compatibility model that does not
@@ -30915,7 +31623,7 @@ async function earsStatus(options = {}) {
       legacy: {
         installed: legacy,
         engine: "faster-whisper-small",
-        dir: join7(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
+        dir: join10(root2, manifest.legacy?.dir ?? WHISPER_SMALL_DIR),
         mb: manifest.legacy?.mb ?? null
       },
       compliant: englishReady || chineseReady
@@ -30939,33 +31647,33 @@ async function probePython(python) {
 
 // src/tools/ears.js
 init_config();
-import { existsSync as existsSync15, readFileSync as readFileSync12 } from "node:fs";
-import { mkdir as mkdir12, rm as rm8, writeFile as writeFile11 } from "node:fs/promises";
-import { basename as basename12, dirname as dirname13, isAbsolute as isAbsolute8, join as join18, resolve as resolve13 } from "node:path";
+import { existsSync as existsSync16, readFileSync as readFileSync12 } from "node:fs";
+import { mkdir as mkdir14, rm as rm10, writeFile as writeFile11 } from "node:fs/promises";
+import { basename as basename13, dirname as dirname13, isAbsolute as isAbsolute9, join as join19, resolve as resolve14 } from "node:path";
 
 // src/audio/ears-process.js
 import { spawn as spawn7 } from "node:child_process";
 import { spawnSync as spawnSync2 } from "node:child_process";
-import { existsSync as existsSync13, readFileSync as readFileSync11 } from "node:fs";
-import { mkdir as mkdir11, mkdtemp as mkdtemp4, open as open3, rm as rm7, writeFile as writeFile10 } from "node:fs/promises";
-import { basename as basename10, dirname as dirname12, extname as extname4, isAbsolute as isAbsolute6, join as join16, resolve as resolve11 } from "node:path";
+import { existsSync as existsSync14, readFileSync as readFileSync11 } from "node:fs";
+import { mkdir as mkdir13, mkdtemp as mkdtemp6, open as open4, rm as rm9, writeFile as writeFile10 } from "node:fs/promises";
+import { basename as basename11, dirname as dirname12, extname as extname4, isAbsolute as isAbsolute7, join as join17, resolve as resolve12 } from "node:path";
 import { tmpdir as tmpdir5 } from "node:os";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/audio/ears-store.js
 init_paths();
 init_store();
-import { createHash as createHash7 } from "node:crypto";
-import { existsSync as existsSync12, readFileSync as readFileSync10, realpathSync, statSync as statSync3 } from "node:fs";
-import { mkdir as mkdir10, readdir as readdir7, readFile as readFile10, rename as rename7, writeFile as writeFile9 } from "node:fs/promises";
-import { basename as basename9, dirname as dirname11, extname as extname3, isAbsolute as isAbsolute5, join as join15, relative as relative3, resolve as resolve10, sep as sep2 } from "node:path";
+import { createHash as createHash8 } from "node:crypto";
+import { existsSync as existsSync13, readFileSync as readFileSync10, realpathSync, statSync as statSync3 } from "node:fs";
+import { mkdir as mkdir12, readdir as readdir9, readFile as readFile11, rename as rename9, writeFile as writeFile9 } from "node:fs/promises";
+import { basename as basename10, dirname as dirname11, extname as extname3, isAbsolute as isAbsolute6, join as join16, relative as relative3, resolve as resolve11, sep as sep2 } from "node:path";
 
 // src/audio/ears-checkup.js
 init_wav();
-import { createHash as createHash4 } from "node:crypto";
-import { closeSync as closeSync2, existsSync as existsSync8, openSync as openSync2, readSync, statSync as statSyncNative } from "node:fs";
-import { mkdir as mkdir9, mkdtemp as mkdtemp3, readFile as readFile8, rename as rename6, rm as rm6, stat as stat9, writeFile as writeFile8 } from "node:fs/promises";
-import { basename as basename7, dirname as dirname9, extname as extname2, isAbsolute as isAbsolute3, join as join11, resolve as resolve8 } from "node:path";
+import { createHash as createHash5 } from "node:crypto";
+import { closeSync as closeSync2, existsSync as existsSync9, openSync as openSync2, readSync, statSync as statSyncNative } from "node:fs";
+import { mkdir as mkdir11, mkdtemp as mkdtemp5, readFile as readFile9, rename as rename8, rm as rm8, stat as stat11, writeFile as writeFile8 } from "node:fs/promises";
+import { basename as basename8, dirname as dirname9, extname as extname2, isAbsolute as isAbsolute4, join as join12, resolve as resolve9 } from "node:path";
 import { tmpdir as tmpdir4 } from "node:os";
 
 // src/audio/loudness.js
@@ -31272,17 +31980,17 @@ function mergeClipRuns(runs, sampleRate) {
   const merged = [];
   for (const [channel, list] of byChannel) {
     list.sort((left, right) => left.startFrame - right.startFrame);
-    let current = null;
+    let current2 = null;
     for (const run3 of list) {
-      if (current && run3.startFrame - (current.startFrame + current.length) <= gapFrames) {
-        current.length = run3.startFrame + run3.length - current.startFrame;
-        current.samples += run3.length;
+      if (current2 && run3.startFrame - (current2.startFrame + current2.length) <= gapFrames) {
+        current2.length = run3.startFrame + run3.length - current2.startFrame;
+        current2.samples += run3.length;
       } else {
-        if (current) merged.push(current);
-        current = { channel, startFrame: run3.startFrame, length: run3.length, samples: run3.length };
+        if (current2) merged.push(current2);
+        current2 = { channel, startFrame: run3.startFrame, length: run3.length, samples: run3.length };
       }
     }
-    if (current) merged.push(current);
+    if (current2) merged.push(current2);
   }
   return merged.sort((left, right) => left.startFrame - right.startFrame).map((run3) => ({
     channel: run3.channel === 0 ? "L" : run3.channel === 1 ? "R" : `CH${run3.channel + 1}`,
@@ -31360,18 +32068,18 @@ function sincWeight(distance) {
 function findSilenceRuns(peaks, { thresholdDb = -60, minSec = 0.5, mergeGapSec = 0.03, frameSec = FRAME_SEC } = {}) {
   const threshold = Math.pow(10, thresholdDb / 20);
   const runs = [];
-  let current = null;
+  let current2 = null;
   for (let index = 0; index < peaks.length; index++) {
     const quiet = !(peaks[index] > threshold);
     if (quiet) {
-      if (!current) current = { startFrame: index, endFrame: index + 1 };
-      else current.endFrame = index + 1;
-    } else if (current) {
-      runs.push(current);
-      current = null;
+      if (!current2) current2 = { startFrame: index, endFrame: index + 1 };
+      else current2.endFrame = index + 1;
+    } else if (current2) {
+      runs.push(current2);
+      current2 = null;
     }
   }
-  if (current) runs.push(current);
+  if (current2) runs.push(current2);
   const merged = [];
   for (const run3 of runs) {
     const previous = merged[merged.length - 1];
@@ -31430,7 +32138,7 @@ function describeChannels(measured) {
 
 // src/project/render.js
 init_mix();
-import { mkdir as mkdir8, readFile as readFile7, rm as rm5, writeFile as writeFile7 } from "node:fs/promises";
+import { mkdir as mkdir10, readFile as readFile8, rm as rm7, writeFile as writeFile7 } from "node:fs/promises";
 import { dirname as dirname8 } from "node:path";
 
 // src/audio/fx.js
@@ -31469,10 +32177,10 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function resolveFx(fx) {
-  const base = defaultFx(fx?.type);
-  switch (base.type) {
+  const base2 = defaultFx(fx?.type);
+  switch (base2.type) {
     case "eq": {
-      const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS2) : base.bands;
+      const bands = Array.isArray(fx?.bands) ? fx.bands.slice(0, MAX_EQ_BANDS2) : base2.bands;
       return {
         type: "eq",
         bands: bands.map((band) => {
@@ -31489,52 +32197,53 @@ function resolveFx(fx) {
     case "compressor":
       return {
         type: "compressor",
-        thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-        ratio: clamp(num(fx?.ratio, base.ratio), 1, 20),
-        attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2),
-        kneeDb: clamp(num(fx?.kneeDb, base.kneeDb), 0, 40),
-        makeupDb: clamp(num(fx?.makeupDb, base.makeupDb), -24, 24)
+        thresholdDb: clamp(num(fx?.thresholdDb, base2.thresholdDb), -60, 0),
+        ratio: clamp(num(fx?.ratio, base2.ratio), 1, 20),
+        attackSec: clamp(num(fx?.attackSec, base2.attackSec), 1e-3, 1),
+        releaseSec: clamp(num(fx?.releaseSec, base2.releaseSec), 0.01, 2),
+        kneeDb: clamp(num(fx?.kneeDb, base2.kneeDb), 0, 40),
+        makeupDb: clamp(num(fx?.makeupDb, base2.makeupDb), -24, 24)
       };
     case "limiter":
       return {
         type: "limiter",
-        ceilingDb: clamp(num(fx?.ceilingDb, base.ceilingDb), -12, 0),
-        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+        ceilingDb: clamp(num(fx?.ceilingDb, base2.ceilingDb), -12, 0),
+        releaseSec: clamp(num(fx?.releaseSec, base2.releaseSec), 0.01, 2)
       };
     case "reverb":
       return {
         type: "reverb",
-        roomSize: clamp(num(fx?.roomSize, base.roomSize), 0, 1),
-        damping: clamp(num(fx?.damping, base.damping), 0, 1),
-        wet: clamp(num(fx?.wet, base.wet), 0, 1),
-        dry: clamp(num(fx?.dry, base.dry), 0, 1),
-        width: clamp(num(fx?.width, base.width), 0, 1)
+        roomSize: clamp(num(fx?.roomSize, base2.roomSize), 0, 1),
+        damping: clamp(num(fx?.damping, base2.damping), 0, 1),
+        wet: clamp(num(fx?.wet, base2.wet), 0, 1),
+        dry: clamp(num(fx?.dry, base2.dry), 0, 1),
+        width: clamp(num(fx?.width, base2.width), 0, 1)
       };
     case "delay":
       return {
         type: "delay",
-        timeSec: clamp(num(fx?.timeSec, base.timeSec), 0.01, 2),
-        feedback: clamp(num(fx?.feedback, base.feedback), 0, 0.95),
-        wet: clamp(num(fx?.wet, base.wet), 0, 1),
-        dry: clamp(num(fx?.dry, base.dry), 0, 1),
+        timeSec: clamp(num(fx?.timeSec, base2.timeSec), 0.01, 2),
+        feedback: clamp(num(fx?.feedback, base2.feedback), 0, 0.95),
+        wet: clamp(num(fx?.wet, base2.wet), 0, 1),
+        dry: clamp(num(fx?.dry, base2.dry), 0, 1),
         pingPong: fx?.pingPong === true
       };
     case "duck":
       return {
         type: "duck",
         sourceTrackId: typeof fx?.sourceTrackId === "string" ? fx.sourceTrackId.trim() : "",
-        targetDb: clamp(num(fx?.targetDb, base.targetDb), -40, 0),
-        thresholdDb: clamp(num(fx?.thresholdDb, base.thresholdDb), -60, 0),
-        attackSec: clamp(num(fx?.attackSec, base.attackSec), 1e-3, 1),
-        releaseSec: clamp(num(fx?.releaseSec, base.releaseSec), 0.01, 2)
+        targetDb: clamp(num(fx?.targetDb, base2.targetDb), -40, 0),
+        thresholdDb: clamp(num(fx?.thresholdDb, base2.thresholdDb), -60, 0),
+        attackSec: clamp(num(fx?.attackSec, base2.attackSec), 1e-3, 1),
+        releaseSec: clamp(num(fx?.releaseSec, base2.releaseSec), 0.01, 2)
       };
     case "pitch":
       return {
         type: "pitch",
-        rate: clamp(num(fx?.rate, 1), 0.25, 4),
+        rate: fx?.preserveTempo === true ? 1 : clamp(num(fx?.rate, 1), 0.25, 4),
         pitchSemitones: clamp(num(fx?.pitchSemitones, 0), -12, 12),
-        preservePitch: fx?.preservePitch === true
+        preservePitch: fx?.preserveTempo !== true && fx?.preservePitch === true,
+        ...fx?.preserveTempo === true ? { preserveTempo: true } : {}
       };
     default:
       throw new Error(`unknown effect type "${fx?.type}"`);
@@ -31626,12 +32335,12 @@ function peakEnvelope(channels, attackSec, releaseSec, sampleRate) {
   const frames = channels[0].length;
   const env = new Float32Array(frames);
   const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
-  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
+  const release2 = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
   let value = 0;
   for (let i = 0; i < frames; i++) {
-    const current = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
-    const coefficient = current > value ? attack : release;
-    value = coefficient * value + (1 - coefficient) * current;
+    const current2 = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
+    const coefficient = current2 > value ? attack : release2;
+    value = coefficient * value + (1 - coefficient) * current2;
     env[i] = value;
   }
   return env;
@@ -31662,13 +32371,13 @@ function applyCompressor(channels, sampleRate, fx) {
 function applyLimiter(channels, sampleRate, fx) {
   const resolved = resolveFx(fx);
   const ceiling = 10 ** (resolved.ceilingDb / 20);
-  const release = Math.exp(-1 / Math.max(1, resolved.releaseSec * sampleRate));
+  const release2 = Math.exp(-1 / Math.max(1, resolved.releaseSec * sampleRate));
   let gain = 1;
   const frames = channels[0].length;
   for (let i = 0; i < frames; i++) {
     const peak = Math.max(Math.abs(channels[0][i]), Math.abs(channels[1]?.[i] ?? channels[0][i]));
     const wanted = peak > ceiling ? ceiling / peak : 1;
-    gain = wanted < gain ? wanted : release * gain + (1 - release) * wanted;
+    gain = wanted < gain ? wanted : release2 * gain + (1 - release2) * wanted;
     if (gain > 1) gain = 1;
     channels[0][i] *= gain;
     if (channels[1]) channels[1][i] *= gain;
@@ -31795,8 +32504,8 @@ function buildDuckCurve(envelope2, sampleRate, { targetDb = -9, thresholdDb = -4
   const curve2 = new Float32Array(frames);
   const targetGain = 10 ** (targetDb / 20);
   const attack = Math.exp(-1 / Math.max(1, attackSec * sampleRate));
-  const release = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
-  let current = 1;
+  const release2 = Math.exp(-1 / Math.max(1, releaseSec * sampleRate));
+  let current2 = 1;
   for (let i = 0; i < frames; i++) {
     const db = 20 * Math.log10(envelope2[i] + 1e-9);
     let wanted = 1;
@@ -31804,9 +32513,9 @@ function buildDuckCurve(envelope2, sampleRate, { targetDb = -9, thresholdDb = -4
       const amount = Math.min(1, (db - thresholdDb) / 20);
       wanted = targetGain ** amount;
     }
-    const coefficient = wanted < current ? attack : release;
-    current = coefficient * current + (1 - coefficient) * wanted;
-    curve2[i] = current;
+    const coefficient = wanted < current2 ? attack : release2;
+    current2 = coefficient * current2 + (1 - coefficient) * wanted;
+    curve2[i] = current2;
   }
   return curve2;
 }
@@ -31834,6 +32543,7 @@ function applyDuck(channels, sampleRate, fx, envelope2, { offsetSec = 0 } = {}) 
 }
 function pitchFactor(fx) {
   const resolved = resolveFx(fx);
+  if (resolved.preserveTempo) return 1;
   return clamp(resolved.rate * 2 ** (resolved.pitchSemitones / 12), 0.0625, 16);
 }
 function resampleChannels(channels, factor) {
@@ -31852,18 +32562,57 @@ function resampleChannels(channels, factor) {
     return out;
   });
 }
-function stretchChannels(channels, factor) {
+function stretchChannels(channels, factor, align = false) {
   const frames = channels[0].length;
   const outFrames = Math.max(1, Math.round(frames / factor));
-  const grain = Math.max(64, Math.round(0.06 * 44100));
+  const grain = align ? 1728 : Math.max(64, Math.round(0.06 * 44100));
   const hopOut = Math.floor(grain / 2);
+  const offsets = [];
+  if (align) {
+    const radius = Math.floor(hopOut / 2);
+    for (let start = 0; start < outFrames; start += hopOut) {
+      const center = start === 0 ? 0 : Math.max(0, Math.round((start + hopOut) * factor) - hopOut);
+      let best = center, cost = Infinity;
+      const ref = offsets.at(-1) + hopOut;
+      if (start && ref + hopOut < frames && center + hopOut < frames) {
+        let source = channels[0], loudest = -1;
+        for (const c of channels) {
+          let energy = 0;
+          for (let i = 0; i < hopOut; i += 17) energy += c[ref + i] ** 2;
+          if (energy > loudest) {
+            source = c;
+            loudest = energy;
+          }
+        }
+        const score = (pos) => {
+          let diff = 0, power = 1e-10;
+          for (let i = 0; i < hopOut; i += 17) {
+            const a = source[ref + i], b = source[pos + i];
+            diff += (a - b) * (a - b);
+            power += a * a + b * b;
+          }
+          const value = diff / power + 3e-3 * Math.abs(pos - center) / radius;
+          if (value < cost) {
+            best = pos;
+            cost = value;
+          }
+        };
+        const lo = Math.max(0, center - radius), hi = Math.min(frames - hopOut, center + radius);
+        score(center);
+        for (let pos = lo; pos <= hi; pos += 5) score(pos);
+        const coarse = best;
+        for (let pos = Math.max(lo, coarse - 4); pos <= Math.min(hi, coarse + 4); pos++) score(pos);
+      }
+      offsets.push(best);
+    }
+  }
   const window2 = new Float32Array(grain);
   for (let i = 0; i < grain; i++) window2[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
   return channels.map((source) => {
     const out = new Float32Array(outFrames);
     const weight = new Float32Array(outFrames);
     for (let start = 0; start < outFrames; start += hopOut) {
-      const sourceStart = Math.round(start * factor);
+      const sourceStart = align ? offsets[start / hopOut] : Math.round(start * factor);
       for (let i = 0; i < grain; i++) {
         const target = start + i;
         if (target >= outFrames) break;
@@ -31888,6 +32637,11 @@ function fitChannelsToLength(channels, targetFrames) {
 }
 function applyPitch(channels, sampleRate, fx, { preserveLength = false, targetFrames } = {}) {
   const resolved = resolveFx(fx);
+  if (resolved.preserveTempo && resolved.pitchSemitones !== 0) {
+    const shift = 2 ** (resolved.pitchSemitones / 12);
+    const shifted = resampleChannels(stretchChannels(channels, 1 / shift, true), shift);
+    return fitChannelsToLength(shifted, preserveLength && targetFrames > 0 ? targetFrames : channels[0].length);
+  }
   const factor = pitchFactor(resolved);
   if (Math.abs(factor - 1) < 1e-9) return channels;
   let out = resolved.preservePitch ? stretchChannels(channels, factor) : resampleChannels(channels, factor);
@@ -31953,7 +32707,7 @@ init_shared();
 // src/audio/mux.js
 init_shared();
 import { spawn as spawn6 } from "node:child_process";
-import { mkdir as mkdir7 } from "node:fs/promises";
+import { mkdir as mkdir9 } from "node:fs/promises";
 import { dirname as dirname7 } from "node:path";
 function probeDuration(command, file, { signal } = {}) {
   return new Promise((resolvePromise) => {
@@ -31982,7 +32736,7 @@ function probeDuration(command, file, { signal } = {}) {
 async function muxVideo(videoPath, audioPath, outputPath, { audioDurationSec, videoDurationSec: probed, signal } = {}) {
   const ffmpeg = findFfmpeg();
   if (!ffmpeg) return { ok: false, error: "ffmpeg not found; the WAV is ready, mux it manually with ffmpeg or set ANYAUDIO_FFMPEG" };
-  await mkdir7(dirname7(outputPath), { recursive: true });
+  await mkdir9(dirname7(outputPath), { recursive: true });
   const videoDurationSec = Number.isFinite(Number(probed)) && Number(probed) > 0 ? Number(probed) : await probeDuration(ffmpeg.command, videoPath, { signal });
   const warnings = [];
   const args = [
@@ -32056,7 +32810,7 @@ function audibleTracks(project) {
   return project.tracks.filter((track) => track.solo);
 }
 async function loadMaterial(sampleRate, path6) {
-  const wav = parseWav(await readFile7(path6));
+  const wav = parseWav(await readFile8(path6));
   let channels = conformChannels(wav.channels, 2);
   if (wav.sampleRate !== sampleRate) channels = resample(channels, wav.sampleRate, sampleRate);
   return channels;
@@ -32212,11 +32966,11 @@ async function renderProject({ project, workspaceRoot, signal, onProgress } = {}
 }
 async function writeRenderWav(rendered, outputPath, { signal } = {}) {
   throwIfAborted(signal);
-  await mkdir8(dirname8(outputPath), { recursive: true });
+  await mkdir10(dirname8(outputPath), { recursive: true });
   try {
     await writeFile7(outputPath, encodeWav({ sampleRate: rendered.sampleRate, channels: rendered.channels, bitDepth: 16 }));
   } catch (error) {
-    await rm5(outputPath, { force: true });
+    await rm7(outputPath, { force: true });
     throw error;
   }
   return outputPath;
@@ -32228,7 +32982,7 @@ async function transcodeMp3(wavPath, mp3Path, { signal } = {}) {
   try {
     await runFfmpeg(ffmpeg.command, args, { signal });
   } catch (error) {
-    await rm5(mp3Path, { force: true });
+    await rm7(mp3Path, { force: true });
     if (error?.name === "AbortError") throw cancelledError();
     throw error;
   }
@@ -32314,11 +33068,11 @@ async function exportProject({
     onProgress?.({ phase: "done", format: target });
     return { ...rendered, file: outputPath, format: target };
   } catch (error) {
-    await rm5(outputPath, { force: true });
+    await rm7(outputPath, { force: true });
     if (error?.name === "AbortError") throw cancelledError();
     throw error;
   } finally {
-    if (wavPath !== outputPath) await rm5(wavPath, { force: true });
+    if (wavPath !== outputPath) await rm7(wavPath, { force: true });
   }
 }
 
@@ -32344,11 +33098,11 @@ function round2(value, digits = 2) {
   return Math.round(value * factor) / factor;
 }
 function sha256(text4) {
-  return createHash4("sha256").update(text4).digest("hex");
+  return createHash5("sha256").update(text4).digest("hex");
 }
 async function fileIdentity(path6) {
   try {
-    const info = await stat9(path6);
+    const info = await stat11(path6);
     return { path: path6, size: info.size, mtimeMs: Math.round(info.mtimeMs) };
   } catch {
     return null;
@@ -32364,9 +33118,9 @@ function isDirectory(path6) {
 function projectIdFromInput(workspaceRoot, input) {
   const raw = String(input ?? "").trim();
   if (!raw) return null;
-  const absolute = isAbsolute3(raw) ? raw : resolve8(workspaceRoot, raw);
-  if (basename7(absolute) === "project.json") return basename7(dirname9(absolute)) || null;
-  if (isDirectory(absolute) && existsSync8(join11(absolute, "project.json"))) return basename7(absolute) || null;
+  const absolute = isAbsolute4(raw) ? raw : resolve9(workspaceRoot, raw);
+  if (basename8(absolute) === "project.json") return basename8(dirname9(absolute)) || null;
+  if (isDirectory(absolute) && existsSync9(join12(absolute, "project.json"))) return basename8(absolute) || null;
   return null;
 }
 function selectProjectParts(project, { tracks = [], clips = [] } = {}) {
@@ -32481,7 +33235,7 @@ async function readWavWindow(path6, { fromSec = 0, toSec = null } = {}) {
     const startFrame = Math.max(0, Math.min(totalFrames, Math.round(fromSec * sampleRate)));
     const endFrame = toSec === null ? totalFrames : Math.max(startFrame, Math.min(totalFrames, Math.round(toSec * sampleRate)));
     if (startFrame === 0 && endFrame === totalFrames) {
-      return { ...parseWav(await readFile8(path6)), totalFrames, totalDurationSec: totalFrames / sampleRate };
+      return { ...parseWav(await readFile9(path6)), totalFrames, totalDurationSec: totalFrames / sampleRate };
     }
     const byteOffset = dataChunk.offset + startFrame * frameSize;
     const byteLength = Math.max(0, (endFrame - startFrame) * frameSize);
@@ -32503,10 +33257,10 @@ async function readWavWindow(path6, { fromSec = 0, toSec = null } = {}) {
 function ffprobeFor(ffmpeg) {
   const command = ffmpeg?.command;
   if (!command) return null;
-  if (!isAbsolute3(command) && !command.includes("/") && !command.includes("\\")) return "ffprobe";
+  if (!isAbsolute4(command) && !command.includes("/") && !command.includes("\\")) return "ffprobe";
   const extension = extname2(command);
-  const candidate = join11(dirname9(command), `ffprobe${extension}`);
-  return existsSync8(candidate) ? candidate : null;
+  const candidate = join12(dirname9(command), `ffprobe${extension}`);
+  return existsSync9(candidate) ? candidate : null;
 }
 async function probeDurationSec(source, ffmpeg) {
   const probe2 = ffprobeFor(ffmpeg);
@@ -32525,7 +33279,7 @@ async function probeDurationSec(source, ffmpeg) {
 }
 async function decodeWithFfmpeg({ source, fromSec, toSec, scratchDir: scratchDir2, ffmpeg }) {
   const command = ffmpeg?.command ?? "ffmpeg";
-  const target = join11(scratchDir2, "decoded.wav");
+  const target = join12(scratchDir2, "decoded.wav");
   const args = ["-y", "-hide_banner", "-loglevel", "error"];
   if (fromSec > 0) args.push("-ss", String(round2(fromSec, 3)));
   if (Number.isFinite(toSec)) args.push("-t", String(round2(toSec - fromSec, 3)));
@@ -32535,7 +33289,7 @@ async function decodeWithFfmpeg({ source, fromSec, toSec, scratchDir: scratchDir
   } catch (error) {
     throw new CheckupError(`ffmpeg \u8BFB\u4E0D\u4E86\u8FD9\u4E2A\u6587\u4EF6\uFF1A${error.message}`, { code: "DECODE_FAILED" });
   }
-  return parseWav(await readFile8(target));
+  return parseWav(await readFile9(target));
 }
 async function describeSource({
   workspaceRoot,
@@ -32559,17 +33313,17 @@ async function describeSource({
     const project = await readProject(workspaceRoot, projectId);
     const index = await readMaterialIndex(workspaceRoot, projectId);
     const wanted = String(materials[0]).trim();
-    const entry = (index.materials ?? []).find((row) => row.id === wanted) ?? (index.materials ?? []).find((row) => row.file === wanted || basename7(row.file ?? "") === wanted);
+    const entry = (index.materials ?? []).find((row) => row.id === wanted) ?? (index.materials ?? []).find((row) => row.file === wanted || basename8(row.file ?? "") === wanted);
     if (!entry) {
       throw new CheckupError(
         `\u8FD9\u4E2A\u5DE5\u7A0B\u91CC\u6CA1\u6709\u7D20\u6750\u300C${wanted}\u300D\u3002\u53EF\u7528\u7D20\u6750\uFF1A${(index.materials ?? []).map((row) => row.id).join("\u3001") || "\u65E0"}\u3002`,
         { code: "UNKNOWN_TARGET" }
       );
     }
-    const path6 = join11(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename7(entry.file));
+    const path6 = join12(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename8(entry.file));
     let identity2;
     try {
-      identity2 = await stat9(path6);
+      identity2 = await stat11(path6);
     } catch {
       throw new CheckupError(`\u7D20\u6750 ${entry.id} \u7684\u6587\u4EF6\u4E0D\u5728\u4E86\uFF1A${entry.file}\u3002`, { code: "INPUT_NOT_FOUND" });
     }
@@ -32607,7 +33361,7 @@ async function describeSource({
         })),
         soloActive: false
       },
-      file: { name: entry.label || basename7(path6), path: path6, extension: extension2, native: native2, size: identity2.size },
+      file: { name: entry.label || basename8(path6), path: path6, extension: extension2, native: native2, size: identity2.size },
       sourceVersion: {
         kind: "material",
         projectId,
@@ -32632,13 +33386,13 @@ async function describeSource({
     const selection = selectProjectParts(project, { tracks, clips });
     const draft = await readDraft(workspaceRoot, projectId);
     const anySolo = (selection.tracks ?? []).some((track) => track.solo === true);
-    const projectFile2 = join11(workspaceRoot, ".anyaudio", "projects", projectId, "project.json");
+    const projectFile2 = join12(workspaceRoot, ".anyaudio", "projects", projectId, "project.json");
     const identity2 = await fileIdentity(projectFile2);
     const index = await readMaterialIndex(workspaceRoot, projectId);
     const materialIds = new Set(selection.tracks.flatMap((track) => track.items.map((item) => item.material)));
     const materials2 = [];
     for (const entry of (index.materials ?? []).filter((row) => materialIds.has(row.id))) {
-      materials2.push({ id: entry.id, ...await fileIdentity(join11(workspaceRoot, ".anyaudio", "projects", projectId, "materials", entry.file)) });
+      materials2.push({ id: entry.id, ...await fileIdentity(join12(workspaceRoot, ".anyaudio", "projects", projectId, "materials", entry.file)) });
     }
     const arrangementHash = sha256(JSON.stringify({
       tracks: selection.tracks.map((track) => ({
@@ -32719,10 +33473,10 @@ async function describeSource({
   if (!raw) {
     throw new CheckupError("\u9700\u8981 input\uFF08\u97F3\u9891\u6587\u4EF6\u8DEF\u5F84\uFF09\u3001project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u6216 materials\uFF08\u5DE5\u7A0B\u7D20\u6750 id\uFF09\u4E4B\u4E00\u3002", { code: "INPUT_REQUIRED" });
   }
-  const source = isAbsolute3(raw) ? raw : resolve8(workspaceRoot, raw);
+  const source = isAbsolute4(raw) ? raw : resolve9(workspaceRoot, raw);
   let identity;
   try {
-    identity = await stat9(source);
+    identity = await stat11(source);
   } catch {
     throw new CheckupError(`\u627E\u4E0D\u5230\u8981\u542C\u7684\u97F3\u9891\u6587\u4EF6\uFF1A${raw}`, { code: "INPUT_NOT_FOUND" });
   }
@@ -32735,11 +33489,11 @@ async function describeSource({
   return {
     role,
     origin: "file",
-    label: `\u672C\u5730\u6587\u4EF6 ${basename7(source)}`,
+    label: `\u672C\u5730\u6587\u4EF6 ${basename8(source)}`,
     timeOrigin: "file",
     timeOriginLabel: "\u6587\u4EF6\u79D2\uFF080 = \u8FD9\u4E2A\u6587\u4EF6\u7684\u5F00\u5934\uFF09",
     file: {
-      name: basename7(source),
+      name: basename8(source),
       path: source,
       extension,
       native,
@@ -33385,10 +34139,10 @@ async function runCheckup({
       return {
         ...stored.payload,
         outDir: reuseDir,
-        reportPath: join11(reuseDir, "checkup.md"),
-        dataPath: join11(reuseDir, "checkup.json"),
-        report: displayPathOf(workspaceRoot, join11(reuseDir, "checkup.md")),
-        data: displayPathOf(workspaceRoot, join11(reuseDir, "checkup.json")),
+        reportPath: join12(reuseDir, "checkup.md"),
+        dataPath: join12(reuseDir, "checkup.json"),
+        report: displayPathOf(workspaceRoot, join12(reuseDir, "checkup.md")),
+        data: displayPathOf(workspaceRoot, join12(reuseDir, "checkup.json")),
         reused: true,
         seconds: round2((Date.now() - started) / 1e3, 1)
       };
@@ -33401,11 +34155,11 @@ async function runCheckup({
       staleNote = "\u8FD9\u4E2A\u76EE\u5F55\u91CC\u7684\u4F53\u68C0\u662F\u65E7\u7248\u68C0\u67E5\u9879\u505A\u7684\uFF0C\u4E0D\u518D\u590D\u7528\uFF0C\u672C\u6B21\u91CD\u65B0\u6D4B\u91CF\u3002";
     }
   }
-  const targetDir = jobDir ?? reuseDir ?? join11(workspaceRoot, ".anyaudio", "ears", `check-${basename7(String(input ?? project ?? "job")).replace(/\.[^.]+$/, "")}-${Date.now()}`);
+  const targetDir = jobDir ?? reuseDir ?? join12(workspaceRoot, ".anyaudio", "ears", `check-${basename8(String(input ?? project ?? "job")).replace(/\.[^.]+$/, "")}-${Date.now()}`);
   assertInsideWorkspace(workspaceRoot, targetDir);
-  await mkdir9(targetDir, { recursive: true });
+  await mkdir11(targetDir, { recursive: true });
   return withJobLock(targetDir, async () => {
-    const scratchDir2 = await mkdtemp3(join11(tmpdir4(), "anyaudio-check-"));
+    const scratchDir2 = await mkdtemp5(join12(tmpdir4(), "anyaudio-check-"));
     try {
       const mainDecoded = await decodeSource(mainDescribed, {
         workspaceRoot,
@@ -33481,8 +34235,8 @@ async function runCheckup({
         payload.warnings.push("\u8FD9\u662F\u7D20\u6750\u539F\u59CB\u6587\u4EF6\uFF1A\u7247\u6BB5\u4E0A\u7684\u88C1\u526A\u3001\u589E\u76CA\u3001\u6DE1\u5165\u6DE1\u51FA\u548C\u6548\u679C\u90FD\u6CA1\u6709\u5E94\u7528\u3002\u8981\u542C\u5904\u7406\u540E\u7684\u58F0\u97F3\uFF0C\u7528 clips \u6307\u5B9A\u7247\u6BB5\u3002");
       }
       payload.seconds = round2((Date.now() - started) / 1e3, 1);
-      const reportPath = join11(targetDir, "checkup.md");
-      const dataPath = join11(targetDir, "checkup.json");
+      const reportPath = join12(targetDir, "checkup.md");
+      const dataPath = join12(targetDir, "checkup.json");
       await writeAtomic(dataPath, `${JSON.stringify(payload, null, 2)}
 `);
       await writeAtomic(reportPath, `${renderReportMarkdown(payload)}
@@ -33498,7 +34252,7 @@ async function runCheckup({
         seconds: payload.seconds
       };
     } finally {
-      await rm6(scratchDir2, { recursive: true, force: true }).catch(() => {
+      await rm8(scratchDir2, { recursive: true, force: true }).catch(() => {
       });
     }
   });
@@ -33583,10 +34337,10 @@ function compareOverSameWindow({ main, other }) {
   return comparison;
 }
 function assertInsideWorkspace(workspaceRoot, dir) {
-  const root2 = resolve8(workspaceRoot);
-  const target = resolve8(dir);
-  const relative5 = relativeFrom(root2, target);
-  if (!relative5 || relative5.startsWith("..") || isAbsolutePath(relative5)) {
+  const root2 = resolve9(workspaceRoot);
+  const target = resolve9(dir);
+  const relative6 = relativeFrom(root2, target);
+  if (!relative6 || relative6.startsWith("..") || isAbsolutePath(relative6)) {
     throw new CheckupError(
       `\u4F53\u68C0\u7ED3\u679C\u53EA\u80FD\u5199\u5728\u5DE5\u4F5C\u533A\u91CC\u9762\uFF0C\u4E0D\u80FD\u5199\u5230 ${dir}\u3002\u8981\u6362\u4F4D\u7F6E\u8BF7\u628A outDir \u6307\u5230\u5DE5\u4F5C\u533A\u5185\u3002`,
       { code: "OUTSIDE_WORKSPACE" }
@@ -33605,7 +34359,7 @@ function isAbsolutePath(value) {
 }
 var jobLocks = /* @__PURE__ */ new Map();
 function withJobLock(dir, task) {
-  const key = resolve8(dir);
+  const key = resolve9(dir);
   const previous = jobLocks.get(key) ?? Promise.resolve();
   const run3 = previous.then(task, task);
   const settled = run3.then(() => {
@@ -33620,12 +34374,12 @@ function withJobLock(dir, task) {
 async function writeAtomic(path6, text4) {
   const temporary = `${path6}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   await writeFile8(temporary, text4, "utf8");
-  await rename6(temporary, path6);
+  await rename8(temporary, path6);
 }
 async function readStoredCheckup(jobDir, { fingerprint: fingerprint2, requestKey } = {}) {
   let raw;
   try {
-    raw = JSON.parse(await readFile8(join11(jobDir, "checkup.json"), "utf8"));
+    raw = JSON.parse(await readFile9(join12(jobDir, "checkup.json"), "utf8"));
   } catch {
     return null;
   }
@@ -33638,9 +34392,9 @@ async function readStoredCheckup(jobDir, { fingerprint: fingerprint2, requestKey
 // src/audio/ears-score-coord-project.js
 init_paths();
 init_store();
-import { createHash as createHash6 } from "node:crypto";
-import { readFile as readFile9 } from "node:fs/promises";
-import { isAbsolute as isAbsolute4, relative as relative2, resolve as resolve9 } from "node:path";
+import { createHash as createHash7 } from "node:crypto";
+import { readFile as readFile10 } from "node:fs/promises";
+import { isAbsolute as isAbsolute5, relative as relative2, resolve as resolve10 } from "node:path";
 
 // src/audio/ears-score-coord.js
 init_score();
@@ -33787,7 +34541,7 @@ function readEntry(entry, drums) {
   return { ok: true, events, baseStart: startValue, duration: durationValue };
 }
 function describeEvent(event, role) {
-  const base = {
+  const base2 = {
     track: event.trackName,
     trackIndex: event.trackIndex,
     entryIndex: event.entryIndex,
@@ -33797,13 +34551,13 @@ function describeEvent(event, role) {
     durationSec: sec(event.end - event.start)
   };
   if (event.isDrum) {
-    base.percussion = true;
-    base.piece = event.drumPiece ?? String(event.midi);
+    base2.percussion = true;
+    base2.piece = event.drumPiece ?? String(event.midi);
   } else {
-    base.pitch = pitchName(event.midi);
+    base2.pitch = pitchName(event.midi);
   }
-  if (role) base.role = role;
-  return base;
+  if (role) base2.role = role;
+  return base2;
 }
 function capNotes(notes) {
   return notes.slice(0, MAX_NOTES_PER_ISSUE);
@@ -33867,12 +34621,12 @@ function buildHarmonyChanges(events, excludeTrack, range2, trackNames, chordEven
   const carriers = [...chordEventsByTrack.keys()].filter((trackIndex) => trackIndex !== excludeTrack);
   if (carriers.length === 0) return buildSustainedHarmonyChanges(events, excludeTrack, range2);
   const chordEvents = carriers.flatMap((trackIndex) => chordEventsByTrack.get(trackIndex).map((chord) => ({ ...chord, trackIndex }))).sort((a, b) => a.time - b.time || a.trackIndex - b.trackIndex);
-  const current = /* @__PURE__ */ new Map();
+  const current2 = /* @__PURE__ */ new Map();
   const snapshot = () => {
     let mask = 0;
     const set = /* @__PURE__ */ new Set();
     const providers = /* @__PURE__ */ new Set();
-    for (const [trackIndex, pcs] of current) {
+    for (const [trackIndex, pcs] of current2) {
       if (pcs.size === 0) continue;
       providers.add(trackIndex);
       for (const pc of pcs) {
@@ -33890,12 +34644,12 @@ function buildHarmonyChanges(events, excludeTrack, range2, trackNames, chordEven
     const before = snapshot();
     while (index < chordEvents.length && Math.abs(chordEvents[index].time - at) <= 1e-7) {
       const chord = chordEvents[index];
-      const existing = current.get(chord.trackIndex);
+      const existing = current2.get(chord.trackIndex);
       if (existing && chord.pcs.every((pc) => existing.has(pc))) {
         index++;
         continue;
       }
-      current.set(chord.trackIndex, new Set(chord.pcs));
+      current2.set(chord.trackIndex, new Set(chord.pcs));
       index++;
     }
     const after = snapshot();
@@ -33917,7 +34671,7 @@ function buildHarmonyChanges(events, excludeTrack, range2, trackNames, chordEven
   return {
     method: "polyphonic-chord-onsets",
     changes,
-    chordCarriers: carriers.filter((trackIndex) => current.has(trackIndex)).map((trackIndex) => trackNames[trackIndex])
+    chordCarriers: carriers.filter((trackIndex) => current2.has(trackIndex)).map((trackIndex) => trackNames[trackIndex])
   };
 }
 function buildSustainedHarmonyChanges(events, excludeTrack, range2) {
@@ -34193,10 +34947,10 @@ function analyzeScoreCoord(score, { scoreTracks, range: range2, maxIssues } = {}
   let sharedTritonePairsExcluded = 0;
   const shortCandidates = [];
   const sortedMelodic = [...melodicInRange].sort((a, b) => a.clipStart - b.clipStart || a.clipEnd - b.clipEnd || a.midi - b.midi || a.trackIndex - b.trackIndex || a.entryIndex - b.entryIndex || a.chordPosition - b.chordPosition);
-  let active2 = [];
+  let active3 = [];
   for (const event of sortedMelodic) {
-    active2 = active2.filter((candidate) => candidate.clipEnd > event.clipStart + EPS);
-    for (const other of active2) {
+    active3 = active3.filter((candidate) => candidate.clipEnd > event.clipStart + EPS);
+    for (const other of active3) {
       if (other.trackIndex === event.trackIndex) continue;
       const from = Math.max(other.clipStart, event.clipStart);
       const to = Math.min(other.clipEnd, event.clipEnd);
@@ -34276,7 +35030,7 @@ function analyzeScoreCoord(score, { scoreTracks, range: range2, maxIssues } = {}
         }
       }
     }
-    active2.push(event);
+    active3.push(event);
   }
   shortCandidates.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) || a.start - b.start || b.duration - a.duration || a.lowTrackEvent.midi - b.lowTrackEvent.midi || a.highTrackEvent.midi - b.highTrackEvent.midi);
   const dedupedShort = [];
@@ -34454,12 +35208,12 @@ function analyzeScoreCoord(score, { scoreTracks, range: range2, maxIssues } = {}
       if (nearby.length < 2) continue;
       const clusters = [];
       for (const group of nearby) {
-        const current = clusters[clusters.length - 1];
-        if (!current || group.time - current.leader > T.onsetTightSec + EPS) {
+        const current2 = clusters[clusters.length - 1];
+        if (!current2 || group.time - current2.leader > T.onsetTightSec + EPS) {
           clusters.push({ leader: group.time, groups: [group], tracks: /* @__PURE__ */ new Set([group.trackIndex]) });
         } else {
-          current.groups.push(group);
-          current.tracks.add(group.trackIndex);
+          current2.groups.push(group);
+          current2.tracks.add(group.trackIndex);
         }
       }
       const strong = clusters.filter((cluster) => cluster.tracks.size >= 2).map((cluster) => {
@@ -34715,7 +35469,7 @@ function roundSec(value) {
 }
 function displayPath(workspaceRoot, path6) {
   const rel = relative2(workspaceRoot, path6);
-  return rel && !rel.startsWith("..") && !isAbsolute4(rel) ? rel.replace(/\\/g, "/") : path6;
+  return rel && !rel.startsWith("..") && !isAbsolute5(rel) ? rel.replace(/\\/g, "/") : path6;
 }
 function titleOf(score) {
   return typeof score?.title === "string" && score.title.trim() ? score.title.trim() : null;
@@ -34727,7 +35481,7 @@ function checkScoreShape(score, label) {
 async function readJsonFile(path6, label) {
   let text4;
   try {
-    text4 = await readFile9(path6, "utf8");
+    text4 = await readFile10(path6, "utf8");
   } catch (error) {
     throw new Error(`${label}\u8BFB\u4E0D\u5230\uFF1A${error?.code === "ENOENT" ? `\u6587\u4EF6\u4E0D\u5B58\u5728\uFF08${path6}\uFF09` : `${path6}\uFF08${error.message}\uFF09`}`);
   }
@@ -34986,7 +35740,7 @@ function placeTrackNotes(sourceTrack, clip2, material) {
 }
 function voiceKey(track) {
   const content = JSON.stringify({ name: track.name, drums: track.drums === true || track.kit === true, notes: track.notes ?? [] });
-  return createHash6("sha1").update(content).digest("hex");
+  return createHash7("sha1").update(content).digest("hex");
 }
 function selectSnapshotVoices(document2, material, context) {
   const available = document2.tracks.filter((track) => isRecord(track) && typeof track.name === "string" && track.name.trim());
@@ -35231,7 +35985,7 @@ async function runScoreCoord(args, { workspaceRoot }) {
     throw new Error(`tasks:["score_coord"] \u53EA\u80FD\u9009\u62E9\u4E00\u79CD\u8F93\u5165\uFF0C\u73B0\u5728\u540C\u65F6\u7ED9\u4E86 ${chosen.join("\u3001")}\uFF1B\u8BF7\u53EA\u4FDD\u7559 score\u3001scoreData\u3001project \u4E2D\u7684\u4E00\u4E2A\u3002`);
   }
   if (scoreFile) {
-    const absolute = isAbsolute4(scoreFile) ? scoreFile : resolve9(workspaceRoot, scoreFile);
+    const absolute = isAbsolute5(scoreFile) ? scoreFile : resolve10(workspaceRoot, scoreFile);
     const document2 = await readJsonFile(absolute, "\u8C31\u9762\u6587\u4EF6");
     checkScoreShape(document2, "\u8C31\u9762\u6587\u4EF6");
     const analysis2 = runAnalysis(document2, args);
@@ -35258,16 +36012,16 @@ async function runScoreCoord(args, { workspaceRoot }) {
 }
 
 // src/audio/ears-music.js
-import { existsSync as existsSync9, readFileSync as readFileSync7 } from "node:fs";
-import { join as join12 } from "node:path";
+import { existsSync as existsSync10, readFileSync as readFileSync7 } from "node:fs";
+import { join as join13 } from "node:path";
 var MUSIC_SCHEMA = "anyaudio-music-v1";
 var DEFAULT_QUERY_BARS = 12;
 var DEFAULT_QUERY_RUNS = 8;
 var BASS_LOW_CONFIDENCE = 0.62;
 function readMusicDetail(dir) {
   if (!dir) return null;
-  const path6 = join12(dir, "music.json");
-  if (!existsSync9(path6)) return null;
+  const path6 = join13(dir, "music.json");
+  if (!existsSync10(path6)) return null;
   try {
     const detail = JSON.parse(readFileSync7(path6, "utf8"));
     if (detail?.schema !== MUSIC_SCHEMA) return null;
@@ -35744,15 +36498,15 @@ function musicQueryLines(query, options = {}) {
 }
 
 // src/audio/ears-perform.js
-import { existsSync as existsSync10, readFileSync as readFileSync8 } from "node:fs";
-import { join as join13 } from "node:path";
+import { existsSync as existsSync11, readFileSync as readFileSync8 } from "node:fs";
+import { join as join14 } from "node:path";
 var PERFORM_SCHEMA = "anyaudio-perform-v1";
 var PERFORM_LABEL = { missing: "\u6CA1\u594F", late: "\u8FDF\u5230", early: "\u62A2\u62CD", extra: "\u591A\u51FA\u8D77\u97F3", pitch: "\u97F3\u9AD8\u4E0D\u7B26", drum: "\u9F13\u4EF6\u4E0D\u7B26", unknown: "\u65E0\u6CD5\u5224\u65AD", tempo: "\u901F\u5EA6", drift: "\u6F02\u79FB" };
 var KIND_LABEL = PERFORM_LABEL;
 function readPerformDetail(dir) {
   if (!dir) return null;
-  const path6 = join13(dir, "perform.json");
-  if (!existsSync10(path6)) return null;
+  const path6 = join14(dir, "perform.json");
+  if (!existsSync11(path6)) return null;
   try {
     const detail = JSON.parse(readFileSync8(path6, "utf8"));
     return detail?.schema === PERFORM_SCHEMA ? detail : null;
@@ -35945,13 +36699,13 @@ function performQueryLines(query, detail) {
 }
 
 // src/audio/ears-coord.js
-import { existsSync as existsSync11, readFileSync as readFileSync9 } from "node:fs";
-import { join as join14 } from "node:path";
+import { existsSync as existsSync12, readFileSync as readFileSync9 } from "node:fs";
+import { join as join15 } from "node:path";
 var COORD_SCHEMA = "anyaudio-coord-v1";
 function readCoordDetail(dir) {
   if (!dir) return null;
-  const path6 = join14(dir, "coord.json");
-  if (!existsSync11(path6)) return null;
+  const path6 = join15(dir, "coord.json");
+  if (!existsSync12(path6)) return null;
   try {
     const detail = JSON.parse(readFileSync9(path6, "utf8"));
     return detail?.schema === COORD_SCHEMA ? detail : null;
@@ -36132,20 +36886,20 @@ var TASK_CATEGORY_LABEL = {
 var RESERVED_TOP = /* @__PURE__ */ new Set(["sources", "projects", "temp"]);
 var MODEL_STAT_CACHE = /* @__PURE__ */ new Map();
 function earsCatalogRoot(workspaceRoot) {
-  return join15(resolve10(workspaceRoot), ".anyaudio", "ears");
+  return join16(resolve11(workspaceRoot), ".anyaudio", "ears");
 }
 function earsIndexPath(workspaceRoot) {
-  return join15(earsCatalogRoot(workspaceRoot), "index.json");
+  return join16(earsCatalogRoot(workspaceRoot), "index.json");
 }
 function normPath(value) {
   return String(value).replace(/\\/g, "/");
 }
 function isInsidePath(parent, child) {
-  const rel = relative3(resolve10(parent), resolve10(child));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute5(rel) && !rel.includes(`..${sep2}`);
+  const rel = relative3(resolve11(parent), resolve11(child));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute6(rel) && !rel.includes(`..${sep2}`);
 }
 function isInsideOrEqual(parent, child) {
-  return resolve10(parent) === resolve10(child) || isInsidePath(parent, child);
+  return resolve11(parent) === resolve11(child) || isInsidePath(parent, child);
 }
 function realPathSafe(path6) {
   try {
@@ -36166,13 +36920,13 @@ var EarsStoreError = class extends Error {
   }
 };
 function assertWorkspaceWritePath(workspaceRoot, target, label = "\u4EFB\u52A1\u76EE\u5F55") {
-  const root2 = resolve10(workspaceRoot);
-  const resolved = resolve10(target);
+  const root2 = resolve11(workspaceRoot);
+  const resolved = resolve11(target);
   if (!isInsidePath(root2, resolved)) {
     throw new EarsStoreError(`${label}\u5FC5\u987B\u4F4D\u4E8E\u5F53\u524D\u5DE5\u4F5C\u533A\u5185\uFF0C\u4E0D\u80FD\u5199\u5230\u5DE5\u4F5C\u533A\u5916\uFF1A${resolved}`, "OUTSIDE_WORKSPACE");
   }
   let cursor = resolved;
-  while (!existsSync12(cursor)) {
+  while (!existsSync13(cursor)) {
     const next = dirname11(cursor);
     if (next === cursor) break;
     cursor = next;
@@ -36187,14 +36941,14 @@ function assertWorkspaceWritePath(workspaceRoot, target, label = "\u4EFB\u52A1\u
 function resolveExplicitOutDir(workspaceRoot, outDir) {
   const raw = typeof outDir === "string" ? outDir.trim() : "";
   if (!raw) return null;
-  const absolute = isAbsolute5(raw) ? raw : resolve10(workspaceRoot, raw);
+  const absolute = isAbsolute6(raw) ? raw : resolve11(workspaceRoot, raw);
   return assertWorkspaceWritePath(workspaceRoot, absolute, "outDir");
 }
 function sha256Buffer(buffer) {
-  return createHash7("sha256").update(buffer).digest("hex");
+  return createHash8("sha256").update(buffer).digest("hex");
 }
 function sha256Text(text4) {
-  return createHash7("sha256").update(String(text4)).digest("hex");
+  return createHash8("sha256").update(String(text4)).digest("hex");
 }
 function hashJson(value) {
   return sha256Text(stableJson(value));
@@ -36219,7 +36973,7 @@ function modelFileStamp(path6) {
     const info = statSync3(path6);
     const key = `${path6}:${info.size}:${Math.round(info.mtimeMs)}`;
     if (MODEL_STAT_CACHE.has(key)) return MODEL_STAT_CACHE.get(key);
-    const stamp = { path: resolve10(path6), size: info.size, mtimeMs: Math.round(info.mtimeMs) };
+    const stamp = { path: resolve11(path6), size: info.size, mtimeMs: Math.round(info.mtimeMs) };
     MODEL_STAT_CACHE.set(key, stamp);
     return stamp;
   } catch {
@@ -36227,10 +36981,10 @@ function modelFileStamp(path6) {
   }
 }
 function dirModelStamp(dir, names = null) {
-  if (!dir || !existsSync12(dir)) return null;
+  if (!dir || !existsSync13(dir)) return null;
   try {
-    const files = (names ?? []).filter((name) => existsSync12(join15(dir, name)));
-    return files.map((name) => modelFileStamp(join15(dir, name))).filter(Boolean);
+    const files = (names ?? []).filter((name) => existsSync13(join16(dir, name)));
+    return files.map((name) => modelFileStamp(join16(dir, name))).filter(Boolean);
   } catch {
     return null;
   }
@@ -36245,14 +36999,14 @@ async function resolveProjectRef(workspaceRoot, ref, { required = true } = {}) {
     return null;
   }
   let projectId = null;
-  if (/^[A-Za-z0-9_-]+$/.test(raw) && existsSync12(projectFile(workspaceRoot, raw))) {
+  if (/^[A-Za-z0-9_-]+$/.test(raw) && existsSync13(projectFile(workspaceRoot, raw))) {
     projectId = raw;
   } else {
-    const absolute = isAbsolute5(raw) ? raw : resolve10(workspaceRoot, raw);
-    if (basename9(absolute) === "project.json") projectId = basename9(dirname11(absolute));
-    else if (existsSync12(join15(absolute, "project.json"))) projectId = basename9(absolute);
+    const absolute = isAbsolute6(raw) ? raw : resolve11(workspaceRoot, raw);
+    if (basename10(absolute) === "project.json") projectId = basename10(dirname11(absolute));
+    else if (existsSync13(join16(absolute, "project.json"))) projectId = basename10(absolute);
   }
-  if (!projectId || !existsSync12(projectFile(workspaceRoot, projectId))) {
+  if (!projectId || !existsSync13(projectFile(workspaceRoot, projectId))) {
     if (!required) return null;
     throw new EarsStoreError(`\u627E\u4E0D\u5230\u8981\u5173\u8054\u7684\u5DF2\u4FDD\u5B58\u5DE5\u7A0B\uFF1A${raw}\uFF08\u8BF7\u5148\u7528 anyaudio_project read \u786E\u8BA4\u5DE5\u7A0B id\uFF09\u3002`, "PROJECT_NOT_FOUND");
   }
@@ -36265,8 +37019,8 @@ async function resolveProjectRef(workspaceRoot, ref, { required = true } = {}) {
 }
 async function attributeProjectFromPath(workspaceRoot, filePath) {
   if (!filePath) return null;
-  const absolute = resolve10(filePath);
-  const projectsDir = join15(resolve10(workspaceRoot), ".anyaudio", "projects");
+  const absolute = resolve11(filePath);
+  const projectsDir = join16(resolve11(workspaceRoot), ".anyaudio", "projects");
   if (!isInsidePath(projectsDir, absolute)) return null;
   const rel = relative3(projectsDir, absolute).split(sep2);
   const projectId = rel[0];
@@ -36330,22 +37084,22 @@ function defaultJobDir({ workspaceRoot, scope, tasks, fingerprintKey, outDir = n
   const safePart = partLabel ? safeName(String(partLabel).replace(/[\\/]/g, "-"), "part").replace(/\s+/g, "-") : null;
   if (placement === "projects" && scope?.projectId) {
     const projTag = `${safeName(scope.project?.name ?? scope.projectId, "project").replace(/\s+/g, "-")}-${shortId(scope.projectId, 6)}`;
-    parent = join15(root2, "projects", projTag, category);
+    parent = join16(root2, "projects", projTag, category);
     folderName = `${safePart || scope.partLabel || "mix"}-${versionTag}`;
   } else if (placement === "temp") {
-    parent = join15(root2, "temp", `${safeName(sourceLabel, "job").replace(/\.[^.]+$/, "")}-${shortId(sourceKey || fingerprintKey, 8)}`);
+    parent = join16(root2, "temp", `${safeName(sourceLabel, "job").replace(/\.[^.]+$/, "")}-${shortId(sourceKey || fingerprintKey, 8)}`);
   } else {
     const stem = safeName(sourceLabel, "job").replace(/\.[^.]+$/, "");
-    parent = join15(root2, "sources", `${stem}-${shortId(sourceKey || fingerprintKey, 8)}`, category);
+    parent = join16(root2, "sources", `${stem}-${shortId(sourceKey || fingerprintKey, 8)}`, category);
     if (safePart) folderName = `${safePart}-${versionTag}`;
   }
-  let candidate = join15(parent, folderName);
+  let candidate = join16(parent, folderName);
   let suffix = 2;
-  while (existsSync12(candidate)) {
+  while (existsSync13(candidate)) {
     if (existingFingerprint === null || existingFingerprint === fingerprintKey) {
       return { dir: candidate, reusedLocation: true };
     }
-    candidate = join15(parent, `${folderName}-r${suffix}`);
+    candidate = join16(parent, `${folderName}-r${suffix}`);
     suffix++;
   }
   return { dir: candidate, reusedLocation: false };
@@ -36460,11 +37214,11 @@ function buildTaskFingerprints({
 }
 function separationSignalHashes(dir) {
   if (!dir) return { vocalSha: null, backingSha: null };
-  const manifest = readJsonSyncSafe(join15(dir, "separation.json"));
-  const vocalPath = join15(dir, "stems", "vocal.wav");
-  const backingPath = join15(dir, "stems", "backing.wav");
-  const vocalActual = existsSync12(vocalPath) ? fileSha256(vocalPath) : null;
-  const backingActual = existsSync12(backingPath) ? fileSha256(backingPath) : null;
+  const manifest = readJsonSyncSafe(join16(dir, "separation.json"));
+  const vocalPath = join16(dir, "stems", "vocal.wav");
+  const backingPath = join16(dir, "stems", "backing.wav");
+  const vocalActual = existsSync13(vocalPath) ? fileSha256(vocalPath) : null;
+  const backingActual = existsSync13(backingPath) ? fileSha256(backingPath) : null;
   if (vocalActual && manifest?.vocal?.sha256 && vocalActual !== manifest.vocal.sha256) return { vocalSha: null, backingSha: null };
   if (backingActual && manifest?.backing?.sha256 && backingActual !== manifest.backing.sha256) return { vocalSha: null, backingSha: null };
   return { vocalSha: vocalActual ?? null, backingSha: backingActual ?? null };
@@ -36487,7 +37241,7 @@ async function scoreCoordFingerprint({ args, projectInfo, workspaceRoot }) {
     return hashJson({ task: "score_coord", kind: "project", projectId: info.projectId, scoreCoreHash: hashJson(musicalCore), scoreTracks, range: range2 });
   }
   if (args.score) {
-    const p = isAbsolute5(args.score) ? args.score : resolve10(workspaceRoot, args.score);
+    const p = isAbsolute6(args.score) ? args.score : resolve11(workspaceRoot, args.score);
     return hashJson({ task: "score_coord", kind: "score", scoreSha256: fileSha256(p), scoreTracks, range: range2 });
   }
   if (args.scoreDataSha256 && !args.scoreData) {
@@ -36500,7 +37254,7 @@ function emptyIndex() {
 }
 async function readIndex(workspaceRoot) {
   try {
-    const raw = JSON.parse(await readFile10(earsIndexPath(workspaceRoot), "utf8"));
+    const raw = JSON.parse(await readFile11(earsIndexPath(workspaceRoot), "utf8"));
     if (!raw || !Array.isArray(raw.entries)) return emptyIndex();
     return { ...raw, links: Array.isArray(raw.links) ? raw.links : [] };
   } catch {
@@ -36514,11 +37268,11 @@ async function withIndexWrite(workspaceRoot, mutate) {
     const next = mutate(index) ?? index;
     next.version = EARS_INDEX_VERSION;
     const target = earsIndexPath(workspaceRoot);
-    await mkdir10(dirname11(target), { recursive: true });
+    await mkdir12(dirname11(target), { recursive: true });
     const temporary = `${target}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     await writeFile9(temporary, `${JSON.stringify(next, null, 2)}
 `, "utf8");
-    await rename7(temporary, target);
+    await rename9(temporary, target);
     return next;
   });
   indexQueue = run3.then(() => {
@@ -36528,19 +37282,19 @@ async function withIndexWrite(workspaceRoot, mutate) {
 }
 function relativeCatalogPath(workspaceRoot, path6) {
   if (!path6) return null;
-  return normPath(relative3(resolve10(workspaceRoot), resolve10(path6)));
+  return normPath(relative3(resolve11(workspaceRoot), resolve11(path6)));
 }
 function resolveCatalogPath(workspaceRoot, relOrAbs) {
   if (!relOrAbs) return null;
-  return isAbsolute5(relOrAbs) ? resolve10(relOrAbs) : resolve10(workspaceRoot, relOrAbs);
+  return isAbsolute6(relOrAbs) ? resolve11(relOrAbs) : resolve11(workspaceRoot, relOrAbs);
 }
 function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } = {}) {
   const clean = { ...entry };
   const sourceHashes = { ...entry.sourceHashes ?? {} };
   const resolveP = (p) => {
     if (!p) return null;
-    const abs = isAbsolute5(p) ? resolve10(p) : resolve10(workspaceRoot, p);
-    return isInsideOrEqual(resolve10(workspaceRoot), abs) ? abs : null;
+    const abs = isAbsolute6(p) ? resolve11(p) : resolve11(workspaceRoot, p);
+    return isInsideOrEqual(resolve11(workspaceRoot), abs) ? abs : null;
   };
   const recordHash = (p, expectedHash = null) => {
     const abs = resolveP(p);
@@ -36563,12 +37317,12 @@ function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } =
   const taskDirs = clean.taskDirs ?? {};
   const taskDir = (task) => {
     const override = taskDirs[task];
-    if (override) return isAbsolute5(override) ? resolve10(override) : resolve10(workspaceRoot, override);
-    return clean.outDir ? isAbsolute5(clean.outDir) ? resolve10(clean.outDir) : resolve10(workspaceRoot, clean.outDir) : null;
+    if (override) return isAbsolute6(override) ? resolve11(override) : resolve11(workspaceRoot, override);
+    return clean.outDir ? isAbsolute6(clean.outDir) ? resolve11(clean.outDir) : resolve11(workspaceRoot, clean.outDir) : null;
   };
   if (clean.tasks?.includes("coord")) {
     const dir = taskDir("coord");
-    const raw = dir ? readJsonSyncSafe(join15(dir, "coord.json")) : null;
+    const raw = dir ? readJsonSyncSafe(join16(dir, "coord.json")) : null;
     const srcEntries = Array.isArray(raw?.sources) ? raw.sources : [];
     const priorCoord = Array.isArray(entry.coordSources) ? entry.coordSources : [];
     const list = srcEntries.map((item) => {
@@ -36593,7 +37347,7 @@ function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } =
   }
   if (clean.tasks?.includes("perform")) {
     const dir = taskDir("perform");
-    const raw = dir ? readJsonSyncSafe(join15(dir, "perform.json")) : null;
+    const raw = dir ? readJsonSyncSafe(join16(dir, "perform.json")) : null;
     const audioPath = raw?.audio?.path ?? null;
     const absAudio = resolveP(audioPath);
     const audioRel = audioPath ? recordHash(absAudio) ?? (audioPath ? normPath(audioPath) : null) : null;
@@ -36611,7 +37365,7 @@ function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } =
   }
   if (clean.tasks?.includes("separate")) {
     const dir = taskDir("separate");
-    const manifest = dir ? readJsonSyncSafe(join15(dir, "separation.json")) : null;
+    const manifest = dir ? readJsonSyncSafe(join16(dir, "separation.json")) : null;
     if (manifest?.input?.path) {
       const absIn = resolveP(manifest.input.path);
       const relIn = recordHash(absIn);
@@ -36620,7 +37374,7 @@ function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } =
   }
   if (clean.tasks?.includes("transcribe")) {
     const dir = taskDir("transcribe");
-    const meta = dir ? readJsonSyncSafe(join15(dir, "words.meta.json")) : null;
+    const meta = dir ? readJsonSyncSafe(join16(dir, "words.meta.json")) : null;
     const signalPath = meta?.analysis?.path;
     if (signalPath) {
       const absSig = resolveP(signalPath);
@@ -36634,7 +37388,7 @@ function enrichEntrySourceFingerprints(workspaceRoot, entry, { fresh = false } =
   }
   if (clean.tasks?.includes("music")) {
     const dir = taskDir("music");
-    const raw = dir ? readJsonSyncSafe(join15(dir, "music.json")) : null;
+    const raw = dir ? readJsonSyncSafe(join16(dir, "music.json")) : null;
     const mPath = raw?.source?.path;
     if (mPath) {
       const absM = resolveP(mPath);
@@ -36728,17 +37482,17 @@ var TASK_PRODUCT_FILES = {
 function productsPresent(dir, task, products = null) {
   if (!dir) return false;
   if (task === "separate") {
-    const vocal = products?.stems?.vocal ?? join15(dir, "stems", "vocal.wav");
-    const backing = products?.stems?.backing ?? join15(dir, "stems", "backing.wav");
-    return existsSync12(vocal) && existsSync12(backing);
+    const vocal = products?.stems?.vocal ?? join16(dir, "stems", "vocal.wav");
+    const backing = products?.stems?.backing ?? join16(dir, "stems", "backing.wav");
+    return existsSync13(vocal) && existsSync13(backing);
   }
   if (task === "transcribe") {
-    const words = products?.words && existsSync12(products.words) ? products.words : join15(dir, "words.json");
+    const words = products?.words && existsSync13(products.words) ? products.words : join16(dir, "words.json");
     const doc = readJsonSyncSafe(words);
     return Boolean(doc && Array.isArray(doc.words));
   }
   if (task === "score") {
-    return Boolean(readJsonSyncSafe(join15(dir, "score.json"))?.notes?.length);
+    return Boolean(readJsonSyncSafe(join16(dir, "score.json"))?.notes?.length);
   }
   if (task === "music") {
     return Boolean(readMusicDetail(dir));
@@ -36750,11 +37504,11 @@ function productsPresent(dir, task, products = null) {
     return Boolean(readCoordDetail(dir));
   }
   if (task === "checkup") {
-    const data = readJsonSyncSafe(join15(dir, "checkup.json"));
+    const data = readJsonSyncSafe(join16(dir, "checkup.json"));
     return Boolean(data && data.version === CHECKUP_VERSION);
   }
   if (task === "score_coord") {
-    const data = readJsonSyncSafe(join15(dir, "score-coord.json"));
+    const data = readJsonSyncSafe(join16(dir, "score-coord.json"));
     return Boolean(data && (data.schema === SCORE_COORD_SCHEMA2 || data.summary));
   }
   return false;
@@ -36814,8 +37568,8 @@ async function materialLabelInProject(workspaceRoot, projectId, inputPath) {
   if (!projectId || !inputPath) return null;
   try {
     const index = await readMaterialIndex(workspaceRoot, projectId);
-    const abs = resolve10(inputPath).toLowerCase();
-    const hit = (index.materials ?? []).find((m) => resolve10(join15(projectDir(workspaceRoot, projectId), "materials", basename9(m.file))).toLowerCase() === abs);
+    const abs = resolve11(inputPath).toLowerCase();
+    const hit = (index.materials ?? []).find((m) => resolve11(join16(projectDir(workspaceRoot, projectId), "materials", basename10(m.file))).toLowerCase() === abs);
     return hit ? hit.label || hit.file || null : null;
   } catch {
     return null;
@@ -36841,15 +37595,15 @@ async function listLegacyEntries(workspaceRoot) {
   const root2 = earsCatalogRoot(workspaceRoot);
   let dirents = [];
   try {
-    dirents = await readdir7(root2, { withFileTypes: true });
+    dirents = await readdir9(root2, { withFileTypes: true });
   } catch {
     return [];
   }
   const rows = [];
   for (const entry of dirents) {
     if (!entry.isDirectory() || RESERVED_TOP.has(entry.name) || entry.name.startsWith(".")) continue;
-    const dir = join15(root2, entry.name);
-    if (existsSync12(join15(dir, ".ears-bundle"))) continue;
+    const dir = join16(root2, entry.name);
+    if (existsSync13(join16(dir, ".ears-bundle"))) continue;
     let tasks = [];
     let createdAt = null;
     try {
@@ -36857,14 +37611,14 @@ async function listLegacyEntries(workspaceRoot) {
     } catch {
     }
     for (const [task, files] of Object.entries(TASK_PRODUCT_FILES)) {
-      if (task === "separate" && (existsSync12(join15(dir, "stems", "vocal.wav")) || existsSync12(join15(dir, "separation.json")))) tasks.push(task);
-      else if (task !== "separate" && files.some((f) => existsSync12(join15(dir, f)))) tasks.push(task);
+      if (task === "separate" && (existsSync13(join16(dir, "stems", "vocal.wav")) || existsSync13(join16(dir, "separation.json")))) tasks.push(task);
+      else if (task !== "separate" && files.some((f) => existsSync13(join16(dir, f)))) tasks.push(task);
     }
-    const resultDoc = readJsonSyncSafe(join15(dir, "result.json"));
+    const resultDoc = readJsonSyncSafe(join16(dir, "result.json"));
     if (!tasks.length) continue;
-    const sepManifest = readJsonSyncSafe(join15(dir, "separation.json"));
-    const wordsMeta = readJsonSyncSafe(join15(dir, "words.meta.json"));
-    const checkup = readJsonSyncSafe(join15(dir, "checkup.json"));
+    const sepManifest = readJsonSyncSafe(join16(dir, "separation.json"));
+    const wordsMeta = readJsonSyncSafe(join16(dir, "words.meta.json"));
+    const checkup = readJsonSyncSafe(join16(dir, "checkup.json"));
     rows.push({
       id: `legacy-${entry.name}`,
       legacy: true,
@@ -36882,7 +37636,7 @@ async function listLegacyEntries(workspaceRoot) {
         hasManifest: Boolean(sepManifest),
         passes: sepManifest?.separation?.passes ?? null,
         modelPath: sepManifest?.separation?.model?.path ?? null,
-        musicSchema: readJsonSyncSafe(join15(dir, "music.json"))?.schema ?? null,
+        musicSchema: readJsonSyncSafe(join16(dir, "music.json"))?.schema ?? null,
         checkupRequestKey: checkup?.requestKey ?? null,
         checkupFingerprint: checkup?.fingerprint ?? null
       },
@@ -36906,7 +37660,7 @@ async function findReusableByFingerprint(workspaceRoot, { tasks, fingerprints, e
       if (!productsPresent(taskDir, task)) continue;
       if (entry.source?.path) {
         const absSrc = resolveCatalogPath(workspaceRoot, entry.source.path);
-        if (!existsSync12(absSrc)) continue;
+        if (!existsSync13(absSrc)) continue;
         if (entry.source.sha256 && fileSha256(absSrc) !== entry.source.sha256) continue;
         if (expectedSourceSha && entry.source.sha256 && expectedSourceSha !== entry.source.sha256) continue;
       }
@@ -36922,7 +37676,7 @@ async function findReusableByFingerprint(workspaceRoot, { tasks, fingerprints, e
 function reusableSignalMatches(workspaceRoot, entry, taskDir, task, expected) {
   if (!expected || typeof expected !== "object") return true;
   if (task === "transcribe") {
-    const meta = readJsonSyncSafe(join15(taskDir, "words.meta.json"));
+    const meta = readJsonSyncSafe(join16(taskDir, "words.meta.json"));
     const actual = meta?.analysis?.sha256;
     if (!actual || !expected.sha256) return false;
     if (expected.kind === "mix") {
@@ -36931,9 +37685,9 @@ function reusableSignalMatches(workspaceRoot, entry, taskDir, task, expected) {
     return meta.analysis.kind === "vocal" && actual === expected.sha256;
   }
   if (task === "score") {
-    const doc = readJsonSyncSafe(join15(taskDir, "score.json"));
-    const report = readJsonSyncSafe(join15(taskDir, "report.json"));
-    const wordsMeta = readJsonSyncSafe(join15(taskDir, "words.meta.json"));
+    const doc = readJsonSyncSafe(join16(taskDir, "score.json"));
+    const report = readJsonSyncSafe(join16(taskDir, "report.json"));
+    const wordsMeta = readJsonSyncSafe(join16(taskDir, "words.meta.json"));
     const kind = report?.analysis?.kind ?? doc?.meta?.analysis?.kind ?? wordsMeta?.analysis?.kind;
     const actual = wordsMeta?.analysis?.sha256 ?? report?.analysis?.sha256 ?? doc?.meta?.analysis?.sha256;
     const sourceSha = wordsMeta?.analysis?.sourceSha256 ?? report?.analysis?.sourceSha256;
@@ -36951,14 +37705,14 @@ function reusableSignalMatches(workspaceRoot, entry, taskDir, task, expected) {
     if (detail.source.sha256 !== expected.sha256) return false;
     if (detail.source.path) {
       const absAudio = resolveCatalogPath(workspaceRoot, detail.source.path);
-      if (!existsSync12(absAudio) || fileSha256(absAudio) !== expected.sha256) return false;
+      if (!existsSync13(absAudio) || fileSha256(absAudio) !== expected.sha256) return false;
     }
     return true;
   }
   if (task === "perform") {
     const detail = readPerformDetail(taskDir);
     const audioPath = detail?.audio?.path;
-    if (!audioPath || !existsSync12(audioPath)) return false;
+    if (!audioPath || !existsSync13(audioPath)) return false;
     if (expected.kind && detail.audio.kind && detail.audio.kind !== expected.kind) return false;
     const actualSha = fileSha256(audioPath);
     if (!actualSha) return false;
@@ -36970,7 +37724,7 @@ function reusableSignalMatches(workspaceRoot, entry, taskDir, task, expected) {
   return true;
 }
 function separateProductsMatchEntry(taskDir, entry, workspaceRoot, expectedSourceSha = null) {
-  const manifest = readJsonSyncSafe(join15(taskDir, "separation.json"));
+  const manifest = readJsonSyncSafe(join16(taskDir, "separation.json"));
   const expectedSha = expectedSourceSha || entry.source?.sha256;
   if (manifest?.input?.sha256 && expectedSha) return manifest.input.sha256 === expectedSha;
   return !expectedSourceSha || entry.source?.sha256 === expectedSourceSha;
@@ -36990,16 +37744,16 @@ function resolveWorkerReuse({ tasks, foundDirs, workspaceRoot }) {
     if (task === "separate") {
       reuse2.separate = dir;
       reusedProducts.stems = {
-        vocal: join15(dir, "stems", "vocal.wav"),
-        backing: join15(dir, "stems", "backing.wav"),
-        info: join15(dir, "stems", "info.json"),
+        vocal: join16(dir, "stems", "vocal.wav"),
+        backing: join16(dir, "stems", "backing.wav"),
+        info: join16(dir, "stems", "info.json"),
         reused: true,
         shared: true
       };
     } else if (task === "transcribe") {
       reuse2.transcribe = dir;
-      const doc = readJsonSyncSafe(join15(dir, "words.json"));
-      reusedProducts.words = join15(dir, "words.json");
+      const doc = readJsonSyncSafe(join16(dir, "words.json"));
+      reusedProducts.words = join16(dir, "words.json");
       reusedProducts.__transcribeInfo = {
         words: doc?.words ?? [],
         language: doc?.language ?? null,
@@ -37012,19 +37766,19 @@ function resolveWorkerReuse({ tasks, foundDirs, workspaceRoot }) {
       };
     } else if (task === "score") {
       reuse2.score = dir;
-      reusedProducts.score = join15(dir, "score.json");
-      reusedProducts.report = existsSync12(join15(dir, "report.json")) ? join15(dir, "report.json") : void 0;
-      reusedProducts.singingNotes = existsSync12(join15(dir, "singing_notes.json")) ? join15(dir, "singing_notes.json") : void 0;
-      reusedProducts.notes = existsSync12(join15(dir, "notes.json")) ? join15(dir, "notes.json") : void 0;
+      reusedProducts.score = join16(dir, "score.json");
+      reusedProducts.report = existsSync13(join16(dir, "report.json")) ? join16(dir, "report.json") : void 0;
+      reusedProducts.singingNotes = existsSync13(join16(dir, "singing_notes.json")) ? join16(dir, "singing_notes.json") : void 0;
+      reusedProducts.notes = existsSync13(join16(dir, "notes.json")) ? join16(dir, "notes.json") : void 0;
     } else if (task === "music") {
       reuse2.music = dir;
-      reusedProducts.music = join15(dir, "music.json");
+      reusedProducts.music = join16(dir, "music.json");
     } else if (task === "perform") {
       reuse2.perform = dir;
-      reusedProducts.perform = join15(dir, "perform.json");
+      reusedProducts.perform = join16(dir, "perform.json");
     } else if (task === "coord") {
       reuse2.coord = dir;
-      reusedProducts.coord = join15(dir, "coord.json");
+      reusedProducts.coord = join16(dir, "coord.json");
     }
   }
   if (reusedProducts.stems) {
@@ -37037,10 +37791,10 @@ function rangeText(workspaceRoot, target) {
 }
 function resolveWorkspaceRef(workspaceRoot, pathOrRel) {
   if (!pathOrRel) return null;
-  return isAbsolute5(pathOrRel) ? resolve10(pathOrRel) : resolve10(workspaceRoot, pathOrRel);
+  return isAbsolute6(pathOrRel) ? resolve11(pathOrRel) : resolve11(workspaceRoot, pathOrRel);
 }
 function shortFileLabel(path6) {
-  return path6 ? basename9(path6) : "\u6587\u4EF6";
+  return path6 ? basename10(path6) : "\u6587\u4EF6";
 }
 function compareRecordedHashes(workspaceRoot, pairs) {
   const changed = [];
@@ -37053,20 +37807,20 @@ function compareRecordedHashes(workspaceRoot, pairs) {
     if (seen.has(key)) continue;
     seen.add(key);
     const item = { path: rangeText(workspaceRoot, abs), name: shortFileLabel(abs) };
-    if (!existsSync12(abs)) missing.push(item);
+    if (!existsSync13(abs)) missing.push(item);
     else if (fileSha256(abs) !== expectedSha) changed.push(item);
   }
   return { changed, missing };
 }
 function modifiedAfterReport(workspaceRoot, sourcePaths, reportPath) {
   try {
-    if (!existsSync12(reportPath)) return [];
+    if (!existsSync13(reportPath)) return [];
     const reportMtime = statSync3(reportPath).mtimeMs;
     const later = [];
     const seen = /* @__PURE__ */ new Set();
     for (const p of sourcePaths) {
       const abs = resolveWorkspaceRef(workspaceRoot, p);
-      if (!abs || seen.has(abs.toLowerCase()) || !existsSync12(abs)) continue;
+      if (!abs || seen.has(abs.toLowerCase()) || !existsSync13(abs)) continue;
       seen.add(abs.toLowerCase());
       if (statSync3(abs).mtimeMs > reportMtime + 2e3) later.push({ path: rangeText(workspaceRoot, abs), name: shortFileLabel(abs) });
     }
@@ -37084,9 +37838,9 @@ function staleMissingMessage(prefix, check, filesField = "products") {
 async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSha = null, currentCheckup = null }) {
   const dir = entryTaskDir(entry, task, workspaceRoot);
   const label = TASK_CATEGORY_LABEL[task] ?? task;
-  const base = { task, label, dir: rangeText(workspaceRoot, dir), products: {} };
+  const base2 = { task, label, dir: rangeText(workspaceRoot, dir), products: {} };
   const finish = (status, usable, reason, extra = {}) => ({
-    ...base,
+    ...base2,
     status,
     usable,
     reason,
@@ -37109,15 +37863,15 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     }
   }
   if (task === "separate") {
-    const manifest = readJsonSyncSafe(join15(dir, "separation.json"));
-    const vPath = join15(dir, "stems", "vocal.wav");
-    const bPath = join15(dir, "stems", "backing.wav");
-    if (!existsSync12(vPath)) return finish("missing", false, "\u4EBA\u58F0\u5206\u8F68\u6587\u4EF6\u5DF2\u4E0D\u5B58\u5728\uFF0C\u5206\u8F68\u6210\u679C\u4E0D\u5B8C\u6574");
-    const backingExists = existsSync12(bPath);
+    const manifest = readJsonSyncSafe(join16(dir, "separation.json"));
+    const vPath = join16(dir, "stems", "vocal.wav");
+    const bPath = join16(dir, "stems", "backing.wav");
+    if (!existsSync13(vPath)) return finish("missing", false, "\u4EBA\u58F0\u5206\u8F68\u6587\u4EF6\u5DF2\u4E0D\u5B58\u5728\uFF0C\u5206\u8F68\u6210\u679C\u4E0D\u5B8C\u6574");
+    const backingExists = existsSync13(bPath);
     const paths = { vocal: rangeText(workspaceRoot, vPath), backing: backingExists ? rangeText(workspaceRoot, bPath) : null };
     if (!manifest) {
-      const srcLost = entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path));
-      const srcChanged = entry.source?.sha256 && existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path)) && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256;
+      const srcLost = entry.source?.path && !existsSync13(resolveWorkspaceRef(workspaceRoot, entry.source.path));
+      const srcChanged = entry.source?.sha256 && existsSync13(resolveWorkspaceRef(workspaceRoot, entry.source.path)) && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256;
       if (srcLost || srcChanged) {
         return finish("source-unverified", true, `\u5206\u8F68\u6587\u4EF6\u5DF2\u4FDD\u5B58\u53EF\u663E\u5F0F\u53D6\u7528\uFF08\u65E0\u5185\u5BB9\u6E05\u5355\uFF09\uFF0C\u4F46${srcLost ? "\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664" : "\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316"}\uFF0C\u539F\u97F3\u9891\u65E0\u6CD5\u6838\u5B9E\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u590D\u7528\u4E3A\u65B0\u97F3\u9891\u7684\u5206\u8F68`, {
           products: paths,
@@ -37137,11 +37891,11 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     }
     const srcProblems = [];
     if (manifest.input?.path) {
-      const absIn = resolve10(manifest.input.path);
-      if (!existsSync12(absIn)) srcProblems.push(`\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF1A${shortFileLabel(absIn)}`);
+      const absIn = resolve11(manifest.input.path);
+      if (!existsSync13(absIn)) srcProblems.push(`\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF1A${shortFileLabel(absIn)}`);
       else if (manifest.input.sha256 && fileSha256(absIn) !== manifest.input.sha256) srcProblems.push(`\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${shortFileLabel(absIn)}`);
     }
-    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+    if (entry.source?.path && !existsSync13(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
       srcProblems.push("\u767B\u8BB0\u7684\u539F\u97F3\u9891\u8DEF\u5F84\u5DF2\u4E0D\u5B58\u5728");
     }
     const sourceOk = srcProblems.length === 0;
@@ -37159,10 +37913,10 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     return finish("valid", true, "\u5206\u8F68\u6210\u679C\u4E0E\u6765\u6E90\u5747\u5DF2\u6838\u5BF9\uFF0C\u53EF\u590D\u7528", { products: paths, sourceVerified: true, autoReusable: true });
   }
   if (task === "transcribe") {
-    const wordsPath = join15(dir, "words.json");
+    const wordsPath = join16(dir, "words.json");
     const doc = readJsonSyncSafe(wordsPath);
     if (!doc || !Array.isArray(doc.words)) return finish("missing", false, "\u542C\u5199\u6587\u4EF6\u4E0D\u5B58\u5728\u6216\u5DF2\u635F\u574F");
-    const meta = readJsonSyncSafe(join15(dir, "words.meta.json"));
+    const meta = readJsonSyncSafe(join16(dir, "words.meta.json"));
     const info = { words: rangeText(workspaceRoot, wordsPath), engine: doc.engine ?? null, count: doc.words.length };
     const legacySmall = doc.compliant === false || doc.engine === "faster-whisper-small";
     const issues = [];
@@ -37170,12 +37924,12 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     const sigPath = meta?.analysis?.path ?? entry.transcribeSignal?.path;
     if (sigPath) {
       const absSig = resolveWorkspaceRef(workspaceRoot, sigPath);
-      if (!existsSync12(absSig)) issues.push(`\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728\uFF1A${shortFileLabel(absSig)}`);
+      if (!existsSync13(absSig)) issues.push(`\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728\uFF1A${shortFileLabel(absSig)}`);
       else if (sigSha && fileSha256(absSig) !== sigSha) issues.push(`\u539F\u5206\u6790\u4FE1\u53F7\u5185\u5BB9\u5DF2\u53D8\u5316\uFF1A${shortFileLabel(absSig)}`);
     } else {
       issues.push("\u7F3A\u5C11\u8BB0\u5F55\u6240\u542C\u4FE1\u53F7\u8EAB\u4EFD\u7684\u51ED\u636E");
     }
-    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+    if (entry.source?.path && !existsSync13(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
       issues.push("\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u65E0\u6CD5\u6838\u5B9E");
     } else if (entry.source?.path && entry.source?.sha256 && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256) {
       issues.push("\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF0C\u4E0E\u5F53\u524D\u6587\u4EF6\u4E0D\u4E00\u81F4");
@@ -37195,23 +37949,23 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     return finish("valid", true, legacySmall ? "\u542C\u5199\u53EF\u8BFB\uFF08\u6765\u81EA\u517C\u5BB9\u5C0F\u6A21\u578B Whisper small\uFF09\uFF0C\u6765\u6E90\u672A\u53D8" : "\u542C\u5199\u6587\u4EF6\u5B8C\u6574\u4E14\u6765\u6E90\u5DF2\u6838\u5BF9\uFF0C\u53EF\u590D\u7528", { products: info, legacySmall, sourceVerified: true, autoReusable: true });
   }
   if (task === "score") {
-    const scorePath = join15(dir, "score.json");
+    const scorePath = join16(dir, "score.json");
     const doc = readJsonSyncSafe(scorePath);
     if (!doc?.notes?.length) return finish("missing", false, "\u8C31\u9762\u6587\u4EF6\u4E0D\u5B58\u5728\u6216\u6CA1\u6709\u97F3\u7B26");
     const earsJobRef = entry.earsJob ?? toEarsJobRef(workspaceRoot, dir);
-    const reportDoc = readJsonSyncSafe(join15(dir, "report.json"));
-    const wordsMeta = readJsonSyncSafe(join15(dir, "words.meta.json"));
+    const reportDoc = readJsonSyncSafe(join16(dir, "report.json"));
+    const wordsMeta = readJsonSyncSafe(join16(dir, "words.meta.json"));
     const issues = [];
     const sigP = wordsMeta?.analysis?.path ?? reportDoc?.analysis?.path;
     const sigH = wordsMeta?.analysis?.sha256 ?? reportDoc?.analysis?.sha256;
     if (sigP) {
       const absSig = resolveWorkspaceRef(workspaceRoot, sigP);
-      if (!existsSync12(absSig)) issues.push("\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728");
+      if (!existsSync13(absSig)) issues.push("\u539F\u5206\u6790\u4FE1\u53F7\u5DF2\u4E0D\u5B58\u5728");
       else if (sigH && fileSha256(absSig) !== sigH) issues.push("\u539F\u5206\u6790\u4FE1\u53F7\u5185\u5BB9\u5DF2\u53D8\u5316");
     } else if (!doc?.meta?.analysis?.kind) {
       issues.push("\u7F3A\u5C11\u8BB0\u5F55\u8BC6\u8C31\u4FE1\u53F7\u6765\u6E90\u7684\u51ED\u636E");
     }
-    if (entry.source?.path && !existsSync12(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
+    if (entry.source?.path && !existsSync13(resolveWorkspaceRef(workspaceRoot, entry.source.path))) {
       issues.push("\u539F\u97F3\u9891\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u65E0\u6CD5\u6838\u5B9E");
     } else if (entry.source?.path && entry.source?.sha256 && fileSha256(resolveWorkspaceRef(workspaceRoot, entry.source.path)) !== entry.source.sha256) {
       issues.push("\u539F\u97F3\u9891\u5185\u5BB9\u5DF2\u53D8\u5316\uFF0C\u4E0E\u5F53\u524D\u6587\u4EF6\u4E0D\u4E00\u81F4");
@@ -37246,7 +38000,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
       }
     }
     if (musicPath) {
-      const laterMusic = modifiedAfterReport(workspaceRoot, [musicPath], join15(dir, "music.json"));
+      const laterMusic = modifiedAfterReport(workspaceRoot, [musicPath], join16(dir, "music.json"));
       if (laterMusic.length) {
         return finish("stale", false, `\u97F3\u4E50\u5206\u6790\u7684\u6E90\u97F3\u9891\u5728\u5206\u6790\u5B8C\u6210\u540E\u53C8\u88AB\u4FEE\u6539\uFF1A${laterMusic.map((m) => m.name).join("\u3001")}`, { products: { music: rangeText(workspaceRoot, detail.file) } });
       }
@@ -37256,7 +38010,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
       let verifiedBacking = false;
       if (kind === "backing") {
         const sepDir = entryTaskDir(entry, "separate", workspaceRoot);
-        const manifests = [readJsonSyncSafe(join15(dir, "separation.json")), readJsonSyncSafe(join15(sepDir, "separation.json"))];
+        const manifests = [readJsonSyncSafe(join16(dir, "separation.json")), readJsonSyncSafe(join16(sepDir, "separation.json"))];
         verifiedBacking = manifests.some((m) => m?.input?.sha256 === entry.source.sha256 && m?.backing?.sha256 === detail.source.sha256);
       }
       if (!verifiedBacking) {
@@ -37271,7 +38025,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
   if (task === "perform") {
     const detail = readPerformDetail(dir);
     if (!detail) return finish("missing", false, "\u6F14\u594F\u6838\u67E5\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u7B26");
-    const performPath = join15(dir, "perform.json");
+    const performPath = join16(dir, "perform.json");
     const prod = { perform: rangeText(workspaceRoot, performPath) };
     const audioPath = entry.performSource?.audioPath ?? detail.audio?.path ?? null;
     let audioSha = entry.performSource?.audioSha256 ?? null;
@@ -37283,7 +38037,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     if (!audioSha && audioPath && entry.analysisSha256) {
       audioSha = entry.analysisSha256;
     }
-    if (audioPath && !existsSync12(resolveWorkspaceRef(workspaceRoot, audioPath))) {
+    if (audioPath && !existsSync13(resolveWorkspaceRef(workspaceRoot, audioPath))) {
       return finish("missing", false, `\u6F14\u594F\u6838\u67E5\u7684\u88AB\u6D4B\u97F3\u9891\u5DF2\u7F3A\u5931\uFF1A${shortFileLabel(audioPath)}\uFF0C\u65E7\u62A5\u544A\u4E0D\u80FD\u518D\u7528`, { products: prod });
     }
     const laterPerf = modifiedAfterReport(workspaceRoot, [audioPath, entry.performSource?.scorePath ?? detail.score?.path].filter(Boolean), performPath);
@@ -37298,7 +38052,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     const scoreSha = entry.performSource?.scoreSha256 ?? entry.scoreSha256 ?? null;
     if (scoreFile) {
       const absScore = resolveWorkspaceRef(workspaceRoot, scoreFile);
-      if (!existsSync12(absScore)) {
+      if (!existsSync13(absScore)) {
         return finish("missing", false, `\u5BF9\u7167\u8C31\u9762\u6587\u4EF6\u5DF2\u7F3A\u5931\uFF1A${shortFileLabel(absScore)}\uFF0C\u65E7\u6F14\u594F\u6838\u67E5\u4E0D\u53EF\u590D\u7528`, { products: prod });
       }
       if (scoreSha && fileSha256(absScore) !== scoreSha) {
@@ -37316,13 +38070,13 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
   if (task === "coord") {
     const detail = readCoordDetail(dir);
     if (!detail) return finish("missing", false, "\u58F0\u90E8\u534F\u8C03\u7ED3\u679C\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u7B26");
-    const coordPath = join15(dir, "coord.json");
+    const coordPath = join16(dir, "coord.json");
     let pairs = [];
     if (Array.isArray(entry.coordSources) && entry.coordSources.length) {
       pairs = entry.coordSources.map((s) => [s.path, s.sha256]).filter(([, sha]) => Boolean(sha));
     } else if (Array.isArray(detail.sources)) {
       pairs = detail.sources.filter((s) => s?.path).map((s) => {
-        const rel = isAbsolute5(s.path) ? relativeCatalogPath(workspaceRoot, s.path) : s.path;
+        const rel = isAbsolute6(s.path) ? relativeCatalogPath(workspaceRoot, s.path) : s.path;
         const cur = fileSha256(resolveWorkspaceRef(workspaceRoot, s.path));
         const known = entry.source?.path && resolveWorkspaceRef(workspaceRoot, entry.source.path).toLowerCase() === resolveWorkspaceRef(workspaceRoot, s.path).toLowerCase() ? entry.source.sha256 : null;
         return [s.path, known ?? null, rel];
@@ -37333,7 +38087,7 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     const changedPaths = [];
     for (const s of coordSourcesList) {
       const abs = resolveWorkspaceRef(workspaceRoot, s.path);
-      if (!existsSync12(abs)) missingPaths.push({ name: s.label || shortFileLabel(abs), path: rangeText(workspaceRoot, abs) });
+      if (!existsSync13(abs)) missingPaths.push({ name: s.label || shortFileLabel(abs), path: rangeText(workspaceRoot, abs) });
     }
     const cCheck = compareRecordedHashes(workspaceRoot, pairs);
     for (const m of missingPaths) if (!cCheck.missing.some((x) => x.path === m.path)) cCheck.missing.push(m);
@@ -37353,30 +38107,30 @@ async function validateTaskInEntry({ workspaceRoot, entry, task, currentSourceSh
     return finish("valid", true, `\u5168\u90E8 ${coordSourcesList.length || "N"} \u4E2A\u53C2\u4E0E\u58F0\u90E8\u7684\u6E90\u6587\u4EF6\u5185\u5BB9\u4E0E\u5B58\u5728\u6027\u5747\u5DF2\u6838\u5BF9\u65E0\u8BEF`, { products: { coord: rangeText(workspaceRoot, coordPath) } });
   }
   if (task === "checkup") {
-    const data = readJsonSyncSafe(join15(dir, "checkup.json"));
+    const data = readJsonSyncSafe(join16(dir, "checkup.json"));
     if (!data || data.version !== CHECKUP_VERSION) return finish("missing", false, "\u4F53\u68C0\u62A5\u544A\u4E0D\u5B58\u5728\u6216\u7248\u672C\u8FC7\u65E7");
     const expectedF = currentCheckup?.expectedFingerprint ?? currentCheckup?.fingerprint;
     const expectedR = currentCheckup?.expectedRequestKey ?? currentCheckup?.requestKey;
     if (currentCheckup && (data.fingerprint !== expectedF || data.requestKey !== expectedR || expectedR && currentCheckup.requestKey !== expectedR || expectedF && currentCheckup.fingerprint !== expectedF)) {
-      return finish("stale", false, "\u5DE5\u7A0B\u7F16\u6392\u3001\u7D20\u6750\u3001\u8F68\u9053\u9009\u62E9\u6216\u65F6\u95F4\u8303\u56F4\u5DF2\u53D8\u5316\uFF0C\u65E7\u7684\u4F53\u68C0\u5DF2\u8FC7\u671F", { products: { report: rangeText(workspaceRoot, join15(dir, "checkup.md")), data: rangeText(workspaceRoot, join15(dir, "checkup.json")) } });
+      return finish("stale", false, "\u5DE5\u7A0B\u7F16\u6392\u3001\u7D20\u6750\u3001\u8F68\u9053\u9009\u62E9\u6216\u65F6\u95F4\u8303\u56F4\u5DF2\u53D8\u5316\uFF0C\u65E7\u7684\u4F53\u68C0\u5DF2\u8FC7\u671F", { products: { report: rangeText(workspaceRoot, join16(dir, "checkup.md")), data: rangeText(workspaceRoot, join16(dir, "checkup.json")) } });
     }
-    return finish("valid", true, "\u4F53\u68C0\u62A5\u544A\u5B8C\u6574", { products: { report: rangeText(workspaceRoot, join15(dir, "checkup.md")), data: rangeText(workspaceRoot, join15(dir, "checkup.json")) } });
+    return finish("valid", true, "\u4F53\u68C0\u62A5\u544A\u5B8C\u6574", { products: { report: rangeText(workspaceRoot, join16(dir, "checkup.md")), data: rangeText(workspaceRoot, join16(dir, "checkup.json")) } });
   }
   if (task === "score_coord") {
-    const data = readJsonSyncSafe(join15(dir, "score-coord.json"));
+    const data = readJsonSyncSafe(join16(dir, "score-coord.json"));
     if (!data?.scoreCoord) return finish("missing", false, "\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\u4E0D\u5B58\u5728");
     if (entry.fingerprints?.score_coord) {
       try {
         const args = entry.requestArgs ?? {};
         const fp = await scoreCoordFingerprint({ args, projectInfo: { projectId: entry.projectIds?.[0] }, workspaceRoot });
         if (fp !== entry.fingerprints.score_coord) {
-          return finish("stale", false, "\u5DE5\u7A0B\u8C31\u9762\u3001\u7F16\u6392\u6216\u68C0\u67E5\u53C2\u6570\u5DF2\u53D8\u66F4\uFF0C\u9700\u8981\u91CD\u65B0\u81EA\u68C0", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+          return finish("stale", false, "\u5DE5\u7A0B\u8C31\u9762\u3001\u7F16\u6392\u6216\u68C0\u67E5\u53C2\u6570\u5DF2\u53D8\u66F4\uFF0C\u9700\u8981\u91CD\u65B0\u81EA\u68C0", { products: { result: rangeText(workspaceRoot, join16(dir, "score-coord.json")) } });
         }
       } catch {
-        return finish("stale", false, "\u539F\u5DE5\u7A0B\u5DF2\u4E0D\u53EF\u8BFB\u53D6\uFF0C\u65E7\u81EA\u68C0\u7ED3\u679C\u65E0\u6CD5\u6838\u9A8C", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+        return finish("stale", false, "\u539F\u5DE5\u7A0B\u5DF2\u4E0D\u53EF\u8BFB\u53D6\uFF0C\u65E7\u81EA\u68C0\u7ED3\u679C\u65E0\u6CD5\u6838\u9A8C", { products: { result: rangeText(workspaceRoot, join16(dir, "score-coord.json")) } });
       }
     }
-    return finish("valid", true, "\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\u4E0E\u5F53\u524D\u5DE5\u7A0B/\u8C31\u9762\u4E00\u81F4", { products: { result: rangeText(workspaceRoot, join15(dir, "score-coord.json")) } });
+    return finish("valid", true, "\u8C31\u9762\u81EA\u68C0\u7ED3\u679C\u4E0E\u5F53\u524D\u5DE5\u7A0B/\u8C31\u9762\u4E00\u81F4", { products: { result: rangeText(workspaceRoot, join16(dir, "score-coord.json")) } });
   }
   return finish("unknown", false, "\u672A\u77E5\u4EFB\u52A1\u7C7B\u578B");
 }
@@ -37384,14 +38138,14 @@ async function queryEarsHistory({ workspaceRoot, projectId = null, input = null,
   const index = await readIndex(workspaceRoot);
   const legacy = await listLegacyEntries(workspaceRoot);
   const projInfo = projectId || project ? await resolveProjectRef(workspaceRoot, projectId || project, { required: true }) : null;
-  const inputAbs = input ? isAbsolute5(input) ? resolve10(input) : resolve10(workspaceRoot, input) : null;
-  const inputSha = inputAbs && existsSync12(inputAbs) ? fileSha256(inputAbs) : null;
+  const inputAbs = input ? isAbsolute6(input) ? resolve11(input) : resolve11(workspaceRoot, input) : null;
+  const inputSha = inputAbs && existsSync13(inputAbs) ? fileSha256(inputAbs) : null;
   const inputProjectId = inputAbs ? await attributeProjectFromPath(workspaceRoot, inputAbs) : null;
   const linkedProjectIds = /* @__PURE__ */ new Set();
   if (projInfo) linkedProjectIds.add(projInfo.projectId);
   if (inputProjectId) linkedProjectIds.add(inputProjectId);
   const relatedSourcePaths = /* @__PURE__ */ new Set();
-  if (inputAbs) relatedSourcePaths.add(normPath(resolve10(inputAbs)).toLowerCase());
+  if (inputAbs) relatedSourcePaths.add(normPath(resolve11(inputAbs)).toLowerCase());
   for (const link of index.links) {
     if (projInfo && link.projectId === projInfo.projectId) {
       if (link.sourcePath) relatedSourcePaths.add(normPath(resolveCatalogPath(workspaceRoot, link.sourcePath)).toLowerCase());
@@ -37400,8 +38154,8 @@ async function queryEarsHistory({ workspaceRoot, projectId = null, input = null,
   let earsJobDirMatch = null;
   if (inputAbs) {
     const earsRoot2 = earsCatalogRoot(workspaceRoot);
-    const direct = isInsideOrEqual(earsRoot2, inputAbs) ? inputAbs : resolve10(earsRoot2, String(input ?? ""));
-    if (isInsideOrEqual(earsRoot2, direct) && existsSync12(join15(direct, "score.json"))) earsJobDirMatch = direct;
+    const direct = isInsideOrEqual(earsRoot2, inputAbs) ? inputAbs : resolve11(earsRoot2, String(input ?? ""));
+    if (isInsideOrEqual(earsRoot2, direct) && existsSync13(join16(direct, "score.json"))) earsJobDirMatch = direct;
   }
   const matchesEntry = (entry) => {
     if (earsJobDirMatch && entry.outDir && isInsideOrEqual(resolveCatalogPath(workspaceRoot, entry.outDir), earsJobDirMatch) || earsJobDirMatch && isInsideOrEqual(earsJobDirMatch, resolveCatalogPath(workspaceRoot, entry.outDir ?? ""))) return true;
@@ -37414,7 +38168,7 @@ async function queryEarsHistory({ workspaceRoot, projectId = null, input = null,
       return false;
     }
     if (inputAbs) {
-      const targetNorm = normPath(resolve10(inputAbs)).toLowerCase();
+      const targetNorm = normPath(resolve11(inputAbs)).toLowerCase();
       if (entry.source?.path && normPath(resolveCatalogPath(workspaceRoot, entry.source.path)).toLowerCase() === targetNorm) return true;
       if (inputSha && entry.source?.sha256 === inputSha) return true;
       if (inputProjectId && entry.projectIds?.includes(inputProjectId)) return true;
@@ -37465,7 +38219,7 @@ async function queryEarsHistory({ workspaceRoot, projectId = null, input = null,
       updatedAt: entry.updatedAt ?? null,
       projectIds: entry.projectIds ?? (entry.linkedProjectIds ?? (entry.projectId ? [entry.projectId] : [])),
       linkedProjectIds: entry.linkedProjectIds ?? [],
-      source: entry.source ? { name: entry.source.name ?? basename9(entry.source.path ?? ""), path: entry.source.path ? relativeCatalogPath(workspaceRoot, entry.source.path) : null, sha256: entry.source.sha256 ?? null } : null,
+      source: entry.source ? { name: entry.source.name ?? basename10(entry.source.path ?? ""), path: entry.source.path ? relativeCatalogPath(workspaceRoot, entry.source.path) : null, sha256: entry.source.sha256 ?? null } : null,
       earsJob,
       reusable: entry.status === "ok" && reusableTasks.length > 0,
       autoReusable: entry.status === "ok" && autoTasks.length > 0,
@@ -37504,7 +38258,7 @@ async function checkupKeyForEntry(workspaceRoot, entry) {
   const args = entry.requestArgs;
   if (!entry.checkupRequestKey || !args) return null;
   try {
-    const current = await computeCheckupKey({
+    const current2 = await computeCheckupKey({
       workspaceRoot,
       input: args.input ?? null,
       project: args.project ?? null,
@@ -37514,7 +38268,7 @@ async function checkupKeyForEntry(workspaceRoot, entry) {
       clips: args.clips ?? [],
       materials: args.materials ?? []
     });
-    return { fingerprint: current.fingerprint, requestKey: current.requestKey, expectedFingerprint: entry.checkupFingerprint, expectedRequestKey: entry.checkupRequestKey };
+    return { fingerprint: current2.fingerprint, requestKey: current2.requestKey, expectedFingerprint: entry.checkupFingerprint, expectedRequestKey: entry.checkupRequestKey };
   } catch {
     return { fingerprint: "__missing__", requestKey: "__missing__", expectedFingerprint: entry.checkupFingerprint, expectedRequestKey: entry.checkupRequestKey };
   }
@@ -37522,15 +38276,15 @@ async function checkupKeyForEntry(workspaceRoot, entry) {
 function entryTaskDirsForScore(entry, workspaceRoot) {
   if (entry.taskDirs?.score) return resolveCatalogPath(workspaceRoot, entry.taskDirs.score);
   const dir = resolveCatalogPath(workspaceRoot, entry.outDir);
-  return existsSync12(join15(dir, "score.json")) ? dir : null;
+  return existsSync13(join16(dir, "score.json")) ? dir : null;
 }
 function toEarsJobRef(workspaceRoot, absDir) {
   const root2 = earsCatalogRoot(workspaceRoot);
-  const rel = relative3(root2, resolve10(absDir));
+  const rel = relative3(root2, resolve11(absDir));
   return rel ? normPath(rel) : null;
 }
 async function saveScoreCoordResult(workspaceRoot, { dir, scoreCoord, fingerprint: fingerprint2, requestArgs, projectIds = [] }) {
-  await mkdir10(dir, { recursive: true });
+  await mkdir12(dir, { recursive: true });
   const payload = {
     schema: SCORE_COORD_SCHEMA2,
     version: 1,
@@ -37539,11 +38293,11 @@ async function saveScoreCoordResult(workspaceRoot, { dir, scoreCoord, fingerprin
     projectIds,
     scoreCoord
   };
-  const target = join15(dir, "score-coord.json");
+  const target = join16(dir, "score-coord.json");
   const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
   await writeFile9(temporary, `${JSON.stringify(payload, null, 2)}
 `, "utf8");
-  await rename7(temporary, target);
+  await rename9(temporary, target);
   const id = `entry-${shortId(dir, 16)}`;
   await recordIndexEntry(workspaceRoot, {
     id,
@@ -37561,15 +38315,15 @@ async function saveScoreCoordResult(workspaceRoot, { dir, scoreCoord, fingerprin
 }
 
 // src/audio/ears-process.js
-var here = dirname12(fileURLToPath2(import.meta.url));
-var DEFAULT_WORKER = resolve11(here, "..", "..", "engine", "ears_worker.py");
-var ZH_WORKER = resolve11(here, "..", "..", "engine", "ears_funasr.py");
+var here = dirname12(fileURLToPath3(import.meta.url));
+var DEFAULT_WORKER = resolve12(here, "..", "..", "engine", "ears_worker.py");
+var ZH_WORKER = resolve12(here, "..", "..", "engine", "ears_funasr.py");
 var EARS_TASKS = ["separate", "transcribe", "score", "music", "perform", "coord"];
 var DEFAULT_TIMEOUT_MS = 45 * 60 * 1e3;
 var NATIVE_FORMATS2 = /* @__PURE__ */ new Set([".wav", ".flac"]);
 function canRun(command) {
   if (!command) return false;
-  if (looksLikePath(command)) return existsSync13(command);
+  if (looksLikePath(command)) return existsSync14(command);
   try {
     const result = spawnSync2(command, ["-version"], { windowsHide: true, stdio: "ignore" });
     return result.status === 0;
@@ -37605,7 +38359,7 @@ function resolveEarsConfig(options = {}) {
   };
 }
 function looksLikePath(value) {
-  return isAbsolute6(value) || value.includes("/") || value.includes("\\");
+  return isAbsolute7(value) || value.includes("/") || value.includes("\\");
 }
 function readWorkerOutput(path6) {
   try {
@@ -37631,8 +38385,8 @@ async function runEarsJob(options = {}) {
     );
   }
   const selectedInput = input || listedSource;
-  const source = isAbsolute6(selectedInput) ? selectedInput : resolve11(options.workspaceRoot ?? process.cwd(), selectedInput);
-  if (!existsSync13(source)) {
+  const source = isAbsolute7(selectedInput) ? selectedInput : resolve12(options.workspaceRoot ?? process.cwd(), selectedInput);
+  if (!existsSync14(source)) {
     throw new EarsError(`input audio not found: ${source}`, { code: "INPUT_NOT_FOUND" });
   }
   const ffmpeg = options.ffmpeg ?? process.env.ANYAUDIO_FFMPEG ?? "ffmpeg";
@@ -37642,20 +38396,20 @@ async function runEarsJob(options = {}) {
       { code: "FFMPEG_MISSING", hint: "install ffmpeg, or convert the audio to WAV" }
     );
   }
-  const outDir = options.outDir ? isAbsolute6(options.outDir) ? options.outDir : resolve11(options.workspaceRoot ?? process.cwd(), options.outDir) : join16(options.workspaceRoot ?? process.cwd(), ".anyaudio", "ears", `${basename10(source).replace(/\.[^.]+$/, "")}-${Date.now()}`);
+  const outDir = options.outDir ? isAbsolute7(options.outDir) ? options.outDir : resolve12(options.workspaceRoot ?? process.cwd(), options.outDir) : join17(options.workspaceRoot ?? process.cwd(), ".anyaudio", "ears", `${basename11(source).replace(/\.[^.]+$/, "")}-${Date.now()}`);
   if (options.assertOutDir !== false && options.workspaceRoot) {
     assertWorkspaceWritePath(options.workspaceRoot, outDir, "outDir");
   }
-  await mkdir11(outDir, { recursive: true });
+  await mkdir13(outDir, { recursive: true });
   if (!config.injected) {
-    if (looksLikePath(config.command) && !existsSync13(config.command)) {
+    if (looksLikePath(config.command) && !existsSync14(config.command)) {
       throw new EarsError(
         `ears runtime not found: ${config.command}
 Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run again.`,
         { code: "ENV_MISSING", component: "base", hint: "Settings \u2192 AnyAudio \u2192 Ears \u2192 install" }
       );
     }
-    if (!existsSync13(config.worker)) {
+    if (!existsSync14(config.worker)) {
       throw new EarsError(`ears worker script not found: ${config.worker}`, { code: "WORKER_MISSING" });
     }
   }
@@ -37669,10 +38423,10 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
     game: options.game ?? config.paths.game,
     music: options.musicDir ?? config.paths.music
   };
-  const englishReady = Boolean(effective.whisper && existsSync13(effective.whisper));
-  const legacyReady = Boolean(effective.whisperLegacy && existsSync13(effective.whisperLegacy));
+  const englishReady = Boolean(effective.whisper && existsSync14(effective.whisper));
+  const legacyReady = Boolean(effective.whisperLegacy && existsSync14(effective.whisperLegacy));
   const chineseReady = Boolean(
-    effective.zhPython && existsSync13(effective.zhPython) && config.paths.zhDeps && existsSync13(config.paths.zhDeps) && effective.zhWorker && existsSync13(effective.zhWorker) && ["asr", "vad", "punc"].every((key) => effective.funasr?.[key] && existsSync13(effective.funasr[key]))
+    effective.zhPython && existsSync14(effective.zhPython) && config.paths.zhDeps && existsSync14(config.paths.zhDeps) && effective.zhWorker && existsSync14(effective.zhWorker) && ["asr", "vad", "punc"].every((key) => effective.funasr?.[key] && existsSync14(effective.funasr[key]))
   );
   const language = String(options.language ?? "auto");
   const chineseNeed = {
@@ -37681,13 +38435,13 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
   };
   const englishNeed = { what: "the English transcription model", component: "transcribe" };
   const needs = {
-    separate: Boolean(effective.uvr && existsSync13(effective.uvr)) ? null : { what: "the separation model", component: "separate" },
+    separate: Boolean(effective.uvr && existsSync14(effective.uvr)) ? null : { what: "the separation model", component: "separate" },
     // A compatibility model may still read the track (the worker says so in its
     // answer), so it counts as "can start" here and never as accepted.
     transcribe: language === "zh" ? chineseReady || legacyReady ? null : chineseNeed : language === "en" ? englishReady || legacyReady ? null : englishNeed : englishReady || chineseReady || legacyReady ? null : { what: "a transcription model", component: "transcribe" },
-    score: Boolean(effective.game && existsSync13(effective.game)) ? null : { what: "the score model", component: "score" },
+    score: Boolean(effective.game && existsSync14(effective.game)) ? null : { what: "the score model", component: "score" },
     // Beats and bars need both Beat This! graphs; the harmony stage itself needs no model.
-    music: effective.music && ["logmel.onnx", "beat_this_final0.onnx"].every((file) => existsSync13(join16(effective.music, file))) ? null : { what: "the beat model (Beat This!)", component: "music" }
+    music: effective.music && ["logmel.onnx", "beat_this_final0.onnx"].every((file) => existsSync14(join17(effective.music, file))) ? null : { what: "the beat model (Beat This!)", component: "music" }
   };
   const musicWithoutBeat = tasks.includes("music") && needs.music !== null;
   const partial = Array.isArray(requestedRun) || options.tasks !== void 0 && options.continuePartial === true;
@@ -37733,8 +38487,8 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
       message: "beat model missing; returning harmony without tempo, beats, meter or bars"
     });
   }
-  const requestPath = join16(outDir, "job.json");
-  const resultPath = join16(outDir, "result.json");
+  const requestPath = join17(outDir, "job.json");
+  const resultPath = join17(outDir, "result.json");
   const job = {
     input: source,
     outDir,
@@ -37777,14 +38531,14 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
   };
   await writeFile10(requestPath, `${JSON.stringify(job, null, 2)}
 `, "utf8");
-  await rm7(resultPath, { force: true });
+  await rm9(resultPath, { force: true });
   options.onProgress?.({ phase: "start", tasks, outDir, message: `running ${tasks.join(", ")}` });
   const started = Date.now();
-  const scratch = await mkdtemp4(join16(tmpdir5(), "anyaudio-ears-run-"));
-  const outPath = join16(scratch, "stdout");
-  const errPath = join16(scratch, "stderr");
-  const out = await open3(outPath, "w");
-  const err = await open3(errPath, "w");
+  const scratch = await mkdtemp6(join17(tmpdir5(), "anyaudio-ears-run-"));
+  const outPath = join17(scratch, "stdout");
+  const errPath = join17(scratch, "stderr");
+  const out = await open4(outPath, "w");
+  const err = await open4(errPath, "w");
   try {
     await new Promise((resolvePromise, rejectPromise) => {
       const child = spawn7(config.command, [...config.args, "--request", requestPath], {
@@ -37827,9 +38581,9 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
       detail += readFileSync11(outPath, "utf8");
     } catch {
     }
-    await writeFile10(join16(outDir, "worker-failure.log"), detail.slice(-2e4) || "no worker output", "utf8").catch(() => {
+    await writeFile10(join17(outDir, "worker-failure.log"), detail.slice(-2e4) || "no worker output", "utf8").catch(() => {
     });
-    await rm7(scratch, { recursive: true, force: true }).catch(() => {
+    await rm9(scratch, { recursive: true, force: true }).catch(() => {
     });
     const failure = new EarsError(
       `the ears worker produced no result${detail ? `: ${detail.trim().slice(-600)}` : ""}`,
@@ -37837,7 +38591,7 @@ Install it in Settings \u2192 AnyAudio \u2192 Ears (\u8033\u6735), then run agai
     );
     throw failure;
   }
-  await rm7(scratch, { recursive: true, force: true }).catch(() => {
+  await rm9(scratch, { recursive: true, force: true }).catch(() => {
   });
   if (partial && result.skipped?.length && (result.ok || musicWithoutBeat && result.code === "MISSING_COMPONENT" && result.component === "music" && result.partial?.music)) {
     const products = { ...result.products ?? {}, ...result.partial?.products ?? {} };
@@ -37984,9 +38738,9 @@ function transcribeSummary(result) {
 }
 function jobDirFor(workspaceRoot, source, requested, { suffix = "" } = {}) {
   const value = typeof requested === "string" ? requested.trim() : "";
-  if (value) return isAbsolute8(value) ? value : resolve13(workspaceRoot, value);
-  const stem = basename12(source).replace(/\.[^.]+$/, "") || "job";
-  return join18(workspaceRoot, ".anyaudio", "ears", `${stem}${suffix}-${Date.now()}`);
+  if (value) return isAbsolute9(value) ? value : resolve14(workspaceRoot, value);
+  const stem = basename13(source).replace(/\.[^.]+$/, "") || "job";
+  return join19(workspaceRoot, ".anyaudio", "ears", `${stem}${suffix}-${Date.now()}`);
 }
 function summarizeCheckup(result) {
   if (!result) return null;
@@ -38075,8 +38829,8 @@ async function findVerifiedSeparationDir(workspaceRoot, sourceSha) {
   for (const entry of [...index.entries].reverse()) {
     if (entry.status !== "ok" || !entry.tasks?.includes("separate")) continue;
     const dir = entryTaskDir(entry, "separate", workspaceRoot);
-    if (!existsSync15(join18(dir, "stems", "backing.wav"))) continue;
-    const manifest = readJsonSyncSafe(join18(dir, "separation.json"));
+    if (!existsSync16(join19(dir, "stems", "backing.wav"))) continue;
+    const manifest = readJsonSyncSafe(join19(dir, "separation.json"));
     if (manifest?.input?.sha256 === sourceSha && manifest?.backing?.sha256) return dir;
   }
   return null;
@@ -38199,7 +38953,7 @@ function timingLine(timings) {
 }
 function readWorkerFailure(outDir, error) {
   try {
-    const payload = JSON.parse(readFileSync12(join18(outDir, "result.json"), "utf8"));
+    const payload = JSON.parse(readFileSync12(join19(outDir, "result.json"), "utf8"));
     if (!payload || payload.ok !== false) return null;
     if (error?.code && payload.code !== error.code) return null;
     return payload;
@@ -38568,8 +39322,8 @@ var earsToolDefinition = finalizeTool({
       if (value.earsJob) {
         lines.push(`\u8C31\u9762\u5F15\u7528 earsJob="${value.earsJob}"\uFF0C\u5171 ${value.handoff?.notes ?? 0} \u4E2A\u97F3\u3002\u53EF\u4F20\u56DE\u67E5\u8BE2\u6216\u4EA4 anyaudio_sing \u6F14\u5531\uFF0C\u4E0D\u8981\u624B\u6284\u97F3\u7B26\u3002`);
         if (value.handoff?.phrases_detail?.length) {
-          const ranges = value.handoff.phrases_detail.slice(0, 30).map((p) => `${p.index}:${p.from}-${p.to}`);
-          lines.push(`\u5206\u53E5\u4E0E\u97F3\u7B26\u4E0B\u6807\uFF1A${ranges.join("\uFF0C")}${value.handoff.phrases_detail.length > 30 ? " \u2026" : ""}`);
+          const ranges2 = value.handoff.phrases_detail.slice(0, 30).map((p) => `${p.index}:${p.from}-${p.to}`);
+          lines.push(`\u5206\u53E5\u4E0E\u97F3\u7B26\u4E0B\u6807\uFF1A${ranges2.join("\uFF0C")}${value.handoff.phrases_detail.length > 30 ? " \u2026" : ""}`);
         }
         for (const warning of value.handoff?.warnings ?? []) lines.push(`\u6CE8\u610F\uFF1A${warning}`);
       }
@@ -38621,7 +39375,7 @@ var earsToolDefinition = finalizeTool({
       if (requested.length !== 1) {
         throw new Error('tasks:["history"] \u662F\u72EC\u7ACB\u7684\u5386\u53F2\u67E5\u8BE2\uFF0C\u4E0D\u80FD\u4E0E\u5176\u4ED6\u5206\u6790\u4EFB\u52A1\u6DF7\u7528\u3002');
       }
-      const inputAbs = input ? isAbsolute8(input) ? input : resolve13(workspaceRoot, input) : null;
+      const inputAbs = input ? isAbsolute9(input) ? input : resolve14(workspaceRoot, input) : null;
       return queryEarsHistory({
         workspaceRoot,
         projectId: projectIdArg || null,
@@ -38643,7 +39397,7 @@ var earsToolDefinition = finalizeTool({
       const scope = scoreCoordProjectId ? await describeScope({ workspaceRoot, projectRef: scoreCoordProjectId }) : { project: null, projectId: null, partLabel: "score" };
       const fingerprint2 = await scoreCoordFingerprint({ args, projectInfo: scope, workspaceRoot });
       const placement = scope.projectId ? "projects" : "sources";
-      const label = scope.project ? scope.project.name : args.score ? basename12(args.score).replace(/\.[^.]+$/, "") : args.scoreData?.title || "score";
+      const label = scope.project ? scope.project.name : args.score ? basename13(args.score).replace(/\.[^.]+$/, "") : args.scoreData?.title || "score";
       const key = scoreFingerprintKey(fingerprint2);
       const located = defaultJobDir({
         workspaceRoot,
@@ -38662,12 +39416,12 @@ var earsToolDefinition = finalizeTool({
       let scoreCoordFile = null;
       if (storedEntry) {
         const dir = entryTaskDir(storedEntry, "score_coord", workspaceRoot);
-        const stored = readJsonSafeSync(join18(dir, "score-coord.json"));
+        const stored = readJsonSafeSync(join19(dir, "score-coord.json"));
         if (stored?.scoreCoord) {
           scoreCoordResult = stored.scoreCoord;
           reused = true;
           outDir = dir;
-          scoreCoordFile = join18(dir, "score-coord.json");
+          scoreCoordFile = join19(dir, "score-coord.json");
         }
       }
       if (!scoreCoordResult) {
@@ -38711,7 +39465,7 @@ var earsToolDefinition = finalizeTool({
     if (!input && !projectRef && !coordOnly) {
       throw new Error('anyaudio_ears \u9700\u8981 input\uFF08\u672C\u5730\u97F3\u9891\u6587\u4EF6\u8DEF\u5F84\uFF09\u6216 project\uFF08\u5DF2\u4FDD\u5B58\u5DE5\u7A0B id\uFF09\u3002\u53EA\u6709 tasks:["coord"] \u53EF\u4EE5\u76F4\u63A5\u4F20 sources\uFF08\u4E24\u6761\u4EE5\u4E0A\u97F3\u9891\uFF09\uFF0C\u4E0D\u4F20 input\u3002');
     }
-    let sourcePath = input ? isAbsolute8(input) ? input : resolve13(workspaceRoot, input) : "";
+    let sourcePath = input ? isAbsolute9(input) ? input : resolve14(workspaceRoot, input) : "";
     const musicOnly = tasks.length === 1 && tasks[0] === "music";
     const ffmpeg = findFfmpeg();
     let described = null;
@@ -38754,8 +39508,8 @@ var earsToolDefinition = finalizeTool({
     const scorePath = (() => {
       const raw = typeof args.score === "string" ? args.score.trim() : "";
       if (!raw) return null;
-      const absolute = isAbsolute8(raw) ? raw : resolve13(workspaceRoot, raw);
-      if (!existsSync15(absolute)) throw new Error(`\u627E\u4E0D\u5230\u8C31\u9762\u6587\u4EF6\uFF1A${raw}`);
+      const absolute = isAbsolute9(raw) ? raw : resolve14(workspaceRoot, raw);
+      if (!existsSync16(absolute)) throw new Error(`\u627E\u4E0D\u5230\u8C31\u9762\u6587\u4EF6\uFF1A${raw}`);
       return absolute;
     })();
     if (sortedTasks.includes("perform") && !scorePath) {
@@ -38779,9 +39533,9 @@ var earsToolDefinition = finalizeTool({
     const sourceList = Array.isArray(sources) && sources.length ? sources.map((entry, index) => {
       const raw = typeof entry === "string" ? entry : entry?.path;
       if (typeof raw !== "string" || !raw.trim()) throw new Error(`sources[${index}] \u7F3A\u5C11 path`);
-      const absolute = isAbsolute8(raw) ? raw : resolve13(workspaceRoot, raw);
-      if (!existsSync15(absolute)) throw new Error(`\u627E\u4E0D\u5230\u97F3\u9891\uFF1A${raw}`);
-      const label = typeof entry === "object" && entry?.label ? String(entry.label) : basename12(absolute);
+      const absolute = isAbsolute9(raw) ? raw : resolve14(workspaceRoot, raw);
+      if (!existsSync16(absolute)) throw new Error(`\u627E\u4E0D\u5230\u97F3\u9891\uFF1A${raw}`);
+      const label = typeof entry === "object" && entry?.label ? String(entry.label) : basename13(absolute);
       return { path: absolute, label };
     }) : null;
     if (tasks.includes("coord") && sourceList && sourceList.length < 2) {
@@ -38801,7 +39555,7 @@ var earsToolDefinition = finalizeTool({
     const placementScope = projectOwnedAudio && !explicitProject ? "projects" : projectOwnedAudio && linkedProjectId && !explicitProject ? "projects" : "sources";
     const explicitJobDir = args.outDir ? resolveExplicitOutDir(workspaceRoot, args.outDir) : null;
     const defaultOutDir = args.outDir ? jobDirFor(workspaceRoot, musicSource || projectRef, args.outDir) : null;
-    const sourceSha = musicSource && existsSync15(musicSource) ? fileSha256(musicSource) : null;
+    const sourceSha = musicSource && existsSync16(musicSource) ? fileSha256(musicSource) : null;
     const pathsForModels = earsPaths(earsRoot());
     const lyrics = typeof args.lyrics === "string" ? args.lyrics : "";
     const triple = Boolean(args.triple);
@@ -38809,7 +39563,7 @@ var earsToolDefinition = finalizeTool({
     const wantsVoice = sortedTasks.includes("transcribe") || sortedTasks.includes("score");
     const wantsBackingTask = sortedTasks.includes("music") || sortedTasks.includes("perform");
     const isCustomRunner = jobRunner !== defaultJobRunner;
-    const canRunSeparateNow = isCustomRunner || Boolean(status?.ready?.separate) || Boolean(pathsForModels.uvr && existsSync15(pathsForModels.uvr));
+    const canRunSeparateNow = isCustomRunner || Boolean(status?.ready?.separate) || Boolean(pathsForModels.uvr && existsSync16(pathsForModels.uvr));
     const separateSpec = buildTaskFingerprints({
       tasks: ["separate"],
       sourcePath: musicSource,
@@ -38824,8 +39578,8 @@ var earsToolDefinition = finalizeTool({
     let expectedVocalSha = null;
     let expectedBackingSha = null;
     if (!refresh && explicitJobDir) {
-      const manifest = readJsonSyncSafe(join18(explicitJobDir, "separation.json"));
-      if (manifest?.input?.sha256 === sourceSha && existsSync15(join18(explicitJobDir, "stems", "vocal.wav")) && (wantsVoice || wantsBackingTask || sortedTasks.includes("separate"))) {
+      const manifest = readJsonSyncSafe(join19(explicitJobDir, "separation.json"));
+      if (manifest?.input?.sha256 === sourceSha && existsSync16(join19(explicitJobDir, "stems", "vocal.wav")) && (wantsVoice || wantsBackingTask || sortedTasks.includes("separate"))) {
         reusedSepDir = explicitJobDir;
       }
     }
@@ -38838,12 +39592,12 @@ var earsToolDefinition = finalizeTool({
       if (foundSep.foundDirs.separate) reusedSepDir = foundSep.foundDirs.separate;
     }
     const separateWillRun = sortedTasks.includes("separate") && !reusedSepDir && (refresh || canRunSeparateNow);
-    if (!reusedSepDir && !sortedTasks.includes("separate") && (wantsVoice || wantsBackingTask) && !(explicitJobDir && !existsSync15(join18(explicitJobDir, "stems", "vocal.wav"))) && !(explicitJobDir && sortedTasks.length === 1 && sortedTasks[0] === "music" && existsSync15(join18(explicitJobDir, "music.json")) && !refresh)) {
+    if (!reusedSepDir && !sortedTasks.includes("separate") && (wantsVoice || wantsBackingTask) && !(explicitJobDir && !existsSync16(join19(explicitJobDir, "stems", "vocal.wav"))) && !(explicitJobDir && sortedTasks.length === 1 && sortedTasks[0] === "music" && existsSync16(join19(explicitJobDir, "music.json")) && !refresh)) {
       const upstreamDir = await findVerifiedSeparationDir(workspaceRoot, sourceSha);
       if (upstreamDir) {
-        const candVocal = join18(upstreamDir, "stems", "vocal.wav");
-        const manifest = readJsonSyncSafe(join18(upstreamDir, "separation.json"));
-        const usableVocal = existsSync15(candVocal) && (!manifest?.vocal?.sha256 || fileSha256(candVocal) === manifest.vocal.sha256);
+        const candVocal = join19(upstreamDir, "stems", "vocal.wav");
+        const manifest = readJsonSyncSafe(join19(upstreamDir, "separation.json"));
+        const usableVocal = existsSync16(candVocal) && (!manifest?.vocal?.sha256 || fileSha256(candVocal) === manifest.vocal.sha256);
         if (usableVocal) reusedSepDir = upstreamDir;
       }
     }
@@ -38855,8 +39609,8 @@ var earsToolDefinition = finalizeTool({
       expectedBackingSha = null;
       backingKey = null;
     } else if (priorFolderMusic?.source?.kind === "backing") {
-      const folderBacking = join18(explicitJobDir, "stems", "backing.wav");
-      if (existsSync15(folderBacking)) {
+      const folderBacking = join19(explicitJobDir, "stems", "backing.wav");
+      if (existsSync16(folderBacking)) {
         const bSha = fileSha256(folderBacking);
         folderMusicPin = { kind: "backing", backingPath: folderBacking, backingSha: bSha };
         backingPath = folderBacking;
@@ -38868,10 +39622,10 @@ var earsToolDefinition = finalizeTool({
     const planBacking = wantsBackingTask && Boolean(folderMusicPin ? folderMusicPin.kind === "backing" : reusedSepDir || separateWillRun);
     if (reusedSepDir && (planVocal || planBacking) && !folderMusicPin) {
       const hashes = separationSignalHashes(reusedSepDir);
-      if (planVocal) expectedVocalSha = hashes.vocalSha || fileSha256(join18(reusedSepDir, "stems", "vocal.wav"));
+      if (planVocal) expectedVocalSha = hashes.vocalSha || fileSha256(join19(reusedSepDir, "stems", "vocal.wav"));
       if (planBacking) {
-        backingPath = join18(reusedSepDir, "stems", "backing.wav");
-        expectedBackingSha = hashes.backingSha || (existsSync15(backingPath) ? fileSha256(backingPath) : null);
+        backingPath = join19(reusedSepDir, "stems", "backing.wav");
+        expectedBackingSha = hashes.backingSha || (existsSync16(backingPath) ? fileSha256(backingPath) : null);
       }
     }
     if (folderMusicPin?.kind === "backing") expectedBackingSha = folderMusicPin.backingSha;
@@ -38958,9 +39712,9 @@ var earsToolDefinition = finalizeTool({
       if (!partLabel && linkedProjectId) {
         partLabel = await materialLabelForPathInProject(workspaceRoot, linkedProjectId, musicSource);
       }
-      if (!partLabel) partLabel = musicSource ? basename12(musicSource).replace(/\.[^.]+$/, "") : "\u6F14\u594F";
+      if (!partLabel) partLabel = musicSource ? basename13(musicSource).replace(/\.[^.]+$/, "") : "\u6F14\u594F";
     } else if (sourceList && coordOnly) {
-      const labels = sourceList.map((s) => s.label || basename12(s.path).replace(/\.[^.]+$/, ""));
+      const labels = sourceList.map((s) => s.label || basename13(s.path).replace(/\.[^.]+$/, ""));
       partLabel = labels.slice(0, 2).join("\u4E0E");
     } else if (projectRef && tasks.length === 1 && tasks[0] === "music") {
       partLabel = "\u4F34\u594F";
@@ -38994,8 +39748,8 @@ var earsToolDefinition = finalizeTool({
           const matching = [...idx.entries].reverse().find((e) => e.status === "ok" && e.tasks?.includes(CHECKUP_TASK) && e.checkupRequestKey === checkupKeyInfo.requestKey);
           if (matching) {
             const cand = entryTaskDir(matching, "checkup", workspaceRoot);
-            if (existsSync15(join18(cand, "checkup.json"))) jobDir = cand;
-          } else if (existsSync15(join18(jobDir, "checkup.json"))) {
+            if (existsSync16(join19(cand, "checkup.json"))) jobDir = cand;
+          } else if (existsSync16(join19(jobDir, "checkup.json"))) {
             jobDir = freshVersionDir(jobDir, checkupKeyInfo.requestKey);
           }
         }
@@ -39029,7 +39783,7 @@ var earsToolDefinition = finalizeTool({
           linkedProjectIds: allLinkedIds,
           checkupFingerprint: checkup.fingerprint ?? checkupKeyInfo.fingerprint,
           checkupRequestKey: storedKey,
-          source: sourcePath ? { path: sourcePath, name: basename12(sourcePath), sha256: sourceSha } : null,
+          source: sourcePath ? { path: sourcePath, name: basename13(sourcePath), sha256: sourceSha } : null,
           fingerprints: { checkup: storedKey },
           requestArgs: {
             input: sourcePath || null,
@@ -39083,16 +39837,16 @@ var earsToolDefinition = finalizeTool({
     const storedMusicSignalSha = (() => {
       if (!storedMusic?.source) return null;
       if (storedMusic.source.path) {
-        const recorded = isAbsolute8(storedMusic.source.path) ? storedMusic.source.path : resolve13(explicitJobDir, storedMusic.source.path);
+        const recorded = isAbsolute9(storedMusic.source.path) ? storedMusic.source.path : resolve14(explicitJobDir, storedMusic.source.path);
         return fileSha256(recorded);
       }
       if (storedMusic.source.sha256) return storedMusic.source.sha256;
       if (storedMusic.source.kind === "backing") {
-        return backingPath && existsSync15(backingPath) ? fileSha256(backingPath) : "legacy-backing-unverified";
+        return backingPath && existsSync16(backingPath) ? fileSha256(backingPath) : "legacy-backing-unverified";
       }
       return sourceSha;
     })();
-    const expectedFolderSignalSha = folderMusicPin?.kind === "backing" ? folderMusicPin.backingSha : backingPath && existsSync15(backingPath) ? fileSha256(backingPath) : sourceSha;
+    const expectedFolderSignalSha = folderMusicPin?.kind === "backing" ? folderMusicPin.backingSha : backingPath && existsSync16(backingPath) ? fileSha256(backingPath) : sourceSha;
     const storedMusicMatches = Boolean(storedMusic && storedMusicSignalSha && (storedMusicSignalSha === expectedFolderSignalSha || storedMusicSignalSha === "legacy-backing-unverified"));
     let reuseMap = {};
     let foundDirs = {};
@@ -39150,7 +39904,7 @@ var earsToolDefinition = finalizeTool({
             reuse: reuseMap,
             reusedProducts: resolved.reusedProducts,
             backingPath: planBacking && backingPath ? backingPath : null,
-            vocalPath: planVocal && reusedSepDir ? join18(reusedSepDir, "stems", "vocal.wav") : null,
+            vocalPath: planVocal && reusedSepDir ? join19(reusedSepDir, "stems", "vocal.wav") : null,
             useFolderSeparation: folderMusicPin ? folderMusicPin.kind === "backing" : Boolean(planVocal || planBacking || reusedSepDir || separateWillRun),
             forceSeparate: refresh && remainingTasks.includes("separate"),
             language,
@@ -39167,7 +39921,7 @@ var earsToolDefinition = finalizeTool({
         }
       } catch (error) {
         const failedTasks = effectiveRunnerTasks.length ? effectiveRunnerTasks : sortedTasks;
-        const vocalPath = join18(jobDir, "stems", "vocal.wav");
+        const vocalPath = join19(jobDir, "stems", "vocal.wav");
         await recordIndexEntry(workspaceRoot, {
           id: `entry-${shortId(jobDir, 16)}-${Date.now().toString(36)}`,
           status: "failed",
@@ -39177,12 +39931,12 @@ var earsToolDefinition = finalizeTool({
           outDir: jobDir,
           dir: jobDir,
           projectIds: linkedProjectId ? [linkedProjectId] : [],
-          source: musicSource ? { path: musicSource, name: basename12(musicSource), sha256: sourceSha } : null,
+          source: musicSource ? { path: musicSource, name: basename13(musicSource), sha256: sourceSha } : null,
           fingerprints: initialFingerprints.fps,
           error: { code: error?.code ?? "TASK_FAILED", message: String(error?.message ?? "").slice(0, 400) }
         }).catch(() => {
         });
-        await writeFile11(join18(jobDir, "failure.json"), `${JSON.stringify({
+        await writeFile11(join19(jobDir, "failure.json"), `${JSON.stringify({
           ok: false,
           code: error?.code ?? "TASK_FAILED",
           failedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -39197,7 +39951,7 @@ var earsToolDefinition = finalizeTool({
           status,
           outDir: jobDir,
           workspaceRoot,
-          separated: existsSync15(vocalPath),
+          separated: existsSync16(vocalPath),
           vocalPath,
           workerFailure: readWorkerFailure(jobDir, error)
         }));
@@ -39208,17 +39962,17 @@ var earsToolDefinition = finalizeTool({
     const products = { ...result.products ?? {} };
     for (const [t, dir] of Object.entries(foundDirs)) {
       if (!sortedTasks.includes(t)) continue;
-      if (t === "separate" && (!products.stems || !existsSync15(products.stems.vocal))) {
-        products.stems = { vocal: join18(dir, "stems", "vocal.wav"), backing: join18(dir, "stems", "backing.wav"), peak: void 0, reused: true };
-      } else if (t === "transcribe" && (!products.words || !existsSync15(products.words))) products.words = join18(dir, "words.json");
-      else if (t === "score" && (!products.score || !existsSync15(products.score))) {
-        products.score = join18(dir, "score.json");
-        if (existsSync15(join18(dir, "report.json"))) products.report = join18(dir, "report.json");
-        if (existsSync15(join18(dir, "singing_notes.json"))) products.singingNotes = join18(dir, "singing_notes.json");
-        if (existsSync15(join18(dir, "notes.json"))) products.notes = join18(dir, "notes.json");
-      } else if (t === "music" && (!products.music || !existsSync15(products.music))) products.music = join18(dir, "music.json");
-      else if (t === "perform" && (!products.perform || !existsSync15(products.perform))) products.perform = join18(dir, "perform.json");
-      else if (t === "coord" && (!products.coord || !existsSync15(products.coord))) products.coord = join18(dir, "coord.json");
+      if (t === "separate" && (!products.stems || !existsSync16(products.stems.vocal))) {
+        products.stems = { vocal: join19(dir, "stems", "vocal.wav"), backing: join19(dir, "stems", "backing.wav"), peak: void 0, reused: true };
+      } else if (t === "transcribe" && (!products.words || !existsSync16(products.words))) products.words = join19(dir, "words.json");
+      else if (t === "score" && (!products.score || !existsSync16(products.score))) {
+        products.score = join19(dir, "score.json");
+        if (existsSync16(join19(dir, "report.json"))) products.report = join19(dir, "report.json");
+        if (existsSync16(join19(dir, "singing_notes.json"))) products.singingNotes = join19(dir, "singing_notes.json");
+        if (existsSync16(join19(dir, "notes.json"))) products.notes = join19(dir, "notes.json");
+      } else if (t === "music" && (!products.music || !existsSync16(products.music))) products.music = join19(dir, "music.json");
+      else if (t === "perform" && (!products.perform || !existsSync16(products.perform))) products.perform = join19(dir, "perform.json");
+      else if (t === "coord" && (!products.coord || !existsSync16(products.coord))) products.coord = join19(dir, "coord.json");
     }
     if (foundDirs.transcribe && !remainingTasks.includes("transcribe") && (!result.reuse?.words || result.reuse?.words === "reused")) {
       const wDoc = readJsonSafeSync(products.words);
@@ -39230,12 +39984,12 @@ var earsToolDefinition = finalizeTool({
       }
     }
     const returnedSignalKind = (() => {
-      if (products.score && existsSync15(products.score)) {
-        const report = products.report && existsSync15(products.report) ? readJsonSafeSync(products.report) : null;
+      if (products.score && existsSync16(products.score)) {
+        const report = products.report && existsSync16(products.report) ? readJsonSafeSync(products.report) : null;
         if (report?.analysis?.kind) return report.analysis.kind;
       }
-      if (products.words && existsSync15(products.words)) {
-        const meta = readJsonSafeSync(join18(dirname13(products.words), "words.meta.json"));
+      if (products.words && existsSync16(products.words)) {
+        const meta = readJsonSafeSync(join19(dirname13(products.words), "words.meta.json"));
         if (meta?.analysis?.kind) return meta.analysis.kind;
       }
       return result.analysis?.kind ?? (planVocal ? "vocal" : "mix");
@@ -39249,7 +40003,7 @@ var earsToolDefinition = finalizeTool({
       };
     }
     const resultOutDir = result.outDir ?? jobDir;
-    const relative5 = (path6) => path6 ? relativeToWorkspace(workspaceRoot, path6) : void 0;
+    const relative6 = (path6) => path6 ? relativeToWorkspace(workspaceRoot, path6) : void 0;
     const display = (path6) => displayPath2(workspaceRoot, path6);
     const musicDetail = products.music || storedMusic ? await readMusicDetail(products.music ? dirname13(products.music) : resultOutDir) ?? storedMusic : null;
     const music = musicDetail ? musicSummary(musicDetail) : null;
@@ -39289,7 +40043,7 @@ var earsToolDefinition = finalizeTool({
       note: separated ? "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u5206\u8F68\u548C\u5DF2\u5B8C\u6210\u7684\u6B65\u9AA4\u4F1A\u590D\u7528\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u5206\u8F68\u3002" : "\u540C\u4E00\u4EFB\u52A1\u91CD\u8BD5\uFF1A\u628A outDir \u539F\u6837\u4F20\u56DE\uFF0C\u4F1A\u63A5\u7740\u8FD9\u4E2A\u4EFB\u52A1\u76EE\u5F55\u7EE7\u7EED\u3002"
     };
     let handoff = null;
-    const scoreDir = products.score && existsSync15(products.score) ? dirname13(products.score) : resultOutDir;
+    const scoreDir = products.score && existsSync16(products.score) ? dirname13(products.score) : resultOutDir;
     const jobName = scoreDir ? earsJobNameOfDir(workspaceRoot, scoreDir) : null;
     if (products.score && jobName) {
       try {
@@ -39297,8 +40051,8 @@ var earsToolDefinition = finalizeTool({
         const summary = summarizeEarsScore(loaded);
         handoff = {
           ...summary,
-          scoreFile: relative5(summary.scoreFile) ?? summary.scoreFile,
-          reportFile: relative5(loaded.reportPath) ?? void 0
+          scoreFile: relative6(summary.scoreFile) ?? summary.scoreFile,
+          reportFile: relative6(loaded.reportPath) ?? void 0
         };
       } catch (error) {
         warnings.push(`\u8033\u6735\u8C31\u9762\u6CA1\u80FD\u5EFA\u7ACB\u5F15\u7528\uFF1A${error.message}`);
@@ -39317,7 +40071,7 @@ var earsToolDefinition = finalizeTool({
     });
     const okTasks = presentResultTasks.filter((t) => !(result.skippedTasks ?? []).some((s) => s.task === t && !s.degraded));
     const taskDirs = { ...foundDirs ?? {} };
-    if (!taskDirs.separate && products.stems?.vocal && existsSync15(products.stems.vocal)) taskDirs.separate = dirname13(dirname13(products.stems.vocal));
+    if (!taskDirs.separate && products.stems?.vocal && existsSync16(products.stems.vocal)) taskDirs.separate = dirname13(dirname13(products.stems.vocal));
     if (products.words) taskDirs.transcribe = dirname13(products.words);
     if (products.score) taskDirs.score = dirname13(products.score);
     if (products.music) taskDirs.music = dirname13(products.music);
@@ -39328,7 +40082,7 @@ var earsToolDefinition = finalizeTool({
       try {
         const idx = await readIndex(workspaceRoot);
         for (const e of idx.entries) {
-          if (e.status === "ok" && e.outDir && Object.values(foundDirs ?? {}).some((d) => resolveCatalogPathLocal(workspaceRoot, e.outDir) === resolve13(d))) {
+          if (e.status === "ok" && e.outDir && Object.values(foundDirs ?? {}).some((d) => resolveCatalogPathLocal(workspaceRoot, e.outDir) === resolve14(d))) {
             for (const pid of e.projectIds ?? []) reusedProjectIds.push(pid);
           }
         }
@@ -39370,7 +40124,7 @@ var earsToolDefinition = finalizeTool({
           ...described?.project?.id ? [described.project.id] : [],
           ...reusedProjectIds
         ])],
-        source: coordOnly && !input ? null : sourcePath || musicSource ? { path: sourcePath || musicSource, name: basename12(sourcePath || musicSource), sha256: fileSha256(sourcePath || musicSource) } : null,
+        source: coordOnly && !input ? null : sourcePath || musicSource ? { path: sourcePath || musicSource, name: basename13(sourcePath || musicSource), sha256: fileSha256(sourcePath || musicSource) } : null,
         analysisSha256: result.analysis?.sha256 ?? null,
         analysisPath: result.analysis?.path ?? null,
         scorePath: scorePath ?? null,
@@ -39389,10 +40143,10 @@ var earsToolDefinition = finalizeTool({
       }
     }
     let singingNotes = [];
-    if (!handoff && products.singingNotes && existsSync15(products.singingNotes)) {
+    if (!handoff && products.singingNotes && existsSync16(products.singingNotes)) {
       try {
-        const { readFile: readFile25 } = await import("node:fs/promises");
-        singingNotes = JSON.parse(await readFile25(products.singingNotes, "utf8"));
+        const { readFile: readFile27 } = await import("node:fs/promises");
+        singingNotes = JSON.parse(await readFile27(products.singingNotes, "utf8"));
       } catch {
         singingNotes = [];
       }
@@ -39409,7 +40163,7 @@ var earsToolDefinition = finalizeTool({
           install: `\u8BBE\u7F6E\u9875\uFF1AAnyAudio \u2192 \u8033\u6735\uFF0C\u6309\u9700\u5B89\u88C5\u300C${COMPONENT_LABEL[entry.component] ?? entry.component}\u300D\u540E\u53EF\u5355\u72EC\u91CD\u8DD1 ${entry.task}${entry.degraded ? "\uFF08\u5DF2\u6709\u548C\u58F0\u53EF\u7528\uFF0C\u4E0D\u9700\u8981\u91CD\u65B0\u5206\u6790\u624D\u7B97\u770B\u5230\u5B83\uFF09" : ""}\u3002`
         }))
       } : {},
-      input: result.input ? relative5(result.input) ?? result.input : void 0,
+      input: result.input ? relative6(result.input) ?? result.input : void 0,
       outDir: display(resultOutDir),
       tasks: sortedTasks,
       durationSec: result.durationSec,
@@ -39421,17 +40175,17 @@ var earsToolDefinition = finalizeTool({
       wordCount: result.wordCount,
       seconds: result.seconds,
       products: {
-        stems: products.stems ? { vocal: relative5(products.stems.vocal), backing: relative5(products.stems.backing), peak: products.stems.peak } : void 0,
-        analysis: relative5(products.analysis),
-        words: relative5(products.words),
-        notes: relative5(products.notes),
-        score: relative5(products.score),
-        singingNotes: relative5(products.singingNotes),
-        report: relative5(products.report),
-        pitch: relative5(products.pitch),
-        music: relative5(products.music),
-        perform: relative5(products.perform),
-        coord: relative5(products.coord)
+        stems: products.stems ? { vocal: relative6(products.stems.vocal), backing: relative6(products.stems.backing), peak: products.stems.peak } : void 0,
+        analysis: relative6(products.analysis),
+        words: relative6(products.words),
+        notes: relative6(products.notes),
+        score: relative6(products.score),
+        singingNotes: relative6(products.singingNotes),
+        report: relative6(products.report),
+        pitch: relative6(products.pitch),
+        music: relative6(products.music),
+        perform: relative6(products.perform),
+        coord: relative6(products.coord)
       },
       score: result.score,
       // Beats, bars, key and the chord under every beat/bar. `null` means no music
@@ -39442,7 +40196,7 @@ var earsToolDefinition = finalizeTool({
       performQuery: performQuery ?? void 0,
       coord: coord ?? void 0,
       coordQuery: coordQuery ?? void 0,
-      musicSource: described ? { kind: "material", materialId: described.materialId, file: relative5(described.file?.path) } : void 0,
+      musicSource: described ? { kind: "material", materialId: described.materialId, file: relative6(described.file?.path) } : void 0,
       missing: result.missing,
       flags: result.flags,
       // earsJob is returned whenever a score exists (or a matching score was reused).
@@ -39457,7 +40211,7 @@ var earsToolDefinition = finalizeTool({
       // The four-field notes anyaudio_sing takes, unchanged: [startSec, durSec, midi, lyric].
       // Only filled when no reference can be made (custom outDir outside the workspace ears folder).
       notes: handoff ? [] : singingNotes,
-      notesNote: handoff ? `\u8C31\u9762\u5F15\u7528 earsJob="${handoff.earsJob}"\uFF0C\u5171 ${handoff.notes} \u4E2A\u97F3\uFF0C\u53EF\u7528\u4E8E anyaudio_sing\u3002` : products.score ? `\u8C31\u9762\u6587\u4EF6\uFF1A${relative5(products.score)}\uFF1B\u53EF\u76F4\u63A5\u628A notes \u4F20\u7ED9 anyaudio_sing\u3002` : void 0,
+      notesNote: handoff ? `\u8C31\u9762\u5F15\u7528 earsJob="${handoff.earsJob}"\uFF0C\u5171 ${handoff.notes} \u4E2A\u97F3\uFF0C\u53EF\u7528\u4E8E anyaudio_sing\u3002` : products.score ? `\u8C31\u9762\u6587\u4EF6\uFF1A${relative6(products.score)}\uFF1B\u53EF\u76F4\u63A5\u628A notes \u4F20\u7ED9 anyaudio_sing\u3002` : void 0,
       installHint: describeInstall(status).length ? `\u672A\u5B89\u88C5\u7684\u8033\u6735\u7EC4\u4EF6\uFF1A${describeInstall(status).join("\u3001")}\uFF08\u8BBE\u7F6E\u9875 AnyAudio \u2192 \u8033\u6735\uFF09` : void 0,
       workspaceRoot
     };
@@ -39473,7 +40227,7 @@ function jobCategoryOf(tasks) {
 function freshVersionDir(baseDir2, requestKey) {
   let candidate = `${baseDir2}-${String(requestKey || "").slice(0, 10)}-${Date.now().toString(36).slice(-4)}`;
   let suffix = 2;
-  while (existsSync15(join18(candidate, "checkup.json"))) {
+  while (existsSync16(join19(candidate, "checkup.json"))) {
     candidate = `${baseDir2}-${String(requestKey || "").slice(0, 8)}-r${suffix}`;
     suffix++;
   }
@@ -39485,15 +40239,15 @@ function defaultJobDirHelper({ workspaceRoot, projectId, sourcePath, tasks, fing
     project: null,
     partLabel: partLabel || "mix"
   };
-  if (projectId && existsSync15(join18(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"))) {
+  if (projectId && existsSync16(join19(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"))) {
     try {
-      const doc = JSON.parse(readFileSync12(join18(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"), "utf8"));
+      const doc = JSON.parse(readFileSync12(join19(workspaceRoot, ".anyaudio", "projects", projectId, "project.json"), "utf8"));
       scope.project = doc;
     } catch {
     }
   }
   const placement = projectId ? "projects" : coordOnly && hasExplicitSources ? "temp" : "sources";
-  const label = partLabel && placement === "projects" ? partLabel : sourcePath ? basename12(sourcePath).replace(/\.[^.]+$/, "") : "job";
+  const label = partLabel && placement === "projects" ? partLabel : sourcePath ? basename13(sourcePath).replace(/\.[^.]+$/, "") : "job";
   const performPart = tasks.includes("perform") ? partLabel : null;
   return defaultJobDir({
     workspaceRoot,
@@ -39503,19 +40257,19 @@ function defaultJobDirHelper({ workspaceRoot, projectId, sourcePath, tasks, fing
     placement,
     sourceLabel: label,
     partLabel: performPart,
-    sourceKey: placement === "sources" && !projectId ? `song:${hashFileKey(sourcePath) ?? resolve13(sourcePath ?? "x")}` : `${sourcePath ? resolve13(sourcePath) : ""}:${projectId ?? ""}:${label}`
+    sourceKey: placement === "sources" && !projectId ? `song:${hashFileKey(sourcePath) ?? resolve14(sourcePath ?? "x")}` : `${sourcePath ? resolve14(sourcePath) : ""}:${projectId ?? ""}:${label}`
   });
 }
 function resolveCatalogPathLocal(workspaceRoot, p) {
-  return isAbsolute8(p) ? resolve13(p) : resolve13(workspaceRoot, p);
+  return isAbsolute9(p) ? resolve14(p) : resolve14(workspaceRoot, p);
 }
 async function materialLabelForPathInProject(workspaceRoot, projectId, path6) {
   if (!path6 || !projectId) return null;
   try {
     const { readMaterialIndex: readMaterialIndex2 } = await Promise.resolve().then(() => (init_store(), store_exports));
     const ix = await readMaterialIndex2(workspaceRoot, projectId);
-    const norm = resolve13(path6).toLowerCase();
-    const hit = (ix.materials ?? []).find((m) => join18(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename12(m.file)).replace(/\\/g, "/").toLowerCase() === norm.replace(/\\/g, "/"));
+    const norm = resolve14(path6).toLowerCase();
+    const hit = (ix.materials ?? []).find((m) => join19(workspaceRoot, ".anyaudio", "projects", projectId, "materials", basename13(m.file)).replace(/\\/g, "/").toLowerCase() === norm.replace(/\\/g, "/"));
     return hit ? hit.label || hit.file || null : null;
   } catch {
     return null;
@@ -39540,10 +40294,10 @@ function computeFinalFingerprints({ initialFingerprints, okTasks, products, foun
     lead: Number.isInteger(args.lead) ? args.lead : 0,
     modelPaths: { uvr: pathsForModels.uvr, game: pathsForModels.game, music: pathsForModels.music, transcribeKey: `${language}:${lyrics ? "lyrics" : "no-lyrics"}` }
   };
-  const transcribeDirForMeta = foundDirs.transcribe && existsSync15(join18(foundDirs.transcribe, "words.meta.json")) ? foundDirs.transcribe : resultOutDir;
-  const wordsMetaForFp = readJsonSyncSafe(join18(transcribeDirForMeta, "words.meta.json"));
-  const scoreReportForFp = scoreDir && existsSync15(join18(scoreDir, "report.json")) ? readJsonSyncSafe(join18(scoreDir, "report.json")) : null;
-  const scoreDocForFp = products.score && existsSync15(products.score) ? readJsonSyncSafe(products.score) : null;
+  const transcribeDirForMeta = foundDirs.transcribe && existsSync16(join19(foundDirs.transcribe, "words.meta.json")) ? foundDirs.transcribe : resultOutDir;
+  const wordsMetaForFp = readJsonSyncSafe(join19(transcribeDirForMeta, "words.meta.json"));
+  const scoreReportForFp = scoreDir && existsSync16(join19(scoreDir, "report.json")) ? readJsonSyncSafe(join19(scoreDir, "report.json")) : null;
+  const scoreDocForFp = products.score && existsSync16(products.score) ? readJsonSyncSafe(products.score) : null;
   const actualVoiceKind = wordsMetaForFp?.analysis?.kind ?? scoreReportForFp?.analysis?.kind ?? scoreDocForFp?.meta?.analysis?.kind ?? (planVocal ? "vocal" : "mix");
   const actualVocalSha = (wordsMetaForFp?.analysis?.kind === "vocal" ? wordsMetaForFp.analysis.sha256 : null) || (scoreReportForFp?.analysis?.kind === "vocal" ? scoreReportForFp.analysis.sha256 : null) || (scoreDocForFp?.meta?.analysis?.kind === "vocal" ? scoreDocForFp.meta.analysis.sha256 : null);
   const isVocalSignal = actualVoiceKind === "vocal" && Boolean(actualVocalSha);
@@ -39572,10 +40326,10 @@ function computeFinalFingerprints({ initialFingerprints, okTasks, products, foun
     }
   }
   if (okTasks.includes("perform")) {
-    const pfPath = products.perform ?? join18(resultOutDir, "perform.json");
+    const pfPath = products.perform ?? join19(resultOutDir, "perform.json");
     const pfDet = readJsonSyncSafe(pfPath);
     if (pfDet?.audio?.path) {
-      const absA = isAbsolute8(pfDet.audio.path) ? pfDet.audio.path : resolve13(dirname13(pfPath), pfDet.audio.path);
+      const absA = isAbsolute9(pfDet.audio.path) ? pfDet.audio.path : resolve14(dirname13(pfPath), pfDet.audio.path);
       const aSha = fileSha256(absA);
       if (aSha) {
         finalFingerprints.perform = buildTaskFingerprints({
@@ -39613,7 +40367,7 @@ function combineReusedResults({ workspaceRoot, source, outDir, sortedTasks, foun
     transcribe: transcribeDoc?.transcribe ? { ...transcribeDoc.transcribe } : void 0,
     analysis: products.score || products.words ? {
       kind: signalKind,
-      path: signalKind === "vocal" && sepDir ? join18(sepDir, "stems", "vocal.wav") : source,
+      path: signalKind === "vocal" && sepDir ? join19(sepDir, "stems", "vocal.wav") : source,
       reused: Boolean(sepDir && signalKind === "vocal"),
       origin: "reuse",
       modelChanged: null
@@ -39628,12 +40382,12 @@ function combineReusedResults({ workspaceRoot, source, outDir, sortedTasks, foun
 
 // src/status.js
 init_storage();
-import { mkdir as mkdir13, readFile as readFile12, rename as rename8, writeFile as writeFile12 } from "node:fs/promises";
+import { mkdir as mkdir15, readFile as readFile13, rename as rename10, writeFile as writeFile12 } from "node:fs/promises";
 import { dirname as dirname14 } from "node:path";
 
 // src/file-lock.js
 import { closeSync as closeSync3, openSync as openSync3, rmSync as rmSync2, statSync as statSync5 } from "node:fs";
-var sleep2 = (ms) => new Promise((resolve21) => setTimeout(resolve21, ms));
+var sleep2 = (ms) => new Promise((resolve22) => setTimeout(resolve22, ms));
 async function withFileLock(file, fn, { timeoutMs = 3e3, staleMs = 5e3 } = {}) {
   const lock = `${file}.lock`;
   const deadline = Date.now() + timeoutMs;
@@ -39672,7 +40426,7 @@ function emptyStatus() {
 }
 async function readStatus() {
   try {
-    const raw = JSON.parse(await readFile12(statusPath(), "utf8"));
+    const raw = JSON.parse(await readFile13(statusPath(), "utf8"));
     return {
       version: STATUS_VERSION,
       items: raw && typeof raw.items === "object" && raw.items ? raw.items : {}
@@ -39683,16 +40437,16 @@ async function readStatus() {
 }
 async function writeStatus(status) {
   const file = statusPath();
-  await mkdir13(dirname14(file), { recursive: true });
+  await mkdir15(dirname14(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   await writeFile12(tmp, `${JSON.stringify(status, null, 2)}
 `, "utf8");
-  await rename8(tmp, file);
+  await rename10(tmp, file);
   return status;
 }
 async function mutateStatus(mutate) {
   const file = statusPath();
-  await mkdir13(dirname14(file), { recursive: true });
+  await mkdir15(dirname14(file), { recursive: true });
   return withFileLock(file, async () => {
     const status = await readStatus();
     const next = await mutate(status);
@@ -39712,14 +40466,14 @@ async function markNotified(key) {
 }
 
 // workbuddy/credentials.mjs
-import { mkdir as mkdir14, readFile as readFile13, rename as rename9, writeFile as writeFile13 } from "node:fs/promises";
+import { mkdir as mkdir16, readFile as readFile14, rename as rename11, writeFile as writeFile13 } from "node:fs/promises";
 init_storage();
 function credentialsPath() {
   return storagePath("credentials.json");
 }
 async function readAll() {
   try {
-    const raw = JSON.parse(await readFile13(credentialsPath(), "utf8"));
+    const raw = JSON.parse(await readFile14(credentialsPath(), "utf8"));
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
@@ -39766,25 +40520,27 @@ async function safe(fn, fallback) {
 }
 async function rawConfigFile() {
   try {
-    return JSON.parse(await readFile14(configPath(), "utf8"));
+    return JSON.parse(await readFile15(configPath(), "utf8"));
   } catch {
     return null;
   }
 }
 async function probes() {
   if (probeCache.value && Date.now() - probeCache.at < PROBE_TTL_MS) return probeCache.value;
-  const [fonts, packsResult, singing, vst3, ears] = await Promise.all([
+  const [fonts, packsResult, singing, vst3, ears, svc] = await Promise.all([
     safe(() => listFonts(), []),
     safe(() => listPacks(), { packs: [] }),
     safe(() => singingStatus(), null),
     safe(() => vst3Status(), null),
-    safe(() => earsStatus(), null)
+    safe(() => earsStatus(), null),
+    safe(() => svcStatus(), null)
   ]);
   const packs = Array.isArray(packsResult) ? packsResult : packsResult?.packs ?? [];
   const value = {
     fonts: Array.isArray(fonts) ? fonts : [],
     packs: Array.isArray(packs) ? packs : [],
     singingInstalled: Boolean(singing?.ready),
+    svc,
     vst3Installed: Boolean(vst3?.ready),
     ears
   };
@@ -39796,7 +40552,8 @@ async function readiness() {
   const { config } = await safe(() => readConfig(), { config: null });
   const raw = await rawConfigFile();
   const provider = config?.tts?.provider ?? "edge";
-  const { fonts, packs, singingInstalled, vst3Installed, ears } = await probes();
+  const { fonts, packs, singingInstalled, vst3Installed, ears, svc } = await probes();
+  const voices = svc?.voices?.filter((v) => v.available).map((v) => v.name) ?? [];
   const earsMissing = describeInstall(ears);
   const earsReady = earsMissing.length === 0;
   const ttsConfigured = Boolean(raw?.tts && typeof raw.tts === "object" && (raw.tts.provider || raw.tts.edge || raw.tts.mimo || raw.tts.deepseek)) || Boolean(await safe(() => getCredential(PROVIDER_KEYS[provider] ?? ""), null));
@@ -39830,10 +40587,17 @@ async function readiness() {
       notified: notified("sfx")
     },
     singing: {
-      state: singingInstalled ? "ready" : "missing",
-      configured: singingInstalled,
+      state: singingInstalled || svc?.installed && voices.length ? "ready" : "missing",
+      configured: Boolean(singingInstalled || svc?.installed && voices.length),
+      synthesis: { ready: singingInstalled },
       engine: "singing",
-      notified: notified("singing")
+      notified: notified("singing"),
+      conversion: {
+        installed: Boolean(svc?.installed),
+        ready: Boolean(svc?.installed && voices.length),
+        voices,
+        message: !svc?.installed ? "\u8BF7\u5728\u5531\u6B4C\u8BBE\u7F6E\u4E2D\u5B89\u88C5\u6362\u58F0\u73AF\u5883" : !voices.length ? "\u8BF7\u5728\u5531\u6B4C\u8BBE\u7F6E\u4E2D\u6DFB\u52A0\u53EF\u7528\u58F0\u7EBF" : "\u6362\u58F0\u53EF\u7528"
+      }
     },
     ears: {
       // Optional by design: a song can be written and dubbed without it. The
@@ -40053,8 +40817,8 @@ var GENERATORS = {
   water({ durationSec, sampleRate, rand, params }) {
     const frames = Math.ceil(durationSec * sampleRate);
     const intensity = clamp01(params.intensity ?? 0.6);
-    const base = params.rate ? 300 + 900 * params.rate : 700;
-    const wobble = (ratio) => base * (1 + 0.35 * Math.sin(ratio * TWO_PI * 3));
+    const base2 = params.rate ? 300 + 900 * params.rate : 700;
+    const wobble = (ratio) => base2 * (1 + 0.35 * Math.sin(ratio * TWO_PI * 3));
     const left = svfBandpass(noise(rand, frames), wobble, 4, sampleRate);
     const right = svfBandpass(noise(mulberry322(rand() * 1e9), frames), (ratio) => wobble(ratio) * 1.08, 4, sampleRate);
     const bubbles = Math.round(durationSec * 9);
@@ -40107,10 +40871,10 @@ var GENERATORS = {
       const start = Math.floor(rand() * frames);
       const notes = 2 + Math.floor(rand() * 4);
       let cursor = start;
-      const base = 2200 + rand() * 1400;
+      const base2 = 2200 + rand() * 1400;
       for (let n = 0; n < notes; n++) {
         const length = Math.floor((0.05 + rand() * 0.09) * sampleRate);
-        const from = base * (1 + (rand() - 0.5) * 0.4);
+        const from = base2 * (1 + (rand() - 0.5) * 0.4);
         const to = from * (1 + (rand() - 0.5) * 0.6);
         for (let i = 0; i < length; i++) {
           const ratio = i / length;
@@ -40220,14 +40984,14 @@ var GENERATORS = {
   },
   bell({ durationSec, sampleRate, rand, params }) {
     const frames = Math.ceil(durationSec * sampleRate);
-    const base = params.pitch ?? 660;
+    const base2 = params.pitch ?? 660;
     const partials = [1, 2.76, 5.4, 8.93, 13.34];
     const decays = [1.6, 1.1, 0.7, 0.45, 0.3];
     const gains = [1, 0.6, 0.35, 0.2, 0.1];
     const left = new Float32Array(frames);
     const right = new Float32Array(frames);
     for (let p = 0; p < partials.length; p++) {
-      const freq = base * partials[p];
+      const freq = base2 * partials[p];
       if (freq > sampleRate * 0.45) continue;
       const phaseOffset = rand() * 0.1;
       for (let i = 0; i < frames; i++) {
@@ -40241,13 +41005,13 @@ var GENERATORS = {
   },
   gong({ durationSec, sampleRate, rand, params }) {
     const frames = Math.ceil(durationSec * sampleRate);
-    const base = params.pitch ?? 96;
+    const base2 = params.pitch ?? 96;
     const partials = [1, 2.01, 3.41, 5.19, 7.42, 9.8];
     const left = new Float32Array(frames);
     const right = new Float32Array(frames);
     const swell = Math.min(frames, Math.floor(0.35 * sampleRate));
     for (let p = 0; p < partials.length; p++) {
-      const freq = base * partials[p];
+      const freq = base2 * partials[p];
       if (freq > sampleRate * 0.45) continue;
       const gain = 1 / (p + 1);
       for (let i = 0; i < frames; i++) {
@@ -40262,12 +41026,12 @@ var GENERATORS = {
   },
   drum({ durationSec, sampleRate, rand, params }) {
     const frames = Math.ceil(durationSec * sampleRate);
-    const base = params.pitch ?? 110;
+    const base2 = params.pitch ?? 110;
     const left = new Float32Array(frames);
     const right = new Float32Array(frames);
     for (let i = 0; i < frames; i++) {
       const t = i / sampleRate;
-      const freq = base * (0.72 + 0.28 * Math.exp(-t * 18));
+      const freq = base2 * (0.72 + 0.28 * Math.exp(-t * 18));
       const body = Math.sin(TWO_PI * freq * t) * Math.exp(-t * 7);
       const skin = (rand() * 2 - 1) * Math.exp(-t * 55) * 0.35;
       left[i] = body + skin;
@@ -40652,8 +41416,8 @@ init_shared();
 init_config();
 init_attach();
 init_paths();
-import { basename as basename19, dirname as dirname18, join as join26, resolve as resolve18 } from "node:path";
-import { mkdir as mkdir19, rm as rm12, stat as stat15, writeFile as writeFile16 } from "node:fs/promises";
+import { basename as basename20, dirname as dirname18, join as join27, resolve as resolve19 } from "node:path";
+import { mkdir as mkdir21, rm as rm14, stat as stat17, writeFile as writeFile16 } from "node:fs/promises";
 var SFX_TRACK_CATEGORY = { \u73AF\u5883\u97F3: "ambience", \u52A8\u6548: "foley", \u5176\u4ED6: "other" };
 var LIBRARY_TYPE_LABEL = { foley: "\u52A8\u6548", ambience: "\u73AF\u5883\u97F3", dsn: "\u8BBE\u8BA1\u97F3\u6548" };
 var LIBRARY_TYPE_CATEGORY = { foley: "foley", ambience: "ambience", dsn: "other" };
@@ -40681,10 +41445,10 @@ function installedFontPaths(fonts) {
 }
 var hashCache = /* @__PURE__ */ new Map();
 async function fontCalibration(fontId, fontPath) {
-  const recommended = findRecommendedByFile(basename19(fontPath));
+  const recommended = findRecommendedByFile(basename20(fontPath));
   let sha = null;
   try {
-    const info = await stat15(fontPath);
+    const info = await stat17(fontPath);
     const key = `${fontPath}:${info.size}:${info.mtimeMs}`;
     sha = hashCache.get(key) ?? null;
     if (!sha) {
@@ -40697,7 +41461,7 @@ async function fontCalibration(fontId, fontPath) {
   const expected = recommended?.sha256 ?? null;
   return {
     font: fontId,
-    file: basename19(fontPath),
+    file: basename20(fontPath),
     expected,
     actual: sha,
     match: expected && sha ? expected === sha : null,
@@ -40760,7 +41524,7 @@ function recordingEnd(item) {
 async function renderMaterials(args, projectId, items, { workspaceRoot, config, paths }) {
   const sampleRate = Math.round(seconds(args.sampleRate ?? config.sfx.sampleRate, config.sfx.sampleRate)) || config.sfx.sampleRate;
   const directory = scratchPath(workspaceRoot, `sfx-materials-${nowStamp()}`);
-  await mkdir19(directory, { recursive: true });
+  await mkdir21(directory, { recursive: true });
   const fallbackLength = Number.isFinite(Number(args.durationSec)) ? Number(args.durationSec) : null;
   const bankCache2 = /* @__PURE__ */ new Map();
   const usedFonts = /* @__PURE__ */ new Set();
@@ -40827,7 +41591,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           fadeOutSec: Number.isFinite(Number(item.fadeOutSec)) ? Number(item.fadeOutSec) : 0,
           findFfmpeg
         });
-        const projectCopy3 = join26(projectDir(workspaceRoot, projectId), attached3.file);
+        const projectCopy3 = join27(projectDir(workspaceRoot, projectId), attached3.file);
         materials.push({
           file: relativeToWorkspace(workspaceRoot, projectCopy3),
           absolutePath: projectCopy3,
@@ -40873,7 +41637,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
           `"${sound.name}" lasts ${sound.durationSec.toFixed(2)}s; the clip ends at the end of the recording instead of padding it with silence`
         );
       }
-      const projectCopy2 = join26(projectDir(workspaceRoot, projectId), attached2.file);
+      const projectCopy2 = join27(projectDir(workspaceRoot, projectId), attached2.file);
       materials.push({
         file: relativeToWorkspace(workspaceRoot, projectCopy2),
         absolutePath: projectCopy2,
@@ -40919,7 +41683,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       while (taken.has(name)) name = `${String(index + 1).padStart(2, "0")}-${slug}-${suffix++}.wav`;
     }
     taken.add(name);
-    const written = await writeWavFile(join26(directory, name), channels, sampleRate);
+    const written = await writeWavFile(join27(directory, name), channels, sampleRate);
     const category = entry ? categoryOf({ group: entry.group }) : categoryOf({ type: item.type ?? item.name });
     const label = entry ? `${entry.name}\uFF08${entry.zh}\uFF09` : String(item.type ?? item.name);
     const wantedStart = Number(item.startSec ?? item.start ?? args.startSec);
@@ -40944,7 +41708,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
       peakDb,
       rmsDb
     });
-    const projectCopy = join26(projectDir(workspaceRoot, projectId), attached.file);
+    const projectCopy = join27(projectDir(workspaceRoot, projectId), attached.file);
     materials.push({
       file: relativeToWorkspace(workspaceRoot, projectCopy),
       absolutePath: projectCopy,
@@ -40967,7 +41731,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   if (args.peakDb !== void 0 && args.peakDb !== null) {
     warnings.push("materials mode keeps raw levels; peakDb is ignored because normalising each file separately would change the relative balance between effects");
   }
-  const manifestPath = join26(directory, "manifest.json");
+  const manifestPath = join27(directory, "manifest.json");
   const manifest = {
     mode: "materials",
     sampleRate,
@@ -40990,14 +41754,14 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
   if (typeof args.output === "string" && args.output.trim()) {
     const requested = args.output.trim();
     deliveredDir = requested.toLowerCase().endsWith(".wav") ? dirname18(resolveOutputPath({ workspaceRoot, requested, defaultName: "x.wav" })) : resolveOutputPath({ workspaceRoot, requested, defaultName: "." });
-    if (resolve18(deliveredDir) !== resolve18(directory)) {
+    if (resolve19(deliveredDir) !== resolve19(directory)) {
       for (const entry of materials) {
-        await deliverCopy(entry.absolutePath, join26(deliveredDir, basename19(entry.absolutePath)));
+        await deliverCopy(entry.absolutePath, join27(deliveredDir, basename20(entry.absolutePath)));
       }
-      await deliverCopy(manifestPath, join26(deliveredDir, "manifest.json"));
+      await deliverCopy(manifestPath, join27(deliveredDir, "manifest.json"));
     }
   }
-  await rm12(directory, { recursive: true, force: true });
+  await rm14(directory, { recursive: true, force: true });
   return {
     ok: true,
     projectId,
@@ -41005,7 +41769,7 @@ async function renderMaterials(args, projectId, items, { workspaceRoot, config, 
     ...deliveredDir ? {
       deliveredDirectory: relativeToWorkspace(workspaceRoot, deliveredDir),
       deliveredDirectoryAbsolutePath: deliveredDir,
-      manifest: relativeToWorkspace(workspaceRoot, join26(deliveredDir, "manifest.json"))
+      manifest: relativeToWorkspace(workspaceRoot, join27(deliveredDir, "manifest.json"))
     } : {},
     sampleRate,
     materials,
@@ -41053,7 +41817,7 @@ async function inspectSounds(names, { exec, withImages }) {
     };
     if (withImages && ffmpeg && attachmentService && pictures < pictureBudget && sound.type !== "ambience") {
       try {
-        const samples = await decodeMonoSamples(ffmpeg.command, join26(pack.dir, sound.file), { signal: exec?.signal });
+        const samples = await decodeMonoSamples(ffmpeg.command, join27(pack.dir, sound.file), { signal: exec?.signal });
         const png = drawWaveform({ samples });
         const ref = await attachmentService.saveImage({
           data: png,
@@ -41105,11 +41869,11 @@ function renderText(args, value) {
     lines.push("Groups: " + value.groups.map((entry) => `${entry.id} (${entry.label})`).join(", "));
     lines.push('Use {items:[{preset:"rain", startSec:0, durationSec:20}]} to place them; durationSec is optional (sustained presets hold, one-shots play their natural tail).');
     lines.push("");
-    let current = null;
+    let current2 = null;
     for (const preset of value.presets) {
-      if (preset.group !== current) {
-        current = preset.group;
-        lines.push(`## ${current} \u2014 ${value.groups.find((entry) => entry.id === current)?.label ?? ""}`);
+      if (preset.group !== current2) {
+        current2 = preset.group;
+        lines.push(`## ${current2} \u2014 ${value.groups.find((entry) => entry.id === current2)?.label ?? ""}`);
       }
       lines.push(`- ${preset.name} (${preset.zh}) \xB7 ${preset.shape === "sustained" ? "sustained" : `one-shot ${preset.lengthSec.toFixed(2)}s`} \xB7 rise ${preset.riseSec.toFixed(2)}s \xB7 peak ${preset.peakDb.toFixed(1)}dBFS \xB7 ${preset.font} \xB7 note ${preset.note}`);
     }
@@ -41345,8 +42109,8 @@ init_vst3_catalog();
 init_vst3_presets();
 init_score();
 init_scoring();
-import { readdir as readdir10, stat as stat16 } from "node:fs/promises";
-import { extname as extname8, join as join29 } from "node:path";
+import { readdir as readdir13, stat as stat18 } from "node:fs/promises";
+import { extname as extname8, join as join33 } from "node:path";
 
 // src/audio/sources.js
 var SOURCE_KINDS = /* @__PURE__ */ new Map();
@@ -41407,13 +42171,13 @@ function groupInstruments() {
 }
 async function legacyProjectFonts(workspaceRoot) {
   if (!workspaceRoot) return [];
-  const dir = join29(workspaceRoot, ".anyaudio", "fonts");
-  const names = await readdir10(dir).catch(() => []);
+  const dir = join33(workspaceRoot, ".anyaudio", "fonts");
+  const names = await readdir13(dir).catch(() => []);
   const found = [];
   for (const name of names) {
     if (!FONT_EXTENSIONS.has(extname8(name).toLowerCase())) continue;
-    const info = await stat16(join29(dir, name)).catch(() => null);
-    if (info?.isFile()) found.push({ name, path: join29(dir, name), bytes: info.size });
+    const info = await stat18(join33(dir, name)).catch(() => null);
+    if (info?.isFile()) found.push({ name, path: join33(dir, name), bytes: info.size });
   }
   return found;
 }
@@ -41719,7 +42483,7 @@ init_envelopes();
 init_store();
 init_materials();
 init_import();
-import { isAbsolute as isAbsolute12, resolve as resolve20 } from "node:path";
+import { isAbsolute as isAbsolute13, resolve as resolve21 } from "node:path";
 init_attach();
 init_paths();
 init_shared();
@@ -41731,12 +42495,12 @@ var import_https_proxy_agent2 = __toESM(require_dist2(), 1);
 init_wav();
 init_shared();
 import { spawn as spawn11, spawnSync as spawnSync3 } from "node:child_process";
-import { existsSync as existsSync20 } from "node:fs";
-import { mkdir as mkdir21, readFile as readFile24, unlink as unlink2 } from "node:fs/promises";
+import { existsSync as existsSync21 } from "node:fs";
+import { mkdir as mkdir25, readFile as readFile26, unlink as unlink2 } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
-import { dirname as dirname20, join as join30 } from "node:path";
-import { fileURLToPath as fileURLToPath5 } from "node:url";
+import { dirname as dirname20, join as join34 } from "node:path";
+import { fileURLToPath as fileURLToPath6 } from "node:url";
 var EDGE_VOICES = [
   "zh-CN-XiaoxiaoNeural",
   "zh-CN-YunxiNeural",
@@ -41883,7 +42647,7 @@ async function resolveTtsCredential(ref) {
     return null;
   }
 }
-function resolveVoice({ provider, voice, explicitProvider = false, fallbackVoice }) {
+function resolveVoice2({ provider, voice, explicitProvider = false, fallbackVoice }) {
   const name = typeof voice === "string" ? voice.trim() : "";
   if (!name) return { provider, voice: fallbackVoice, switched: false };
   const owner = providerForVoice(name);
@@ -41927,13 +42691,13 @@ function withTimeout(promise, ms, message) {
   });
 }
 var EDGE_WORKER_CANDIDATES = [
-  fileURLToPath5(new URL("./edge-worker.mjs", import.meta.url)),
+  fileURLToPath6(new URL("./edge-worker.mjs", import.meta.url)),
   // 单文件打包后本模块被内联到 runtime/<host>/mcp/server-bundle.mjs 或 bridge-bundle.mjs，
   // 此时包根位于上两级，构建脚本把独立打好的 edge-worker.mjs 放在包根旁。
-  fileURLToPath5(new URL("../../../edge-worker.mjs", import.meta.url)),
-  fileURLToPath5(new URL("../../edge-worker.mjs", import.meta.url))
+  fileURLToPath6(new URL("../../../edge-worker.mjs", import.meta.url)),
+  fileURLToPath6(new URL("../../edge-worker.mjs", import.meta.url))
 ];
-var EDGE_WORKER = EDGE_WORKER_CANDIDATES.find((file) => existsSync20(file)) ?? EDGE_WORKER_CANDIDATES[0];
+var EDGE_WORKER = EDGE_WORKER_CANDIDATES.find((file) => existsSync21(file)) ?? EDGE_WORKER_CANDIDATES[0];
 var WORKER_TIMEOUT_MS = 15e4;
 var nodeRuntime;
 function probeNode(command) {
@@ -41950,7 +42714,7 @@ function findNodeRuntime() {
   if (process.env.ANYAUDIO_NODE) candidates.push(process.env.ANYAUDIO_NODE);
   if (process.env.DSH_DESKTOP_NODE_EXECUTABLE) candidates.push(process.env.DSH_DESKTOP_NODE_EXECUTABLE);
   if (process.execPath) {
-    candidates.push(join30(
+    candidates.push(join34(
       dirname20(process.execPath),
       "resources",
       "runtime",
@@ -42049,11 +42813,11 @@ async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, 
     throw new Error("Edge TTS produces MP3 and needs ffmpeg to convert it to WAV. Install ffmpeg or set ANYAUDIO_FFMPEG / FFMPEG_PATH.");
   }
   const targetRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48e3;
-  const temporaryDir = join30(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
-  await mkdir21(temporaryDir, { recursive: true });
+  const temporaryDir = join34(process.env.TEMP ?? process.env.TMP ?? ".", "anyaudio-tts");
+  await mkdir25(temporaryDir, { recursive: true });
   const stamp = `${process.pid}-${Date.now()}`;
-  const mp3 = join30(temporaryDir, `edge-${stamp}.mp3`);
-  const wav = join30(temporaryDir, `edge-${stamp}.wav`);
+  const mp3 = join34(temporaryDir, `edge-${stamp}.mp3`);
+  const wav = join34(temporaryDir, `edge-${stamp}.wav`);
   const spokenVoice = voice ?? "zh-CN-YunjianNeural";
   const payload = {
     text: text4,
@@ -42087,7 +42851,7 @@ async function synthesizeEdge({ text: text4, voice, rate, pitch, volume, proxy, 
     }
     if (signal?.aborted) throw new Error("aborted");
     await runFfmpeg(ffmpeg.command, ["-y", "-hide_banner", "-loglevel", "error", "-i", mp3, "-ac", "1", "-c:a", "pcm_s16le", wav], { timeoutMs: 18e4 });
-    const parsed = parseWav(await readFile24(wav));
+    const parsed = parseWav(await readFile26(wav));
     if (!parsed.channels[0]?.length || parsed.frames < parsed.sampleRate * 0.05) {
       throw new Error("Edge TTS returned an empty audio stream. Retry, or switch the narration engine to MiMo in Settings -> AnyAudio.");
     }
@@ -42118,7 +42882,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent2.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve21, reject) => {
+  return new Promise((resolve22, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -42137,7 +42901,7 @@ function requestMimoJson({ url, body, apiKey, timeoutMs, signal, proxy }) {
       (response) => {
         const chunks = [];
         response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve21({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        response.on("end", () => resolve22({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
         response.on("error", reject);
       }
     );
@@ -42240,7 +43004,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
   const transport = secure ? https : http;
   const agent = proxy ? new import_https_proxy_agent2.HttpsProxyAgent(proxy) : void 0;
   const payload = Buffer.from(JSON.stringify(body));
-  return new Promise((resolve21, reject) => {
+  return new Promise((resolve22, reject) => {
     const request = transport.request(
       {
         protocol: target.protocol,
@@ -42259,7 +43023,7 @@ function requestDeepSeekSpeech({ url, body, apiKey, timeoutMs, signal, proxy }) 
       (response) => {
         const chunks = [];
         response.on("data", (chunk2) => chunks.push(chunk2));
-        response.on("end", () => resolve21({
+        response.on("end", () => resolve22({
           status: response.statusCode ?? 0,
           type: String(response.headers["content-type"] ?? ""),
           body: Buffer.concat(chunks)
@@ -42347,7 +43111,7 @@ init_music_grid();
 init_parts();
 init_versions();
 init_store();
-import { createHash as createHash10, randomUUID as randomUUID2 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID3 } from "node:crypto";
 function sectionOf(sections, ref) {
   const matches = sections.filter((s) => s.id === ref || s.name === ref);
   if (matches.length !== 1) throw new Error("\u6BB5\u843D\u4E0D\u5B58\u5728\u6216\u91CD\u540D\uFF0C\u8BF7\u4F7F\u7528\u6BB5\u843D ID");
@@ -42366,23 +43130,46 @@ function selected(entry, part, args) {
 }
 function fingerprint(project) {
   const refs = project.tracks.map((t) => [t.id, t.name, t.muted, t.solo, t.items.map((i) => [i.material, i.startSec, i.inSec, i.outSec, i.muted])]);
-  return createHash10("sha256").update(JSON.stringify([project.musicGrid, refs])).digest("hex");
+  return createHash11("sha256").update(JSON.stringify([project.musicGrid, refs])).digest("hex");
 }
 function describe(project, entries, args) {
   const { sections = [], intent, stamp } = project.composition ?? {};
   const grid = project.musicGrid;
   const { start, end } = args.section || args.bar != null || args.bars != null ? range(project, args) : { start: 0, end: Infinity };
-  const current = fingerprint(project);
+  const current2 = fingerprint(project);
   const voices = [], unavailable = [], detail = [];
   const spans2 = sections.map((s) => {
     const { stamp: saved, ...info } = s;
     const bounds = grid ? range(project, s) : null;
-    return { ...info, review: !!s.note && saved !== current, bounds, parts: /* @__PURE__ */ new Set() };
+    return { ...info, review: !!s.note && saved !== current2, bounds, parts: /* @__PURE__ */ new Set() };
   }).filter((s) => !s.bounds || s.bounds.start < end && s.bounds.end > start);
   let last = 0;
   for (const entry of entries) {
     const { track, item, parts, error } = entry;
     if (item.startSec >= end || item.startSec + item.outSec - item.inSec <= start) continue;
+    const svc = entry.material?.source?.svc;
+    if (svc) {
+      const part = { name: entry.material.source.label || "\u6362\u58F0" };
+      if (selected(entry, part, args)) {
+        const stop = item.startSec + item.outSec - item.inSec;
+        voices.push({
+          track: track.name,
+          trackId: track.id,
+          clip: item.id,
+          material: item.material,
+          part: part.name,
+          source: "svc",
+          original: svc.original,
+          count: 0,
+          muted: track.muted || item.muted,
+          solo: track.solo,
+          start: Math.max(start, item.startSec),
+          end: Math.min(end, stop)
+        });
+        for (const s of spans2) if (s.bounds && item.startSec < s.bounds.end && stop > s.bounds.start) s.parts.add(part.name);
+      }
+      continue;
+    }
     if (!parts && selected(entry, {}, args)) unavailable.push({ track: track.name, clip: item.id, reason: error || "\u65E0\u8C31\u9762" });
     for (const part of parts ?? []) {
       if (!selected(entry, part, args)) continue;
@@ -42421,7 +43208,7 @@ function describe(project, entries, args) {
     count: voices.reduce((n, v) => n + v.count, 0),
     voices,
     unavailable,
-    intent: intent ? { text: intent, review: stamp !== current } : void 0,
+    intent: intent ? { text: intent, review: stamp !== current2 } : void 0,
     sections: spans2.map(({ bounds, parts, ...s }) => ({ ...s, parts: bounds ? [...parts] : void 0 })),
     ...args.detail ? {
       notes: detail.sort((a, b) => a.start - b.start).slice(offset, offset + limit),
@@ -42450,7 +43237,7 @@ async function composition(root2, id, args) {
     }
     if (args.replaceSections === true) data.sections = [];
     for (const input of args.sections ?? []) {
-      const s = input.id ? sectionOf(data.sections, input.id) : { id: randomUUID2() };
+      const s = input.id ? sectionOf(data.sections, input.id) : { id: randomUUID3() };
       for (const key of ["name", "bar", "bars", "note"]) if (input[key] !== void 0) s[key] = input[key];
       if (typeof s.name !== "string" || !s.name.trim() || s.note != null && typeof s.note !== "string")
         throw new Error("\u6BB5\u843D\u9700\u8981\u540D\u79F0\uFF0C\u5907\u6CE8\u4E3A\u53EF\u9009\u6587\u5B57");
@@ -42460,7 +43247,7 @@ async function composition(root2, id, args) {
       if (!input.id) data.sections.push(s);
     }
     data.sections.sort((a, b) => a.bar - b.bar);
-    project.arrangementRevision = randomUUID2();
+    project.arrangementRevision = randomUUID3();
     await saveProject(root2, project, { by: "agent", note: "\u66F4\u65B0\u6BB5\u843D\u4E0E\u521B\u4F5C\u8BB0\u5F55" });
     return describe(project, await arrangement(root2, project, index), {});
   });
@@ -42470,13 +43257,13 @@ async function composition(root2, id, args) {
 init_paths();
 init_store();
 init_versions();
-import { mkdir as mkdir22, mkdtemp as mkdtemp5, rename as rename13, rm as rm14 } from "node:fs/promises";
-import { join as join31 } from "node:path";
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { mkdir as mkdir26, mkdtemp as mkdtemp8, rename as rename15, rm as rm18 } from "node:fs/promises";
+import { join as join35 } from "node:path";
+import { randomUUID as randomUUID5 } from "node:crypto";
 
 // src/project/bar-edit.js
 init_music_grid();
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 init_parts();
 init_envelopes();
 function windows(project, args) {
@@ -42548,7 +43335,7 @@ function updateSections(project, args, list) {
         continue;
       }
       const copy = { ...section, bar: span.start, bars: span.end - span.start };
-      if (span.extra || original) copy.id = randomUUID3();
+      if (span.extra || original) copy.id = randomUUID4();
       if (!span.extra) original = copy;
       next.push(copy);
     }
@@ -42768,7 +43555,7 @@ function editArrangement(root2, id, args, exec) {
         if (plan.music || plan.sing) jobs.push({ ...plan, material });
       }
     }
-    project.arrangementRevision = randomUUID4();
+    project.arrangementRevision = randomUUID5();
     updateSections(project, args, bars);
     validateProject(project);
     const report = { changed: [...changed], performances: jobs.length, unchangedAudio: [...unchangedAudio], hasVideo: !!project.video, videoUnchanged: true };
@@ -42863,10 +43650,10 @@ async function editOne(root2, id, args, exec, before, project) {
     }
     report.edited = seen.size;
     if (args.previewOnly) return { ...report, previewOnly: true };
-    project.arrangementRevision = randomUUID4();
+    project.arrangementRevision = randomUUID5();
     return commitPerformance(root2, id, before, project, [job], exec, report, "\u4FEE\u6539\u97F3\u7B26");
   }
-  project.arrangementRevision = randomUUID4();
+  project.arrangementRevision = randomUUID5();
   validateProject(project);
   if (args.previewOnly) return { ...report, previewOnly: true };
   if (JSON.stringify(await committed(root2, id)) !== JSON.stringify(before)) throw new Error("\u5DE5\u7A0B\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6");
@@ -42875,9 +43662,9 @@ async function editOne(root2, id, args, exec, before, project) {
 }
 async function commitPerformance(root2, id, before, project, jobs, exec, report, note2) {
   const dir = projectDir(root2, id);
-  const tmp = join31(root2, ".anyaudio", "tmp");
-  await mkdir22(tmp, { recursive: true });
-  const staging = await mkdtemp5(join31(tmp, "arrange-"));
+  const tmp = join35(root2, ".anyaudio", "tmp");
+  await mkdir26(tmp, { recursive: true });
+  const staging = await mkdtemp8(join35(tmp, "arrange-"));
   const added = [], moved = [];
   try {
     for (const job of jobs) added.push(await perform(staging, job, exec?.signal));
@@ -42889,7 +43676,7 @@ async function commitPerformance(root2, id, before, project, jobs, exec, report,
       for (const { dir: from, material: m } of added) {
         for (const file of [m.file, m.source.snapshot, m.source.score, "materials/" + m.id + ".peaks.json"].filter(Boolean)) {
           const path6 = resolveInside(dir, file);
-          await rename13(resolveInside(from, file), path6);
+          await rename15(resolveInside(from, file), path6);
           moved.push(path6);
         }
       }
@@ -42897,13 +43684,13 @@ async function commitPerformance(root2, id, before, project, jobs, exec, report,
       await saveProject(root2, project, { by: "agent", note: note2 });
     } catch (error) {
       await writeMaterialIndex(root2, id, before.index);
-      for (const path6 of moved) await rm14(path6, { force: true });
+      for (const path6 of moved) await rm18(path6, { force: true });
       throw error;
     }
     if (jobs[0]?.keepTrim) report.materialId = jobs[0].item.material;
     return report;
   } finally {
-    await rm14(staging, { recursive: true, force: true });
+    await rm18(staging, { recursive: true, force: true });
   }
 }
 
@@ -43041,9 +43828,9 @@ async function projectSummary(workspaceRoot, project, { mixDetail = false } = {}
     video: project.video ?? null
   };
 }
-function gridSettings(value, current = DEFAULT_GRID) {
+function gridSettings(value, current2 = DEFAULT_GRID) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("musicGrid needs an object");
-  const next = { ...current, ...value };
+  const next = { ...current2, ...value };
   if (!validGrid(next)) throw new Error("Invalid musicGrid. Check quarter BPM (20\u2013400), meter, offsetSec (0\u2013900), display, division and snap.");
   return next;
 }
@@ -43313,7 +44100,7 @@ async function runAddMaterial(workspaceRoot, args, exec) {
   if (args.startBar != null && args.startSec != null) throw new Error("Use either startSec or startBar");
   const startSec = args.startBar == null ? args.startSec : atBar(project.musicGrid, args.startBar);
   if (startSec > LIMITS.durationSec) throw new Error("Clip starts beyond the project limit");
-  const sourcePath = isAbsolute12(args.sourcePath) ? args.sourcePath : resolve20(workspaceRoot, String(args.sourcePath ?? ""));
+  const sourcePath = isAbsolute13(args.sourcePath) ? args.sourcePath : resolve21(workspaceRoot, String(args.sourcePath ?? ""));
   if (!args.sourcePath) throw new Error("sourcePath is required");
   const kind = MATERIAL_KINDS.includes(args.kind) ? args.kind : "imported";
   const before = new Set((await readMaterialIndex(workspaceRoot, project.id)).materials.map((entry) => entry.id));
@@ -43503,7 +44290,7 @@ async function runRender(workspaceRoot, args, exec) {
 }
 var projectToolDefinition = finalizeTool({
   name: "anyaudio_project",
-  description: `For existing scores use summary (compact or detail), structure (optional intent and section labels), edit_bars (cross-track edits with automatic performance), edit_notes (read or revise source notes of one clip by clipId), replace_material (swap one clip to another material while keeping mix). For any project use snapshot, snapshots, compare_versions and restore_snapshot. Manage a multitrack project. "create" returns projectId. "add_material" imports an external file and places its clip. Generated clips already in the project need no second import. "read" returns the arrangement, material levels, clip envelopes and stable identifiers; pass mixDetail:true for every clip's mix settings as the renderer hears them plus the bus and each track's audible state. "update" edits by identifier. Tracks group clips, while gain, pan, fades, envelopes and effects belong to clips. Clip envelopes have the optional shape {gainDb:[{timeSec,value}],pan:[{timeSec,value}]}: timeSec is seconds measured from the start of the clip on the timeline (0 to outSec-inSec, strictly increasing); gainDb value is dB relative to static gainDb (-60..24), pan value is relative to static pan (-2..2, final pan clamped to [-1,1]); linear interpolation, endpoint hold outside the points, an empty or omitted array has no effect. Set both at once with field:"envelopes" (value null clears all) or one channel with field:"envelopeGainDb"/"envelopePan" (value [] or null clears only that channel). Changing inSec/outSec re-cuts the curves against the final window of that batch (interpolated at both cut edges, endpoint-held outside), no matter in which order the changes are listed \u2014 moving both ends in one update is safe, and an explicit envelope set in the same update replaces that channel (validated against the final window) instead of being trimmed. "render" exports WAV or MP3, or MP4 when video is attached. Effect chains: "fx" on a clip or "masterFx" on the project is an ordered array of at most ` + MAX_FX_PER_CHAIN + " effects. The array order is the processing order (each effect hears the output of the one before it), and setting the field replaces the whole chain rather than appending ([] or null clears it). Every field below is optional and takes the default shown unless marked required; a value outside its range is rejected, never clamped. eq: bands 1\u2013" + MAX_EQ_BANDS + " applied in series, 0 dB bands skipped; each {type peaking|lowshelf|highshelf (default peaking), freqHz 20\u201320000 Hz (default 1000), gainDb -24\u201324 dB (default 0), q 0.1\u201318 (default 1)}. compressor: thresholdDb -60\u20130 dB (default -18), ratio 1\u201320 (default 3), attackSec 0.001\u20131 s (default 0.01), releaseSec 0.01\u20132 s (default 0.12), kneeDb 0\u201340 dB (default 6), makeupDb -24\u201324 dB (default 0). limiter: ceilingDb -12\u20130 dB (default -1), releaseSec 0.01\u20132 s (default 0.08); instant attack. reverb: roomSize 0\u20131 (default 0.6), damping 0\u20131 (default 0.4), wet 0\u20131 (default 0.28), dry 0\u20131 (default 0.85), width 0\u20131 (default 0.8); a clip chain gets 2 s of tail to decay into. delay: timeSec 0.01\u20132 s (default 0.28), feedback 0\u20130.95 (default 0.3), wet 0\u20131 (default 0.22), dry 0\u20131 (default 0.85), pingPong boolean (default false); a clip chain gets 2 s of tail. duck: sourceTrackId (required, the track id whose level drives it), targetDb -40\u20130 dB (default -9), thresholdDb -60\u20130 dB (default -42), attackSec 0.001\u20131 s (default 0.12), releaseSec 0.01\u20132 s (default 0.4); the sidechain is the clips of that track with their gain, fades and gain envelope, without effects or pan. pitch: rate 0.25\u20134 (default 1), pitchSemitones -12\u201312 (default 0), preservePitch boolean (default false); rate is playback speed and a semitone is a 2^(1/12) speed step unless preservePitch keeps the pitch; a clip chain fits the result back into the clip length. Bus: export gain is normalizeGainDb + masterFaderDb, applied once and never re-normalised (normalizeGainDb is measured on the first export toward a " + EXPORT_NORMALIZE_PEAK_DB + " dBFS peak and then frozen, so update refuses it, while masterFaderDb is yours, -120\u2013120 dB). masterFx runs after that sum, never before (or a bus limiter would be undone by the fader), holds at most " + MAX_FX_PER_CHAIN + ` effects like every chain, and exists only on the project, never on a track. A clip runs trim, then gainDb, then fades (cosine; overlapping fades multiply), then fx in array order, then the gain envelope, then pan, then track mute/solo. Limits: ${LIMITS.tracks} tracks and ${LIMITS.durationSec / 60} minutes. Writes are validated and recorded in project history. A batch is decided before it is written: every change is validated first, including each material delete against the arrangement that batch leaves behind, and material files are removed only after the edit is saved \u2014 so a rejected change removes nothing, and one update may delete a clip and the material only that clip used. If a file cannot be removed the saved edit is kept and the reply names the material to retry.`,
+  description: `For existing scores use summary (compact or detail), structure (optional intent and section labels), edit_bars (cross-track edits with automatic performance), edit_notes (read or revise source notes of one clip by clipId), replace_material (swap one clip to another material while keeping mix). For any project use snapshot, snapshots, compare_versions and restore_snapshot. Manage a multitrack project. "create" returns projectId. "add_material" imports an external file and places its clip. Generated clips already in the project need no second import. "read" returns the arrangement, material levels, clip envelopes and stable identifiers; pass mixDetail:true for every clip's mix settings as the renderer hears them plus the bus and each track's audible state. "update" edits by identifier. Tracks group clips, while gain, pan, fades, envelopes and effects belong to clips. Clip envelopes have the optional shape {gainDb:[{timeSec,value}],pan:[{timeSec,value}]}: timeSec is seconds measured from the start of the clip on the timeline (0 to outSec-inSec, strictly increasing); gainDb value is dB relative to static gainDb (-60..24), pan value is relative to static pan (-2..2, final pan clamped to [-1,1]); linear interpolation, endpoint hold outside the points, an empty or omitted array has no effect. Set both at once with field:"envelopes" (value null clears all) or one channel with field:"envelopeGainDb"/"envelopePan" (value [] or null clears only that channel). Changing inSec/outSec re-cuts the curves against the final window of that batch (interpolated at both cut edges, endpoint-held outside), no matter in which order the changes are listed \u2014 moving both ends in one update is safe, and an explicit envelope set in the same update replaces that channel (validated against the final window) instead of being trimmed. "render" exports WAV or MP3, or MP4 when video is attached. Effect chains: "fx" on a clip or "masterFx" on the project is an ordered array of at most ` + MAX_FX_PER_CHAIN + " effects. The array order is the processing order (each effect hears the output of the one before it), and setting the field replaces the whole chain rather than appending ([] or null clears it). Every field below is optional and takes the default shown unless marked required; a value outside its range is rejected, never clamped. eq: bands 1\u2013" + MAX_EQ_BANDS + ' applied in series, 0 dB bands skipped; each {type peaking|lowshelf|highshelf (default peaking), freqHz 20\u201320000 Hz (default 1000), gainDb -24\u201324 dB (default 0), q 0.1\u201318 (default 1)}. compressor: thresholdDb -60\u20130 dB (default -18), ratio 1\u201320 (default 3), attackSec 0.001\u20131 s (default 0.01), releaseSec 0.01\u20132 s (default 0.12), kneeDb 0\u201340 dB (default 6), makeupDb -24\u201324 dB (default 0). limiter: ceilingDb -12\u20130 dB (default -1), releaseSec 0.01\u20132 s (default 0.08); instant attack. reverb: roomSize 0\u20131 (default 0.6), damping 0\u20131 (default 0.4), wet 0\u20131 (default 0.28), dry 0\u20131 (default 0.85), width 0\u20131 (default 0.8); a clip chain gets 2 s of tail to decay into. delay: timeSec 0.01\u20132 s (default 0.28), feedback 0\u20130.95 (default 0.3), wet 0\u20131 (default 0.22), dry 0\u20131 (default 0.85), pingPong boolean (default false); a clip chain gets 2 s of tail. duck: sourceTrackId (required, the track id whose level drives it), targetDb -40\u20130 dB (default -9), thresholdDb -60\u20130 dB (default -42), attackSec 0.001\u20131 s (default 0.12), releaseSec 0.01\u20132 s (default 0.4); the sidechain is the clips of that track with their gain, fades and gain envelope, without effects or pan. For a clip transpose without changing tempo or duration use one effect {type:"pitch",pitchSemitones:2,preserveTempo:true} for +2 semitones. Omit rate and preservePitch in this mode. Otherwise use the legacy speed controls: pitch: rate 0.25\u20134 (default 1), pitchSemitones -12\u201312 (default 0), preservePitch boolean (default false); rate is playback speed and a semitone is a 2^(1/12) speed step unless preservePitch keeps the pitch; a clip chain fits the result back into the clip length. Bus: export gain is normalizeGainDb + masterFaderDb, applied once and never re-normalised (normalizeGainDb is measured on the first export toward a ' + EXPORT_NORMALIZE_PEAK_DB + " dBFS peak and then frozen, so update refuses it, while masterFaderDb is yours, -120\u2013120 dB). masterFx runs after that sum, never before (or a bus limiter would be undone by the fader), holds at most " + MAX_FX_PER_CHAIN + ` effects like every chain, and exists only on the project, never on a track. A clip runs trim, then gainDb, then fades (cosine; overlapping fades multiply), then fx in array order, then the gain envelope, then pan, then track mute/solo. Limits: ${LIMITS.tracks} tracks and ${LIMITS.durationSec / 60} minutes. Writes are validated and recorded in project history. A batch is decided before it is written: every change is validated first, including each material delete against the arrangement that batch leaves behind, and material files are removed only after the edit is saved \u2014 so a rejected change removes nothing, and one update may delete a clip and the material only that clip used. If a file cannot be removed the saved edit is kept and the reply names the material to retry.`,
   parameters: {
     type: "object",
     properties: {
@@ -43793,8 +44580,8 @@ var projectToolDefinition = finalizeTool({
 
 // src/tools/tts.js
 init_config();
-import { mkdir as mkdir23, rm as rm15 } from "node:fs/promises";
-import { dirname as dirname21, join as join32 } from "node:path";
+import { mkdir as mkdir27, rm as rm19 } from "node:fs/promises";
+import { dirname as dirname21, join as join36 } from "node:path";
 init_wav();
 init_attach();
 init_paths();
@@ -43916,7 +44703,7 @@ function resolveProviders(items, fallbackProvider, { explicitFallback = false } 
     item.provider = chosen;
     const wanted = typeof item.voice === "string" ? item.voice.trim() : "";
     if (!wanted) continue;
-    const resolved = resolveVoice({
+    const resolved = resolveVoice2({
       provider: chosen,
       voice: wanted,
       explicitProvider: named || explicitFallback
@@ -44058,7 +44845,7 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
         }
       }
       const target = scratchPath(workspaceRoot, items.length > 1 ? `speech-${stamp}-${index + 1}.wav` : `speech-${stamp}.wav`);
-      await mkdir23(dirname21(target), { recursive: true });
+      await mkdir27(dirname21(target), { recursive: true });
       let audio;
       try {
         audio = await synthesizeSpeech({
@@ -44107,8 +44894,8 @@ ${value.warnings.map((warning) => `- ${warning}`).join("\n")}`);
         requested: item.output,
         stagedPath: target
       }));
-      const projectCopy = join32(projectDir(workspaceRoot, projectId), attached.file);
-      await rm15(target, { force: true });
+      const projectCopy = join36(projectDir(workspaceRoot, projectId), attached.file);
+      await rm19(target, { force: true });
       files.push({
         file: relativeToWorkspace(workspaceRoot, projectCopy),
         absolutePath: projectCopy,
@@ -44157,14 +44944,14 @@ var MISSING = {
   }
 };
 var NEXT = '\u628A settingsUrl \u4F5C\u4E3A\u53EF\u70B9\u51FB\u94FE\u63A5\u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u4ED6\u81EA\u5DF1\u5728\u8BBE\u7F6E\u9875\u91CC\u5B89\u88C5\u6216\u914D\u7F6E\u540E\u518D\u7EE7\u7EED\uFF1B\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\uFF0C\u4E0D\u8981\u5F39\u51FA"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u7684\u9009\u9879\uFF0C\u4E5F\u4E0D\u8981\u5148\u5199\u8C31\u6216\u505A\u522B\u7684\u524D\u7F6E\u5DE5\u4F5C\u3002';
-var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u914D\u97F3 / \u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6 / \u8033\u6735\uFF09\u3002\u552F\u4E00\u4F8B\u5916\u662F anyaudio_ears \u5355\u72EC\u8C03\u7528 tasks:["score_coord"]\uFF1A\u5B83\u53EA\u6838\u8C31\u9762\uFF0C\u4E0D\u9700\u8981\u4EFB\u4F55\u97F3\u9891\u6216\u8033\u6735\u8FD0\u884C\u73AF\u5883\uFF0C\u4E0D\u8981\u4E3A\u5B83\u8C03\u7528 anyaudio_settings\u3002\u540C\u6837\u4E0D\u9700\u8981\u8C03\u7528 anyaudio_settings \u6216\u8033\u6735\u73AF\u5883\u7684\u662F\u5355\u72EC\u8C03\u7528 tasks:["history"] \u67E5\u5DF2\u6709\u68C0\u67E5\u5386\u53F2\uFF08\u7EAF\u67E5\u8BE2\uFF0C\u5373\u4F7F\u4F20 refresh:true \u4E5F\u4E0D\u8DD1\u6A21\u578B\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
+var PREFLIGHT = '\u5F00\u5DE5\u524D\u5148\u8C03\u7528 anyaudio_settings \u68C0\u67E5\u73AF\u5883\uFF08\u914D\u97F3 / \u97F3\u6E90 / \u97F3\u6548\u5E93 / \u6B4C\u58F0\u8FD0\u884C\u65F6 / \u8033\u6735\uFF09\u3002\u6309\u8C31\u6F14\u5531\u770B singing.synthesis.ready\uFF0C\u6362\u58F0\u770B singing.conversion.ready\u3002anyaudio_sing \u7684 voices \u548C inspect \u53EF\u76F4\u63A5\u67E5\u8BE2\u3002\u53E6\u4E00\u4E2A\u4F8B\u5916\u662F anyaudio_ears \u5355\u72EC\u8C03\u7528 tasks:["score_coord"]\uFF1A\u5B83\u53EA\u6838\u8C31\u9762\uFF0C\u4E0D\u9700\u8981\u4EFB\u4F55\u97F3\u9891\u6216\u8033\u6735\u8FD0\u884C\u73AF\u5883\uFF0C\u4E0D\u8981\u4E3A\u5B83\u8C03\u7528 anyaudio_settings\u3002\u540C\u6837\u4E0D\u9700\u8981\u8C03\u7528 anyaudio_settings \u6216\u8033\u6735\u73AF\u5883\u7684\u662F\u5355\u72EC\u8C03\u7528 tasks:["history"] \u67E5\u5DF2\u6709\u68C0\u67E5\u5386\u53F2\uFF08\u7EAF\u67E5\u8BE2\uFF0C\u5373\u4F7F\u4F20 refresh:true \u4E5F\u4E0D\u8DD1\u6A21\u578B\uFF09\u3002\u7F3A\u8D44\u6E90\u65F6\u628A\u8FD4\u56DE\u7684 settingsUrl \u5F53\u94FE\u63A5\u7ED9\u7528\u6237\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u53BB\u8BBE\u7F6E\u9875\u914D\u7F6E\uFF1B\u4E0D\u8981\u5148\u5199\u8C31\u3001\u4E0D\u8981\u4EE3\u4E3A\u5B89\u88C5\u3001\u4E0D\u8981\u95EE"\u662F\u5426\u540C\u610F\u5B89\u88C5"\u3002 ';
 function withWorkspace(parameters) {
-  const base = parameters && typeof parameters === "object" ? parameters : { type: "object", properties: {} };
-  const required = Array.isArray(base.required) ? base.required : [];
+  const base2 = parameters && typeof parameters === "object" ? parameters : { type: "object", properties: {} };
+  const required = Array.isArray(base2.required) ? base2.required : [];
   return {
-    ...base,
+    ...base2,
     properties: {
-      ...base.properties ?? {},
+      ...base2.properties ?? {},
       workspaceRoot: {
         type: "string",
         description: "\u5F53\u524D\u4EFB\u52A1\u7684\u5DE5\u4F5C\u7A7A\u95F4\u7684\u7EDD\u5BF9\u8DEF\u5F84\uFF08\u5FC5\u586B\uFF09"
@@ -44216,9 +45003,20 @@ function engineTools() {
           };
         }
       }
-      if (engine) {
+      if (definition.name === "anyaudio_sing" && args.mode === "convert") {
+        const { conversion } = (await readiness()).items.singing;
+        if (!conversion.ready) {
+          return {
+            ok: false,
+            code: conversion.installed ? "svc_missing_voice" : "svc_missing_runtime",
+            message: conversion.message,
+            next: NEXT,
+            settingsUrl: await settingsLink2(root2)
+          };
+        }
+      } else if (engine && !(definition.name === "anyaudio_sing" && ["voices", "inspect"].includes(args.mode))) {
         const ready = await readiness();
-        if (ready.items[engine]?.state === "missing") {
+        if (engine === "singing" ? !ready.items.singing.synthesis.ready : ready.items[engine]?.state === "missing") {
           return { ok: false, ...MISSING[engine], next: NEXT, settingsUrl: await settingsLink2(root2) };
         }
       }

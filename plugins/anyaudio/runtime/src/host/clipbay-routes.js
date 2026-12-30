@@ -39,6 +39,7 @@ import {
   composeMaterial, encodeMaterial, readMaterialAudio, removePreviewWav, renderRegions, writePreviewWav,
 } from '../project/score-render.js'
 import { importGeneratedMaterial } from '../project/import.js'
+import { previewSvc, applySvc, previewFor, discardSvc } from '../project/svc.js'
 import { earsStatus } from '../audio/ears-install.js'
 import { loadEarsScore } from '../audio/ears-score-ref.js'
 import { runCheckup } from '../audio/ears-checkup.js'
@@ -50,6 +51,8 @@ import { exportProjectRpp } from '../project/rpp-export.js'
 import { deleteDraft, listProjects, projectExists, readDraft, readMaterialIndex, readProject, saveProject, writeDraft } from '../project/store.js'
 import { findFfmpeg, outputDir } from '../tools/shared.js'
 import { describeError, json, readJsonBody, serveFile } from './http.js'
+
+const svcProgress = new Map()
 
 /** Host service keys for the workspace registry, newest first (matches mnemon / agent-teams). */
 const WORKSPACE_SERVICE_KEYS = ['workspaceRegistry', 'workspace']
@@ -307,7 +310,7 @@ function publicScoreStatus(status, { recognize = false, recognizeHint = '' } = {
     createdAt: status.score?.createdAt ?? null,
     legacy: status.legacy,
     capabilities: {
-      importScore: true,
+      importScore: status.reasonCode !== 'svc',
       recognize,
       recognizeHint: recognize
         ? '从人声恢复成估算谱；只有你点击才会写入，原音频不改动。'
@@ -464,6 +467,48 @@ async function registerAppliedMaterial({ workspaceRoot, projectId, status, resul
 }
 
 async function handle(req, res, { url, method, path, ctx }) {
+  if (path === '/clipbay/svc') {
+    if (method !== 'POST') throw new RouteError(405, 'method not allowed')
+    if (!isToolEnabled(readToolSwitches(), 'sing')) throw new RouteError(403, '唱歌工具已关闭')
+    const root = workspaceRootOf(ctx, url)
+    const projectId = projectIdOf(url, 'project')
+    await requireProject(root, projectId)
+    const body = await readJsonBody(req)
+    const key = JSON.stringify([root,projectId,body.materialId,body.requestId])
+    if (body.action === 'progress') return json(res,200,{ok:true,progress:svcProgress.get(key)?.value ?? null})
+    if (body.action === 'cancel') {
+      svcProgress.get(key)?.abort.abort()
+      return json(res,200,{ok:true})
+    }
+    if (body.action === 'preview') {
+      if (!body.requestId) return json(res,200,await previewSvc(root,projectId,body))
+      if (svcProgress.has(key)) throw new RouteError(409, '换声请求重复')
+      const job = {abort:new AbortController()}
+      svcProgress.set(key,job)
+      try {
+        const result = await previewSvc(root,projectId,body,{signal:job.abort.signal,progress:value=>{ job.value=value }})
+        if (job.abort.signal.aborted) {
+          await discardSvc(root,projectId,result.token)
+          throw new RouteError(409,'已取消试听')
+        }
+        return json(res,200,result)
+      } finally { svcProgress.delete(key) }
+    }
+    if (body.action === 'apply') {
+      const material = await applySvc(root, projectId, body.token, body.materialId)
+      return json(res, 200, { ok:true, material })
+    }
+    if (body.action === 'discard') {
+      await discardSvc(root, projectId, body.token)
+      return json(res, 200, { ok:true })
+    }
+    throw new RouteError(400, '未知换声操作')
+  }
+  if (path === '/clipbay/svc/audio') {
+    if (method !== 'GET') throw new RouteError(405, 'method not allowed')
+    const p = previewFor(workspaceRootOf(ctx, url), projectIdOf(url,'project'), url.searchParams.get('token'))
+    return serveFile(req, res, p.file, { contentType:'audio/wav' })
+  }
   if (path === '/clipbay/projects') {
     if (method !== 'GET') throw new RouteError(405, 'method not allowed')
     const root = workspaceRootOf(ctx, url)
@@ -544,9 +589,9 @@ async function handle(req, res, { url, method, path, ctx }) {
     await requireProject(root, projectId)
     const material = await materialFor(root, projectId, projectIdOf(url))
     const status = await resolveMaterialScore(projectDir(root, projectId), material)
-    const eligible = material.kind === 'sing' && !status.editable
+    const eligible = material.kind === 'sing' && !material.source?.svc && !status.editable
     const recognize = eligible && earsRecoveryAvailable(await earsReady())
-    return json(res, 200, publicScoreStatus(status, { recognize }))
+    return json(res, 200, publicScoreStatus(status, { recognize, recognizeHint: material.source?.svc ? status.reason : '' }))
   }
 
   if (path === '/clipbay/score/import') {
@@ -559,6 +604,7 @@ async function handle(req, res, { url, method, path, ctx }) {
     if (!materialId) throw new RouteError(400, 'material id is required')
     const material = await materialFor(root, projectId, materialId)
     const dir = projectDir(root, projectId)
+    if (material.source?.svc) throw new RouteError(400, '换声素材请使用歌声转换窗口调整')
     const current = await resolveMaterialScore(dir, material)
     if (current.editable && body?.replace !== true) {
       throw new RouteError(409, '这个素材已经有谱；要替换请明确传 replace:true')
@@ -654,6 +700,7 @@ async function handle(req, res, { url, method, path, ctx }) {
     const materialId = String(body?.id ?? '').trim()
     if (!materialId) throw new RouteError(400, 'material id is required')
     const material = await materialFor(root, projectId, materialId)
+    if (material.source?.svc) throw new RouteError(400, '换声素材没有可恢复的演唱谱面')
     if (material.kind !== 'sing') {
       throw new RouteError(400, '只有演唱素材可以恢复谱；普通音频不在这里识谱')
     }
@@ -1093,6 +1140,7 @@ async function handle(req, res, { url, method, path, ctx }) {
  * one fixed file from the plugin itself and accepts no path from the request.
  */
 export function needsClientHeader(path) {
+  if (path === '/clipbay/svc') return true
   return path === '/clipbay/projects' || path === '/clipbay/project' || path === '/clipbay/draft' || path === '/clipbay/versions' ||
     path === '/clipbay/render' || path === '/clipbay/render/cancel' || path === '/clipbay/midi' ||
     path === '/clipbay/rpp' || path === '/clipbay/material' || path === '/clipbay/score' ||
